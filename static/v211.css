@@ -24,3 +24,6 @@
 .v211-plan strong{display:block;font-size:16px;color:#584185}.v211-plan b{font-size:24px;display:inline-block;margin:9px 0}
 .v211-plan p{font-size:13px;line-height:1.5;color:#675b79;margin:5px 0}
 @media(max-width:720px){.v211-plans{grid-template-columns:1fr}.v211-onboarding{padding:16px}.v211-dialog{max-height:calc(100dvh - 12px)}.v211-actions button{flex:1;min-width:0}.v211-video-wrap{max-height:230px}}
+
+.v211-plan button.v213-paypal { background:#ffc439; color:#162c50; border:1px solid #e7ad25; border-radius:999px; font-weight:700; min-height:44px; width:100%; }
+.v211-plan button.v213-paypal:disabled { opacity:.65; }

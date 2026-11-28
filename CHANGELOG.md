@@ -1,3 +1,7 @@
+# V21.3 – Starter Checkout
+- Starter 19,99 EUR; Sandbox-Konfigurationsdiagnose, PayPal-Schaltfläche und Rückkehr mit serverseitiger Statusaktualisierung.
+- Kein Live-Modus oder Premium-Zugriff. Plan-ID bleibt in Render.
+
 # TimeSave Social by Solvetec – Aktueller Stand (V21.0)
 
 - **Einziges, sauberes Upload-Menü (V21.0):** Das alte lila `+`-Plattform-Menü (`#composer`) ist komplett deaktiviert; über *Jetzt posten & planen* sowie nach dem Bild-/Video-Export öffnet sich ausschließlich das moderne Menü mit der Format-Leiste (**Alle | ◌ Stories | ▧ Beiträge | ▶ Video & Reels**).

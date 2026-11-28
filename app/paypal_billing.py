@@ -15,13 +15,22 @@ class Checkout(BaseModel):
 
 
 def install(app, current_user, dbconn, plans):
+    def setup_issues():
+        issues = []
+        if os.getenv('PAYPAL_MODE', 'sandbox') != 'sandbox':
+            issues.append('PAYPAL_MODE muss sandbox sein.')
+        if os.getenv('BILLING_ENABLED', '').lower() != 'true':
+            issues.append('BILLING_ENABLED ist deaktiviert.')
+        for key in ('PAYPAL_CLIENT_ID','PAYPAL_CLIENT_SECRET','PAYPAL_WEBHOOK_ID','PAYPAL_RETURN_BASE'):
+            if not os.getenv(key, '').strip():
+                issues.append(key + ' fehlt.')
+        return issues
+
     def config():
-        return (os.getenv('PAYPAL_MODE', 'sandbox') == 'sandbox' and
-                os.getenv('BILLING_ENABLED', '').lower() == 'true' and
-                all(os.getenv(k) for k in ('PAYPAL_CLIENT_ID','PAYPAL_CLIENT_SECRET','PAYPAL_WEBHOOK_ID','PAYPAL_RETURN_BASE')))
+        return not setup_issues()
 
     def plan_id(code):
-        return os.getenv('PAYPAL_PLAN_' + code.upper(), '')
+        return os.getenv('PAYPAL_PLAN_' + code.upper(), '').strip()
 
     def call(method, path, body=None):
         if not config():
@@ -55,7 +64,7 @@ def install(app, current_user, dbconn, plans):
 
     @app.get('/api/billing/overview')
     def overview(user: dict = Depends(current_user)):
-        return {'billing_enabled':bool(config()),'mode':'sandbox','current_plan':'Testbetrieb','subscription_status':'sandbox_only','draft_plans':[dict(p,checkout_ready=bool(config() and plan_id(p['code']))) for p in plans], 'currency':'EUR','subscriptions':rows(user['id'])}
+        return {'billing_enabled':bool(config()),'setup_issues':setup_issues(),'mode':'sandbox','current_plan':'Testbetrieb','subscription_status':'sandbox_only','draft_plans':[dict(p,checkout_ready=bool(config() and re.fullmatch(r'P-[A-Za-z0-9-]+', plan_id(p['code'])))) for p in plans], 'currency':'EUR','subscriptions':rows(user['id'])}
 
     @app.post('/api/billing/paypal/checkout')
     def checkout(req: Checkout, user: dict = Depends(current_user)):
@@ -83,7 +92,7 @@ def install(app, current_user, dbconn, plans):
             valid_price = False
         if not (remote.get('status')=='ACTIVE' and cycle.get('tenure_type')=='REGULAR' and cycle.get('total_cycles')==0 and cycle.get('frequency')=={'interval_unit':'MONTH','interval_count':1} and price.get('currency_code')=='EUR' and valid_price and remote.get('payment_preferences',{}).get('setup_fee',{}).get('value','0') in ('0','0.0','0.00') and not remote.get('taxes',{}).get('percentage','0') not in ('0','0.0','0.00')):
             raise HTTPException(409,'PayPal Tarif muss dem angezeigten Monatsbetrag ohne Zusatzgebühren entsprechen.')
-        data = call('POST','/v1/billing/subscriptions',{'plan_id':pid,'application_context':{'brand_name':'TimeSave Social by Solvetec','user_action':'SUBSCRIBE_NOW','return_url':base+'/','cancel_url':base+'/'}})
+        data = call('POST','/v1/billing/subscriptions',{'plan_id':pid,'application_context':{'brand_name':'TimeSave Social by Solvetec','user_action':'SUBSCRIBE_NOW','shipping_preference':'NO_SHIPPING','locale':'de-DE','return_url':base+'/?paypal_return=approved','cancel_url':base+'/?paypal_return=cancelled'}})
         ident = data.get('id','')
         approval = next((x.get('href','') for x in data.get('links',[]) if x.get('rel')=='approve'),'')
         url = urlsplit(approval)

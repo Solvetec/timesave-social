@@ -5528,7 +5528,7 @@ def onboarding_update(req: OnboardingStatusUpdate, user: dict = Depends(current_
 
 # Draft offers, not for sale. Never infer paid access from these preview prices.
 BILLING_PREVIEW_PLANS = [
-    {'code': 'starter', 'name': 'Starter', 'monthly_eur': 12.90,
+    {'code': 'starter', 'name': 'Starter', 'monthly_eur': 19.99,
      'description': 'Für Einzelpersonen mit wenigen Social-Media-Konten.'},
     {'code': 'pro', 'name': 'Pro', 'monthly_eur': 24.90,
      'description': 'Für regelmäßige Beiträge, Videos und Vorausplanung.'},

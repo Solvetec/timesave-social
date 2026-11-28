@@ -60,7 +60,22 @@
       // Do not block login or publishing when tutorial data is unavailable.
       console.warn('Einrichtungsstatus nicht verfügbar:', e);
     }
-    try { await loadBilling(); } catch {}
+    try {
+      const url = new URL(location.href);
+      const result = url.searchParams.get('paypal_return');
+      if (result === 'approved' || result === 'cancelled') {
+        nav('settings');
+        if (result === 'approved') {
+          try {
+            await api('/api/billing/paypal/refresh', {method:'POST'});
+            toast('PayPal-Abostatus aktualisiert. Dies ist nur ein Test, keine Premium-Freischaltung.');
+          } catch (e) { toast('Status bitte manuell aktualisieren: ' + e.message, true); }
+        } else { toast('PayPal-Checkout abgebrochen.'); }
+        for (const key of ['paypal_return','subscription_id','ba_token','token']) url.searchParams.delete(key);
+        history.replaceState(null, '', url.pathname + url.search + url.hash);
+      }
+      await loadBilling();
+    } catch {}
   }
   async function loadBilling() {
     if (!auth) return;
@@ -71,6 +86,10 @@
     const status = document.createElement('p');
     status.textContent = data.billing_enabled ? 'PayPal Sandbox aktiv – kein echtes Geld.' : 'PayPal Sandbox noch nicht eingerichtet.';
     root.append(status);
+    for (const issue of data.setup_issues || []) {
+      const line = document.createElement('p');
+      line.className = 'hint'; line.textContent = issue; root.append(line);
+    }
     for (const sub of data.subscriptions || []) {
       const line = document.createElement('p');
       line.textContent = sub.plan_code + ': ' + sub.status;
@@ -89,14 +108,16 @@
       const price = document.createElement('b');
       price.textContent = new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format(plan.monthly_eur);
       const unit = document.createElement('small');
-      unit.textContent = ' / Monat (Idee)';
+      unit.textContent = plan.checkout_ready ? ' / Monat (Sandbox)' : ' / Monat (Vorschau)';
       const p = document.createElement('p');
       p.textContent = plan.description;
       box.append(name,price,unit,p);
       if (plan.checkout_ready) {
-        const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = 'Mit PayPal testen';
+        const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = 'Mit PayPal testen'; btn.classList.add('v213-paypal');
         btn.onclick = async () => { btn.disabled = true; try { const result = await api('/api/billing/paypal/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plan_code:plan.code})}); location.assign(result.approval_url); } catch(e) { toast(e.message,true); btn.disabled = false; } };
         box.append(btn);
+      } else {
+        const note = document.createElement('small'); note.textContent = 'Checkout noch nicht verfügbar'; box.append(note);
       }
       root.appendChild(box);
     }
