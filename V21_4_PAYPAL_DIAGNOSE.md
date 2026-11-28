@@ -1,0 +1,2 @@
+# V21.4 – PayPal-Diagnose
+Sandbox only. Render-Variablen unverändert lassen. Im Abo-Menü zuerst PayPal-Verbindung testen. Der Test meldet OAuth-, Plan- oder Netzwerkfehler mit HTTP-Code und ggf. PayPal-Debug-ID; keine Zugangsdaten oder Rohantworten. Er erstellt kein Abo. Danach Mit PayPal testen. Fehler bleiben im Tarif sichtbar. Der goldene Button ist ein eigener Weiterleitungsbutton, nicht das PayPal JS SDK. Keine Premium-Freischaltung oder Live-Zahlungen. Echte Sandbox-Verbindung noch zu testen.

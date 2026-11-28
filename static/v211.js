@@ -114,8 +114,11 @@
       box.append(name,price,unit,p);
       if (plan.checkout_ready) {
         const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = 'Mit PayPal testen'; btn.classList.add('v213-paypal');
-        btn.onclick = async () => { btn.disabled = true; try { const result = await api('/api/billing/paypal/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plan_code:plan.code})}); location.assign(result.approval_url); } catch(e) { toast(e.message,true); btn.disabled = false; } };
-        box.append(btn);
+        btn.onclick = async () => { btn.disabled = true; try { const result = await api('/api/billing/paypal/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plan_code:plan.code})}); location.assign(result.approval_url); } catch(e) { resultLine.textContent = e.message; toast(e.message,true); btn.disabled = false; } };
+        const diagnostic = document.createElement('button'); diagnostic.type = 'button'; diagnostic.textContent = 'PayPal-Verbindung testen'; diagnostic.className = 'outline';
+        const resultLine = document.createElement('p'); resultLine.setAttribute('role','status'); resultLine.style.overflowWrap = 'anywhere';
+        diagnostic.onclick = async () => { diagnostic.disabled = true; resultLine.textContent = 'Sandbox und Tarif werden geprüft …'; try { const result = await api('/api/billing/paypal/diagnose',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plan_code:plan.code})}); resultLine.textContent = result.message; } catch(e) { resultLine.textContent = e.message; } finally { diagnostic.disabled = false; } };
+        box.append(btn, diagnostic, resultLine);
       } else {
         const note = document.createElement('small'); note.textContent = 'Checkout noch nicht verfügbar'; box.append(note);
       }

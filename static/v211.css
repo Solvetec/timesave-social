@@ -27,3 +27,6 @@
 
 .v211-plan button.v213-paypal { background:#ffc439; color:#162c50; border:1px solid #e7ad25; border-radius:999px; font-weight:700; min-height:44px; width:100%; }
 .v211-plan button.v213-paypal:disabled { opacity:.65; }
+
+html body #v211Plans .v211-plan button.v213-paypal { background:#ffc439 !important; color:#162c50 !important; border:1px solid #e7ad25 !important; border-radius:999px !important; }
+#v211Plans .v211-plan button.outline { margin-top:8px; width:100%; }

@@ -12,3 +12,6 @@
 
 ## V21.2
 - Sandbox PayPal checkout, signaturgeprüfte Webhooks und Statusabgleich. Kein Livebetrieb oder Paywall.
+
+## V21.4
+- Sandbox-Diagnose und sichere PayPal-Fehlercodes im Abo-Menü.

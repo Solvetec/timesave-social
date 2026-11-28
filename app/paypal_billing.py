@@ -32,18 +32,46 @@ def install(app, current_user, dbconn, plans):
     def plan_id(code):
         return os.getenv('PAYPAL_PLAN_' + code.upper(), '').strip()
 
+    def provider_error(response, stage):
+        try:
+            payload = response.json()
+            if not isinstance(payload, dict):
+                payload = {}
+        except ValueError:
+            payload = {}
+        def safe(value):
+            return value if isinstance(value, str) and re.fullmatch(r'[A-Za-z0-9_-]{1,100}', value) else ''
+        code = safe(payload.get('name')) or safe(payload.get('error'))
+        debug = safe(response.headers.get('paypal-debug-id')) or safe(payload.get('debug_id'))
+        details = payload.get('details')
+        issues = [safe(x.get('issue')) for x in details[:5] if isinstance(x,dict)] if isinstance(details,list) else []
+        hints = {401:'Sandbox Client ID und Secret derselben App prüfen.',403:'Berechtigungen und Sandbox-Konto prüfen.',404:'Plan-ID, Sandbox-Umgebung und Händlerkonto prüfen.',422:'Tarif und PayPal-Anfrage prüfen.',429:'PayPal-Anfragelimit erreicht; später erneut versuchen.'}
+        message = f'{stage}: PayPal HTTP {response.status_code}'
+        if code: message += ' · ' + code
+        if any(issues): message += ' · ' + ', '.join(x for x in issues if x)
+        if debug: message += ' · Debug-ID: ' + debug
+        if response.status_code in hints: message += ' · ' + hints[response.status_code]
+        raise HTTPException(502, message)
+
     def call(method, path, body=None):
         if not config():
             raise HTTPException(503, 'PayPal Sandbox ist nicht eingerichtet.')
+        stage = 'Sandbox-Anmeldung (OAuth)'
         try:
             with httpx.Client(timeout=20, follow_redirects=False) as client:
-                token = client.post(BASE + '/v1/oauth2/token', auth=(os.environ['PAYPAL_CLIENT_ID'], os.environ['PAYPAL_CLIENT_SECRET']), data={'grant_type':'client_credentials'})
-                token.raise_for_status()
-                response = client.request(method, BASE + path, json=body, headers={'Authorization':'Bearer '+token.json()['access_token']})
-                response.raise_for_status()
+                token = client.post(BASE + '/v1/oauth2/token', auth=(os.environ['PAYPAL_CLIENT_ID'].strip(), os.environ['PAYPAL_CLIENT_SECRET'].strip()), data={'grant_type':'client_credentials'})
+                if not token.is_success: provider_error(token, stage)
+                access_token = token.json()['access_token']
+                stage = 'Tarif abrufen' if path.startswith('/v1/billing/plans/') else ('Abonnement erstellen' if method == 'POST' and path == '/v1/billing/subscriptions' else 'PayPal-Status oder Webhook prüfen')
+                response = client.request(method, BASE + path, json=body, headers={'Authorization':'Bearer '+access_token})
+                if not response.is_success: provider_error(response, stage)
                 return response.json() if response.content else {}
-        except (httpx.HTTPError, ValueError, KeyError):
-            raise HTTPException(502, 'PayPal Sandbox konnte die Anfrage nicht bearbeiten.')
+        except httpx.TimeoutException:
+            raise HTTPException(502, stage + ': Zeitüberschreitung bei PayPal.')
+        except httpx.HTTPError:
+            raise HTTPException(502, stage + ': Netzwerkfehler bei PayPal.')
+        except (ValueError, KeyError, TypeError):
+            raise HTTPException(502, stage + ': Ungültige PayPal-Antwort.')
 
     def rows(owner):
         with dbconn() as db:
@@ -61,6 +89,30 @@ def install(app, current_user, dbconn, plans):
         with dbconn() as db:
             db.execute('UPDATE billing_subscriptions SET status=?,current_period_end=?,updated_at=? WHERE provider=? AND external_subscription_id=?',(status,end,datetime.now(timezone.utc).isoformat(),'paypal_sandbox',ident))
         return status
+
+    def validate_plan(remote, plan):
+        cycles = remote.get('billing_cycles',[])
+        cycle = cycles[0] if len(cycles)==1 else {}
+        price = cycle.get('pricing_scheme',{}).get('fixed_price',{})
+        from decimal import Decimal, InvalidOperation
+        try:
+            valid_price = Decimal(str(price.get('value'))) == Decimal(str(plan['monthly_eur']))
+        except InvalidOperation:
+            valid_price = False
+        if not (remote.get('status')=='ACTIVE' and cycle.get('tenure_type')=='REGULAR' and cycle.get('total_cycles')==0 and cycle.get('frequency')=={'interval_unit':'MONTH','interval_count':1} and price.get('currency_code')=='EUR' and valid_price and remote.get('payment_preferences',{}).get('setup_fee',{}).get('value','0') in ('0','0.0','0.00') and not remote.get('taxes',{}).get('percentage','0') not in ('0','0.0','0.00')):
+            raise HTTPException(409,'PayPal Tarif muss dem angezeigten Monatsbetrag ohne Zusatzgebühren entsprechen.')
+        return True
+
+    @app.post('/api/billing/paypal/diagnose')
+    def diagnose(req: Checkout, user: dict = Depends(current_user)):
+        if not config():
+            raise HTTPException(503, ' · '.join(setup_issues()))
+        plan = next((p for p in plans if p['code'] == req.plan_code), None)
+        if not plan or not re.fullmatch(r'P-[A-Za-z0-9-]+', plan_id(req.plan_code)):
+            raise HTTPException(400, 'Plan-ID fehlt oder ist ungültig.')
+        remote = call('GET', '/v1/billing/plans/' + plan_id(req.plan_code))
+        validate_plan(remote, plan)
+        return {'message': f'Sandbox-Anmeldung erfolgreich. Tarif aktiv: {plan["monthly_eur"]:.2f} EUR pro Monat. Kein Abonnement erstellt.'}
 
     @app.get('/api/billing/overview')
     def overview(user: dict = Depends(current_user)):
@@ -82,16 +134,7 @@ def install(app, current_user, dbconn, plans):
         if not re.fullmatch(r'P-[A-Za-z0-9-]+',pid):
             raise HTTPException(503,'Ungültige Plan-ID.')
         remote = call('GET','/v1/billing/plans/'+pid)
-        cycles = remote.get('billing_cycles',[])
-        cycle = cycles[0] if len(cycles)==1 else {}
-        price = cycle.get('pricing_scheme',{}).get('fixed_price',{})
-        from decimal import Decimal, InvalidOperation
-        try:
-            valid_price = Decimal(str(price.get('value'))) == Decimal(str(plan['monthly_eur']))
-        except InvalidOperation:
-            valid_price = False
-        if not (remote.get('status')=='ACTIVE' and cycle.get('tenure_type')=='REGULAR' and cycle.get('total_cycles')==0 and cycle.get('frequency')=={'interval_unit':'MONTH','interval_count':1} and price.get('currency_code')=='EUR' and valid_price and remote.get('payment_preferences',{}).get('setup_fee',{}).get('value','0') in ('0','0.0','0.00') and not remote.get('taxes',{}).get('percentage','0') not in ('0','0.0','0.00')):
-            raise HTTPException(409,'PayPal Tarif muss dem angezeigten Monatsbetrag ohne Zusatzgebühren entsprechen.')
+        validate_plan(remote, plan)
         data = call('POST','/v1/billing/subscriptions',{'plan_id':pid,'application_context':{'brand_name':'TimeSave Social by Solvetec','user_action':'SUBSCRIBE_NOW','shipping_preference':'NO_SHIPPING','locale':'de-DE','return_url':base+'/?paypal_return=approved','cancel_url':base+'/?paypal_return=cancelled'}})
         ident = data.get('id','')
         approval = next((x.get('href','') for x in data.get('links',[]) if x.get('rel')=='approve'),'')
