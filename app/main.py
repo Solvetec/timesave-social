@@ -38,6 +38,8 @@ from starlette.background import BackgroundTask
 from PIL import Image, ImageOps, ImageDraw, ImageFont, ImageFilter, ImageEnhance
 from pydantic import BaseModel, Field
 
+load_dotenv(Path(__file__).resolve().parent.parent / '.env')
+
 from app.db import (
     DB_BACKEND,
     open_db as _open_db,
@@ -89,6 +91,8 @@ KEY_FILE = DATA / '.secret.key'
 ENV_ENC_KEY = _ts_env('ENCRYPTION_KEY').strip()
 if CLOUD_MODE and (len(ADMIN_TOKEN) < 32 or ADMIN_TOKEN == 'change-this-to-a-long-random-secret'):
     raise RuntimeError('Cloud-Sicherheitsstopp: ADMIN_TOKEN muss mindestens 32 Zeichen haben.')
+if DB_BACKEND == 'postgres' and not ENV_ENC_KEY:
+    raise RuntimeError('PostgreSQL benötigt einen festen TIMESAVE_ENCRYPTION_KEY; vorhandenen Schlüssel beibehalten.')
 if ENV_ENC_KEY:
     try:
         KEY_BYTES = ENV_ENC_KEY.encode('ascii')
@@ -374,6 +378,20 @@ def init_db():
         db.execute('CREATE INDEX IF NOT EXISTS idx_jobs_owner_due ON jobs(owner_id, due_at)')
         db.execute('CREATE INDEX IF NOT EXISTS idx_connections_owner ON connections(owner_id, provider)')
         db.execute('CREATE INDEX IF NOT EXISTS idx_drafts_owner ON drafts(owner_id, updated_at)')
+        # Detect a changed encryption key before using persisted credentials.
+        marker = db.execute("SELECT value FROM settings WHERE key='storage_key_check'").fetchone()
+        if marker:
+            try:
+                if CIPHER.decrypt(marker['value'].encode()) != b'timesave-storage-v1':
+                    raise ValueError('marker')
+            except Exception as exc:
+                raise RuntimeError('Datenbankschlüssel stimmt nicht überein. Ursprünglichen TIMESAVE_ENCRYPTION_KEY wiederherstellen.') from exc
+        elif DB_BACKEND == 'postgres':
+            sample = db.execute("SELECT access_enc FROM connections WHERE access_enc IS NOT NULL AND access_enc != '' LIMIT 1").fetchone()
+            if sample:
+                try: CIPHER.decrypt(sample['access_enc'].encode())
+                except Exception as exc: raise RuntimeError('Vorhandene Zugangsdaten benötigen den ursprünglichen Verschlüsselungsschlüssel.') from exc
+            db.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO NOTHING", ('storage_key_check', CIPHER.encrypt(b'timesave-storage-v1').decode()))
         # Optional bootstrap of admin email/password from environment for fresh cloud setups.
         boot_email = _ts_env('ADMIN_EMAIL').strip().lower()
         boot_pw = _ts_env('ADMIN_PASSWORD').strip()
@@ -3773,7 +3791,7 @@ def _export_postgres_to_sqlite(snapshot: Path) -> None:
         'media', 'jobs', 'designs', 'settings', 'connections', 'oauth_states',
         'storykit_done', 'meta_sessions', 'meta_detached', 'cloud_media',
         'cloud_control', 'drafts', 'draft_media', 'users', 'user_sessions',
-        'invites', 'user_prefs',
+        'invites', 'user_prefs', 'billing_subscriptions', 'billing_checkout_guard',
     )
     with sqlite3.connect(snapshot) as dst:
         dst.execute('PRAGMA journal_mode=DELETE')
@@ -5325,7 +5343,9 @@ async def api_cloud_migrate(file:UploadFile=File(...)):
 
 @app.get('/api/health')
 def health():
-    return {'status':'ok','now':now()}
+    with dbconn() as db:
+        db.execute('SELECT 1').fetchone()
+    return {'status':'ok','now':now(),'db_backend':DB_BACKEND}
 
 
 @app.get('/api/branding')
@@ -5335,7 +5355,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '21.0',
+        'version': '21.6',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -5542,7 +5562,7 @@ BILLING_PREVIEW_PLANS = [
 
 
 from app.paypal_billing import install as install_paypal_billing
-install_paypal_billing(app, current_user, dbconn, BILLING_PREVIEW_PLANS)
+install_paypal_billing(app, current_user, dbconn, BILLING_PREVIEW_PLANS, storage_backend=DB_BACKEND, storage_persistent=(DB_BACKEND == 'postgres' or not CLOUD_MODE or (_ts_env('PERSISTENT_STORAGE') == '1' and not FREE_PREVIEW)))
 
 
 @app.post('/api/auth/logout')

@@ -19,6 +19,9 @@ DATABASE_URL = os.getenv('DATABASE_URL', '').strip()
 if DATABASE_URL.startswith('postgres://'):
     DATABASE_URL = 'postgresql://' + DATABASE_URL[len('postgres://'):]
 
+if DATABASE_URL and not DATABASE_URL.startswith('postgresql://'):
+    raise RuntimeError('DATABASE_URL muss eine PostgreSQL-Verbindungsadresse sein; kein SQLite-Fallback.')
+
 DB_BACKEND = 'postgres' if DATABASE_URL.startswith('postgresql://') else 'sqlite'
 
 _PG_POOL: queue.LifoQueue | None = queue.LifoQueue(maxsize=8) if DB_BACKEND == 'postgres' else None
@@ -171,7 +174,7 @@ class _PGConnectionProxy:
         stripped = sql.strip()
         if stripped.upper().startswith('PRAGMA '):
             return _PGCursorProxy(_DummyCursor())
-        pg_sql = _translate_sql_for_postgres(sql)
+        pg_sql = _translate_sql_for_postgres(sql) if params else sql
         cur = self._conn.cursor()
         if params:
             cur.execute(pg_sql, tuple(params))

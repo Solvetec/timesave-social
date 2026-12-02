@@ -14,7 +14,7 @@ class Checkout(BaseModel):
     plan_code: str
 
 
-def install(app, current_user, dbconn, plans):
+def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", storage_persistent=False):
     def setup_issues():
         issues = []
         if os.getenv('PAYPAL_MODE', 'sandbox') != 'sandbox':
@@ -112,7 +112,7 @@ def install(app, current_user, dbconn, plans):
             raise HTTPException(400, 'Plan-ID fehlt oder ist ungültig.')
         remote = call('GET', '/v1/billing/plans/' + plan_id(req.plan_code))
         validate_plan(remote, plan)
-        return {'message': f'Sandbox-Anmeldung erfolgreich. Tarif aktiv: {plan["monthly_eur"]:.2f} EUR pro Monat. Kein Abonnement erstellt.'}
+        return {'message': f'Sandbox-Anmeldung erfolgreich. Tarif aktiv: {plan["monthly_eur"]:.2f} EUR pro Monat. Dieser Verbindungstest erstellt bewusst kein Abonnement.'}
 
     @app.get('/api/billing/overview')
     def overview(user: dict = Depends(current_user)):
@@ -124,6 +124,8 @@ def install(app, current_user, dbconn, plans):
         selected = active[0] if active else (blocking[0] if blocking else None)
         plan = next((p for p in plans if selected and p['code']==selected['plan_code']),None)
         return {'billing_enabled':bool(config()), 'setup_issues':setup_issues(), 'mode':'sandbox',
+                'storage_backend':storage_backend, 'storage_persistent':storage_persistent,
+                'owner_recovery_allowed':storage_persistent and user.get('auth_type')=='admin_token' and user['id']=='owner',
                 'current_plan':plan['name'] if plan else 'Kein Testabo', 'subscription_status':selected['status'] if selected else 'NONE',
                 'membership':selected, 'checkout_blocked':bool(blocking or guard), 'checkout_guard':bool(guard),
                 'active_count':len(active), 'pending_count':sum(r['status']=='APPROVAL_PENDING' for r in subs),
@@ -184,6 +186,37 @@ def install(app, current_user, dbconn, plans):
         if not row:
             raise HTTPException(404,'Abonnement nicht gefunden.')
         return row
+
+    @app.post('/api/billing/paypal/recover-owner')
+    def recover_owner(req: SubscriptionAction, user: dict = Depends(current_user)):
+        # Explicit recovery by the software operator only; never allow customer self-claims.
+        if user.get('auth_type') != 'admin_token' or user.get('id') != 'owner':
+            raise HTTPException(403, 'Nur der Systeminhaber darf ein eigenes Testabo zuordnen.')
+        if not storage_persistent:
+            raise HTTPException(409, 'Zuerst dauerhafte Datenbank einrichten.')
+        ident = req.subscription_id.strip()
+        if not re.fullmatch(r'I-[A-Za-z0-9-]+', ident):
+            raise HTTPException(400, 'Ungültige Abo-ID.')
+        data = call('GET','/v1/billing/subscriptions/'+ident)
+        codes = [p['code'] for p in plans if plan_id(p['code']) and plan_id(p['code']) == data.get('plan_id')]
+        if data.get('id') != ident or len(codes) != 1 or data.get('status') != 'ACTIVE':
+            raise HTTPException(409,'Nur aktive Testabos mit eindeutig bekanntem Tarif können zugeordnet werden.')
+        with dbconn() as db:
+            acquired = db.execute('INSERT INTO billing_checkout_guard(owner_id,created_at) VALUES(?,?) ON CONFLICT(owner_id) DO NOTHING RETURNING owner_id',('owner',datetime.now(timezone.utc).isoformat())).fetchone()
+            if not acquired:
+                raise HTTPException(409,'Offener Checkout muss zuerst manuell geprüft werden.')
+            existing = db.execute('SELECT owner_id FROM billing_subscriptions WHERE provider=? AND external_subscription_id=?',('paypal_sandbox',ident)).fetchone()
+            if existing and existing['owner_id'] != 'owner':
+                raise HTTPException(409,'Abo ist bereits einem anderen Konto zugeordnet.')
+            other = db.execute("SELECT 1 FROM billing_subscriptions WHERE owner_id=? AND provider=? AND external_subscription_id<>? AND status NOT IN ('CANCELLED','EXPIRED')",('owner','paypal_sandbox',ident)).fetchone()
+            if other:
+                raise HTTPException(409,'Es besteht bereits ein anderes offenes oder aktives Abo.')
+            db.execute('INSERT INTO billing_subscriptions(id,owner_id,provider,external_subscription_id,plan_code,status,current_period_end,updated_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(provider,external_subscription_id) DO UPDATE SET status=excluded.status,plan_code=excluded.plan_code,current_period_end=excluded.current_period_end,updated_at=excluded.updated_at WHERE billing_subscriptions.owner_id=excluded.owner_id',(uuid.uuid4().hex,'owner','paypal_sandbox',ident,codes[0],'ACTIVE',data.get('billing_info',{}).get('next_billing_time'),datetime.now(timezone.utc).isoformat()))
+            check = db.execute('SELECT owner_id FROM billing_subscriptions WHERE provider=? AND external_subscription_id=?',('paypal_sandbox',ident)).fetchone()
+            if not check or check['owner_id'] != 'owner':
+                raise HTTPException(409,'Abo konnte nicht sicher zugeordnet werden.')
+            db.execute('DELETE FROM billing_checkout_guard WHERE owner_id=?',('owner',))
+        return {'ok':True}
 
     @app.post('/api/billing/paypal/resume')
     def resume(req: SubscriptionAction, user: dict = Depends(current_user)):

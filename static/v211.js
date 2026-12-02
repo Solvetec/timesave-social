@@ -86,6 +86,14 @@
     const status = document.createElement('p');
     status.textContent = data.billing_enabled ? 'PayPal Sandbox aktiv – kein echtes Geld.' : 'PayPal Sandbox noch nicht eingerichtet.';
     root.append(status);
+    const storage = document.createElement('p'); storage.className='hint';
+    storage.textContent = data.storage_persistent ? 'Datenbank: '+data.storage_backend.toUpperCase()+' · dauerhafte Speicherung konfiguriert.' : 'Achtung: lokale Datenbank kann bei Render-Neustart verloren gehen. Bestehende PayPal-Abos vor erneutem Kauf prüfen.';
+    root.append(storage);
+    if (data.owner_recovery_allowed) {
+      const recovery=document.createElement('button'); recovery.type='button'; recovery.className='outline'; recovery.textContent='Eigenes aktives Testabo wieder zuordnen';
+      recovery.onclick=async()=>{const id=prompt('Nur deine eigene aktive Sandbox-Abo-ID (I-…) aus dem Verkäuferkonto eingeben.'); if(!id) return; if(!confirm('Dieses Testabo gehört wirklich deinem Systeminhaber-Konto?')) return; recovery.disabled=true; try {await api('/api/billing/paypal/recover-owner',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription_id:id.trim()})}); await loadBilling();} catch(e){toast(e.message,true);} finally{recovery.disabled=false;}};
+      root.append(recovery);
+    }
     for (const issue of data.setup_issues || []) {
       const line = document.createElement('p');
       line.className = 'hint'; line.textContent = issue; root.append(line);

@@ -21,3 +21,10 @@
 
 ## V21.5.1
 - Monatspreise: Starter 19,99 EUR, Pro 24,99 EUR, Business 49,99 EUR. PayPal-Pläne müssen dieselben Preise verwenden.
+
+## V21.6
+- Bestehenden PostgreSQL-Adapter für die Datenbankeinrichtung gehärtet; falsche URL und fehlender fester Schlüssel werden nicht stillschweigend akzeptiert.
+- Datenbank-Status im Abo-Menü, Healthcheck mit Datenbankabfrage, klarer Text beim PayPal-Diagnosetest.
+- Manuelle Wiederzuordnung eigener aktiver Sandbox-Abos nur durch den Systeminhaber, mit serverseitiger Tarif- und Konfliktprüfung.
+- PostgreSQL-Backup-Export enthält auch Abo-Zuordnungen und Checkout-Sperren.
+- Keine automatische Migration, kein Live-Betrieb; Medien bleiben separat.
