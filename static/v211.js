@@ -90,10 +90,30 @@
       const line = document.createElement('p');
       line.className = 'hint'; line.textContent = issue; root.append(line);
     }
-    for (const sub of data.subscriptions || []) {
-      const line = document.createElement('p');
-      line.textContent = sub.plan_code + ': ' + sub.status;
-      root.append(line);
+    const sub = data.membership;
+    if (sub) {
+      const card = document.createElement('section'); card.className = 'v215-membership';
+      const states = {ACTIVE:'Aktiv',APPROVAL_PENDING:'Bestätigung offen',APPROVED:'Bestätigt',SUSPENDED:'Ausgesetzt',CANCELLED:'Gekündigt',EXPIRED:'Abgelaufen'};
+      const heading = document.createElement('strong'); heading.textContent = data.current_plan + ' · ' + (states[sub.status] || sub.status); card.append(heading);
+      if (sub.status === 'ACTIVE') card.classList.add('v215-active');
+      if (sub.current_period_end && sub.status === 'ACTIVE') {
+        const date = new Date(sub.current_period_end); const p = document.createElement('p');
+        if (!isNaN(date.getTime())) {p.textContent = 'Nächste Abbuchung laut PayPal: ' + date.toLocaleString('de-DE'); card.append(p);}
+      }
+      const note = document.createElement('p'); note.textContent = 'Sandbox-Mitgliedschaft · noch keine tarifabhängige Rechtevergabe.'; card.append(note);
+      const action = (label, route, confirmText) => {
+        const btn = document.createElement('button'); btn.type='button'; btn.className='outline'; btn.textContent=label;
+        btn.onclick=async()=>{if(confirmText && !confirm(confirmText)) return; btn.disabled=true; try {
+          const result=await api('/api/billing/paypal/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription_id:sub.external_subscription_id})});
+          if(result.approval_url) location.assign(result.approval_url); else await loadBilling();
+        } catch(e){toast(e.message,true);} finally{btn.disabled=false;}}; card.append(btn);
+      };
+      if(data.billing_enabled && ['ACTIVE','APPROVED','SUSPENDED'].includes(sub.status)) action('Testabo kündigen','cancel','Dieses PayPal-Testabo wirklich kündigen?');
+      if(data.billing_enabled && sub.status==='APPROVAL_PENDING' && !data.active_count) action('Offenen Checkout fortsetzen','resume');
+      root.append(card);
+    }
+    if(data.active_count>1 || data.pending_count>1 || data.checkout_guard){
+      const warning=document.createElement('p'); warning.className='v215-wide'; warning.textContent=data.checkout_guard?'Ein Checkout läuft oder muss manuell geprüft werden. Keine weiteren Käufe möglich.':'Ältere Kaufversuche vorhanden. Bitte im PayPal-Sandbox-Konto prüfen; keine weiteren Käufe starten.'; root.append(warning);
     }
     if (data.billing_enabled && data.subscriptions?.length) {
       const refresh = document.createElement('button'); refresh.type = 'button'; refresh.textContent = 'PayPal-Status aktualisieren';
@@ -118,7 +138,9 @@
         const diagnostic = document.createElement('button'); diagnostic.type = 'button'; diagnostic.textContent = 'PayPal-Verbindung testen'; diagnostic.className = 'outline';
         const resultLine = document.createElement('p'); resultLine.setAttribute('role','status'); resultLine.style.overflowWrap = 'anywhere';
         diagnostic.onclick = async () => { diagnostic.disabled = true; resultLine.textContent = 'Sandbox und Tarif werden geprüft …'; try { const result = await api('/api/billing/paypal/diagnose',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plan_code:plan.code})}); resultLine.textContent = result.message; } catch(e) { resultLine.textContent = e.message; } finally { diagnostic.disabled = false; } };
-        box.append(btn, diagnostic, resultLine);
+        if (!data.checkout_blocked) box.append(btn);
+        else {const lock=document.createElement('p'); lock.textContent='Neuer Kauf gesperrt: bestehendes oder offenes Testabo.'; box.append(lock);}
+        box.append(diagnostic, resultLine);
       } else {
         const note = document.createElement('small'); note.textContent = 'Checkout noch nicht verfügbar'; box.append(note);
       }

@@ -30,3 +30,5 @@
 
 html body #v211Plans .v211-plan button.v213-paypal { background:#ffc439 !important; color:#162c50 !important; border:1px solid #e7ad25 !important; border-radius:999px !important; }
 #v211Plans .v211-plan button.outline { margin-top:8px; width:100%; }
+
+.v215-membership,.v215-wide,#v211Plans>p,#v211Plans>button{grid-column:1/-1;min-width:0;overflow-wrap:anywhere}.v215-membership{padding:16px;border:1px solid #d5cae7;border-radius:16px;background:#faf8fe;color:#34284a}.v215-membership.v215-active{background:#edf9f1;border-color:#84c99d;color:#164b30}.v215-membership strong{font-size:18px}.v215-membership button{margin-top:8px;max-width:100%}.v215-membership p{margin:8px 0}

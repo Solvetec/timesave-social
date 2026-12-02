@@ -30,7 +30,7 @@ def install(app, current_user, dbconn, plans):
         return not setup_issues()
 
     def plan_id(code):
-        return os.getenv('PAYPAL_PLAN_' + code.upper(), '').strip()
+        return (os.getenv('PAYPAL_PLAN_BUSINESS', '').strip() if code == 'team' else '') or os.getenv('PAYPAL_PLAN_' + code.upper(), '').strip()
 
     def provider_error(response, stage):
         try:
@@ -88,7 +88,7 @@ def install(app, current_user, dbconn, plans):
         end = data.get('billing_info',{}).get('next_billing_time')
         with dbconn() as db:
             db.execute('UPDATE billing_subscriptions SET status=?,current_period_end=?,updated_at=? WHERE provider=? AND external_subscription_id=?',(status,end,datetime.now(timezone.utc).isoformat(),'paypal_sandbox',ident))
-        return status
+        return data
 
     def validate_plan(remote, plan):
         cycles = remote.get('billing_cycles',[])
@@ -116,7 +116,20 @@ def install(app, current_user, dbconn, plans):
 
     @app.get('/api/billing/overview')
     def overview(user: dict = Depends(current_user)):
-        return {'billing_enabled':bool(config()),'setup_issues':setup_issues(),'mode':'sandbox','current_plan':'Testbetrieb','subscription_status':'sandbox_only','draft_plans':[dict(p,checkout_ready=bool(config() and re.fullmatch(r'P-[A-Za-z0-9-]+', plan_id(p['code'])))) for p in plans], 'currency':'EUR','subscriptions':rows(user['id'])}
+        subs = rows(user['id'])
+        active = [r for r in subs if r['status'] == 'ACTIVE']
+        blocking = [r for r in subs if r['status'] not in ('CANCELLED','EXPIRED')]
+        with dbconn() as db:
+            guard = db.execute('SELECT owner_id FROM billing_checkout_guard WHERE owner_id=?',(user['id'],)).fetchone()
+        selected = active[0] if active else (blocking[0] if blocking else None)
+        plan = next((p for p in plans if selected and p['code']==selected['plan_code']),None)
+        return {'billing_enabled':bool(config()), 'setup_issues':setup_issues(), 'mode':'sandbox',
+                'current_plan':plan['name'] if plan else 'Kein Testabo', 'subscription_status':selected['status'] if selected else 'NONE',
+                'membership':selected, 'checkout_blocked':bool(blocking or guard), 'checkout_guard':bool(guard),
+                'active_count':len(active), 'pending_count':sum(r['status']=='APPROVAL_PENDING' for r in subs),
+                'draft_plans':[dict(p,checkout_ready=bool(config() and re.fullmatch(r'P-[A-Za-z0-9-]+', plan_id(p['code'])))) for p in plans],
+                'currency':'EUR','subscriptions':subs, 'entitlements_enforced':False}
+
 
     @app.post('/api/billing/paypal/checkout')
     def checkout(req: Checkout, user: dict = Depends(current_user)):
@@ -135,15 +148,66 @@ def install(app, current_user, dbconn, plans):
             raise HTTPException(503,'Ungültige Plan-ID.')
         remote = call('GET','/v1/billing/plans/'+pid)
         validate_plan(remote, plan)
-        data = call('POST','/v1/billing/subscriptions',{'plan_id':pid,'application_context':{'brand_name':'TimeSave Social by Solvetec','user_action':'SUBSCRIBE_NOW','shipping_preference':'NO_SHIPPING','locale':'de-DE','return_url':base+'/?paypal_return=approved','cancel_url':base+'/?paypal_return=cancelled'}})
-        ident = data.get('id','')
+        with dbconn() as db:
+            acquired = db.execute('INSERT INTO billing_checkout_guard(owner_id,created_at) VALUES(?,?) ON CONFLICT(owner_id) DO NOTHING RETURNING owner_id',(user['id'],datetime.now(timezone.utc).isoformat())).fetchone()
+        if not acquired:
+            raise HTTPException(409,'Ein Checkout läuft bereits oder muss überprüft werden. Bitte keinen weiteren Kauf starten.')
+        uncertain = False
+        try:
+            existing = rows(user['id'])
+            for row in existing:
+                if row['status'] not in ('CANCELLED','EXPIRED'):
+                    sync(row)
+            if any(row['status'] not in ('CANCELLED','EXPIRED') for row in rows(user['id'])):
+                raise HTTPException(409,'Ein Abonnement ist bereits aktiv oder offen. Bitte zuerst die Mitgliedschaft verwalten.')
+            uncertain = True
+            data = call('POST','/v1/billing/subscriptions',{'plan_id':pid,'application_context':{'brand_name':'TimeSave Social by Solvetec','user_action':'SUBSCRIBE_NOW','shipping_preference':'NO_SHIPPING','locale':'de-DE','return_url':base+'/?paypal_return=approved','cancel_url':base+'/?paypal_return=cancelled'}})
+            ident = data.get('id','')
+            approval = next((x.get('href','') for x in data.get('links',[]) if x.get('rel')=='approve'),'')
+            url = urlsplit(approval)
+            if not re.fullmatch(r'I-[A-Za-z0-9-]+',ident) or url.scheme!='https' or url.hostname!='www.sandbox.paypal.com' or url.username or url.password:
+                raise HTTPException(502,'Ungültige PayPal Antwort.')
+            with dbconn() as db:
+                db.execute('INSERT INTO billing_subscriptions(id,owner_id,provider,external_subscription_id,plan_code,status,updated_at) VALUES(?,?,?,?,?,?,?)',(uuid.uuid4().hex,user['id'],'paypal_sandbox',ident,req.plan_code,'APPROVAL_PENDING',datetime.now(timezone.utc).isoformat()))
+            uncertain = False
+            return {'approval_url':approval}
+        finally:
+            if not uncertain:
+                with dbconn() as db:
+                    db.execute('DELETE FROM billing_checkout_guard WHERE owner_id=?',(user['id'],))
+
+    class SubscriptionAction(BaseModel):
+        subscription_id: str
+
+    def owned_subscription(req, user):
+        row = next((r for r in rows(user['id']) if r['external_subscription_id']==req.subscription_id),None)
+        if not row:
+            raise HTTPException(404,'Abonnement nicht gefunden.')
+        return row
+
+    @app.post('/api/billing/paypal/resume')
+    def resume(req: SubscriptionAction, user: dict = Depends(current_user)):
+        row = owned_subscription(req,user)
+        if any(r['status'] in ('ACTIVE','APPROVED','SUSPENDED') for r in rows(user['id'])):
+            raise HTTPException(409,'Es besteht bereits eine Mitgliedschaft. Kein weiterer Checkout möglich.')
+        data = sync(row)
+        if data.get('status')!='APPROVAL_PENDING':
+            raise HTTPException(409,'Dieser Checkout ist nicht mehr offen.')
         approval = next((x.get('href','') for x in data.get('links',[]) if x.get('rel')=='approve'),'')
         url = urlsplit(approval)
-        if not re.fullmatch(r'I-[A-Za-z0-9-]+',ident) or url.scheme!='https' or url.hostname!='www.sandbox.paypal.com' or url.username or url.password:
-            raise HTTPException(502,'Ungültige PayPal Antwort.')
-        with dbconn() as db:
-            db.execute('INSERT INTO billing_subscriptions(id,owner_id,provider,external_subscription_id,plan_code,status,updated_at) VALUES(?,?,?,?,?,?,?)',(uuid.uuid4().hex,user['id'],'paypal_sandbox',ident,req.plan_code,'APPROVAL_PENDING',datetime.now(timezone.utc).isoformat()))
+        if url.scheme!='https' or url.hostname!='www.sandbox.paypal.com' or url.username or url.password:
+            raise HTTPException(409,'PayPal liefert keinen gültigen Fortsetzungslink. Bitte im Sandbox-Konto prüfen.')
         return {'approval_url':approval}
+
+    @app.post('/api/billing/paypal/cancel')
+    def cancel(req: SubscriptionAction, user: dict = Depends(current_user)):
+        row = owned_subscription(req,user)
+        data = sync(row)
+        if data.get('status') not in ('ACTIVE','SUSPENDED','APPROVED'):
+            raise HTTPException(409,'Dieses Abonnement kann hier nicht gekündigt werden.')
+        call('POST','/v1/billing/subscriptions/'+row['external_subscription_id']+'/cancel',{'reason':'Kündigung durch Kontoinhaber in TimeSave Social Sandbox'})
+        sync(row)
+        return {'ok':True}
 
     @app.post('/api/billing/paypal/refresh')
     def refresh(user: dict = Depends(current_user)):

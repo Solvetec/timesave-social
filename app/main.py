@@ -349,6 +349,10 @@ def init_db():
             PRIMARY KEY(owner_id, key)
         );
         -- V21.1: Only a future billing ledger scaffold. No payment or paywall active.
+        CREATE TABLE IF NOT EXISTS billing_checkout_guard (
+            owner_id TEXT PRIMARY KEY,
+            created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS billing_subscriptions (
             id TEXT PRIMARY KEY,
             owner_id TEXT NOT NULL,
@@ -5532,8 +5536,8 @@ BILLING_PREVIEW_PLANS = [
      'description': 'Für Einzelpersonen mit wenigen Social-Media-Konten.'},
     {'code': 'pro', 'name': 'Pro', 'monthly_eur': 24.90,
      'description': 'Für regelmäßige Beiträge, Videos und Vorausplanung.'},
-    {'code': 'team', 'name': 'Team', 'monthly_eur': 49.90,
-     'description': 'Für Teams mit mehreren Arbeitsbereichen.'},
+    {'code': 'team', 'name': 'Business', 'monthly_eur': 49.90,
+     'description': 'Business-Tarif; Mitarbeiterbereiche sind in Vorbereitung.'},
 ]
 
 

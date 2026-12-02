@@ -15,3 +15,6 @@
 
 ## V21.4
 - Sandbox-Diagnose und sichere PayPal-Fehlercodes im Abo-Menü.
+
+## V21.5
+- Sandbox-Mitgliedschaft, Business-Alias, Checkout-Sperre, Fortsetzung und Kündigung. Siehe V21_5_MEMBERSHIP.md.
