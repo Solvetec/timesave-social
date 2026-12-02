@@ -10,6 +10,12 @@ from fastapi import HTTPException, Depends, Request
 from pydantic import BaseModel
 
 BASE = 'https://api-m.sandbox.paypal.com'
+TERMINAL = ('CANCELLED', 'EXPIRED', 'MISSING_REVIEWED')
+
+class PayPalError(HTTPException):
+    def __init__(self, message, provider_status, stage, code):
+        super().__init__(502, message)
+        self.provider_status, self.stage, self.code = provider_status, stage, code
 
 class Checkout(BaseModel):
     plan_code: str
@@ -52,7 +58,7 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
         if any(issues): message += ' · ' + ', '.join(x for x in issues if x)
         if debug: message += ' · Debug-ID: ' + debug
         if response.status_code in hints: message += ' · ' + hints[response.status_code]
-        raise HTTPException(502, message)
+        raise PayPalError(message, response.status_code, stage, code)
 
     def call(method, path, body=None):
         if not config():
@@ -63,7 +69,7 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
                 token = client.post(BASE + '/v1/oauth2/token', auth=(os.environ['PAYPAL_CLIENT_ID'].strip(), os.environ['PAYPAL_CLIENT_SECRET'].strip()), data={'grant_type':'client_credentials'})
                 if not token.is_success: provider_error(token, stage)
                 access_token = token.json()['access_token']
-                stage = 'Tarif abrufen' if path.startswith('/v1/billing/plans/') else ('Abonnement erstellen' if method == 'POST' and path == '/v1/billing/subscriptions' else 'PayPal-Status oder Webhook prüfen')
+                stage = 'Tarif abrufen' if path.startswith('/v1/billing/plans/') else ('Abonnement erstellen' if method == 'POST' and path == '/v1/billing/subscriptions' else ('Abonnement abrufen' if method == 'GET' and path.startswith('/v1/billing/subscriptions/') else 'PayPal-Status oder Webhook prüfen'))
                 response = client.request(method, BASE + path, json=body, headers={'Authorization':'Bearer '+access_token})
                 if not response.is_success: provider_error(response, stage)
                 return response.json() if response.content else {}
@@ -119,13 +125,14 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
     def overview(user: dict = Depends(current_user)):
         subs = rows(user['id'])
         active = [r for r in subs if r['status'] == 'ACTIVE']
-        blocking = [r for r in subs if r['status'] not in ('CANCELLED','EXPIRED')]
+        blocking = [r for r in subs if r['status'] not in TERMINAL]
         with dbconn() as db:
             guard = db.execute('SELECT owner_id FROM billing_checkout_guard WHERE owner_id=?',(user['id'],)).fetchone()
         selected = active[0] if active else (blocking[0] if blocking else None)
         plan = next((p for p in plans if selected and p['code']==selected['plan_code']),None)
         return {'billing_enabled':bool(config()), 'setup_issues':setup_issues(), 'mode':'sandbox',
                 'storage_backend':storage_backend, 'storage_persistent':storage_persistent,
+                'missing_review_allowed':user.get('auth_type')=='admin_token' and user['id']=='owner',
                 'owner_recovery_allowed':storage_persistent and user.get('auth_type')=='admin_token' and user['id']=='owner',
                 'current_plan':plan['name'] if plan else 'Kein Testabo', 'subscription_status':selected['status'] if selected else 'NONE',
                 'membership':selected, 'checkout_blocked':bool(blocking or guard), 'checkout_guard':bool(guard),
@@ -159,9 +166,9 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
         try:
             existing = rows(user['id'])
             for row in existing:
-                if row['status'] not in ('CANCELLED','EXPIRED'):
+                if row['status'] not in TERMINAL:
                     sync(row)
-            if any(row['status'] not in ('CANCELLED','EXPIRED') for row in rows(user['id'])):
+            if any(row['status'] not in TERMINAL for row in rows(user['id'])):
                 raise HTTPException(409,'Ein Abonnement ist bereits aktiv oder offen. Bitte zuerst die Mitgliedschaft verwalten.')
             uncertain = True
             data = call('POST','/v1/billing/subscriptions',{'plan_id':pid,'application_context':{'brand_name':'TimeSave Social by Solvetec','user_action':'SUBSCRIBE_NOW','shipping_preference':'NO_SHIPPING','locale':'de-DE','return_url':base+'/?paypal_return=approved','cancel_url':base+'/?paypal_return=cancelled'}})
@@ -247,7 +254,7 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
             existing = db.execute('SELECT owner_id FROM billing_subscriptions WHERE provider=? AND external_subscription_id=?',('paypal_sandbox',ident)).fetchone()
             if existing and existing['owner_id'] != 'owner':
                 raise HTTPException(409,'Abo ist bereits einem anderen Konto zugeordnet.')
-            other = db.execute("SELECT 1 FROM billing_subscriptions WHERE owner_id=? AND provider=? AND external_subscription_id<>? AND status NOT IN ('CANCELLED','EXPIRED')",('owner','paypal_sandbox',ident)).fetchone()
+            other = db.execute("SELECT 1 FROM billing_subscriptions WHERE owner_id=? AND provider=? AND external_subscription_id<>? AND status NOT IN ('CANCELLED','EXPIRED','MISSING_REVIEWED')",('owner','paypal_sandbox',ident)).fetchone()
             if other:
                 raise HTTPException(409,'Es besteht bereits ein anderes offenes oder aktives Abo.')
             db.execute('INSERT INTO billing_subscriptions(id,owner_id,provider,external_subscription_id,plan_code,status,current_period_end,updated_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(provider,external_subscription_id) DO UPDATE SET status=excluded.status,plan_code=excluded.plan_code,current_period_end=excluded.current_period_end,updated_at=excluded.updated_at WHERE billing_subscriptions.owner_id=excluded.owner_id',(uuid.uuid4().hex,'owner','paypal_sandbox',ident,codes[0],'ACTIVE',data.get('billing_info',{}).get('next_billing_time'),datetime.now(timezone.utc).isoformat()))
@@ -283,9 +290,43 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
 
     @app.post('/api/billing/paypal/refresh')
     def refresh(user: dict = Depends(current_user)):
+        errors = []
         for row in rows(user['id']):
+            if row['status'] in TERMINAL:
+                continue
+            try:
+                sync(row)
+            except HTTPException as exc:
+                errors.append({'subscription_id':row['external_subscription_id'], 'status':row['status'], 'message':str(exc.detail)})
+        return {'subscriptions':rows(user['id']), 'errors':errors}
+
+    @app.post('/api/billing/paypal/review-missing')
+    def review_missing(req: SubscriptionAction, user: dict = Depends(current_user)):
+        # Only the operator can attest that a missing, never-approved sandbox checkout
+        # was checked against the correct merchant account. Never release active records.
+        if user.get('id') != 'owner' or user.get('auth_type') != 'admin_token':
+            raise HTTPException(403,'Nur der Systeminhaber darf fehlende Test-Kaufversuche prüfen.')
+        row = owned_subscription(req,user)
+        if row['status'] != 'APPROVAL_PENDING':
+            raise HTTPException(409,'Nur unbestätigte Kaufversuche können hier bereinigt werden.')
+        plan = next((p for p in plans if p['code']==row['plan_code']),None)
+        pid = plan_id(row['plan_code'])
+        if not plan or not re.fullmatch(r'P-[A-Za-z0-9-]+',pid):
+            raise HTTPException(409,'Zuerst den zugehörigen Tarif prüfen.')
+        validate_plan(call('GET','/v1/billing/plans/'+pid),plan)
+        try:
             sync(row)
-        return {'subscriptions':rows(user['id'])}
+        except PayPalError as exc:
+            if (exc.provider_status,exc.stage,exc.code) != (404,'Abonnement abrufen','RESOURCE_NOT_FOUND'):
+                raise
+        else:
+            raise HTTPException(409,'PayPal findet dieses Abo noch. Status aktualisiert; keine Bereinigung durchgeführt.')
+        with dbconn() as db:
+            changed = db.execute("UPDATE billing_subscriptions SET status=?,updated_at=? WHERE owner_id=? AND provider=? AND external_subscription_id=? AND status='APPROVAL_PENDING' RETURNING external_subscription_id",('MISSING_REVIEWED',datetime.now(timezone.utc).isoformat(),user['id'],'paypal_sandbox',req.subscription_id)).fetchone()
+            if not changed:
+                raise HTTPException(409,'Status hat sich geändert. Bitte erneut prüfen.')
+        return {'ok':True}
+
 
     @app.post('/api/billing/paypal/webhook')
     async def webhook(request: Request):

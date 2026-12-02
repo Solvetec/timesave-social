@@ -135,8 +135,15 @@
     }
     if (data.billing_enabled && data.subscriptions?.length) {
       const refresh = document.createElement('button'); refresh.type = 'button'; refresh.textContent = 'PayPal-Status aktualisieren';
-      refresh.onclick = async () => { refresh.disabled = true; try { await api('/api/billing/paypal/refresh',{method:'POST'}); await loadBilling(); } catch(e) { toast(e.message,true); } finally { refresh.disabled = false; } };
+      refresh.onclick = async () => { refresh.disabled = true; try { const result=await api('/api/billing/paypal/refresh',{method:'POST'}); await loadBilling(); if(result.errors?.length) { const msg=document.createElement('p'); msg.setAttribute('role','status'); msg.textContent=result.errors.map(e=>e.subscription_id+' ('+e.status+'): '+e.message).join(' | '); root.append(msg); } } catch(e) { toast(e.message,true); } finally { refresh.disabled = false; } };
       root.append(refresh);
+    }
+    if(data.billing_enabled && data.missing_review_allowed) {
+      for(const row of (data.subscriptions || []).filter(r=>r.status==='APPROVAL_PENDING')) {
+        const review=document.createElement('button'); review.type='button'; review.className='outline'; review.textContent='Fehlenden Test-Kaufversuch prüfen: '+row.external_subscription_id;
+        review.onclick=async()=>{if(!confirm('Nur fortfahren, wenn du im richtigen PayPal-Sandbox-Verkäuferkonto geprüft hast, dass dieser Kaufversuch nicht existiert und keine Zahlung oder Mitgliedschaft dazu besteht. Ein 404 allein reicht nicht.')) return; review.disabled=true; try {await api('/api/billing/paypal/review-missing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription_id:row.external_subscription_id})}); await loadBilling();} catch(e){await loadBilling(); toast(e.message,true);} finally{review.disabled=false;}};
+        root.append(review);
+      }
     }
     for (const plan of (data.draft_plans || [])) {
       const box = document.createElement('div');

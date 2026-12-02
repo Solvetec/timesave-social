@@ -36,3 +36,9 @@
 - Vorschau für alle sechs Tarifwechsel anhand des letzten PayPal-Zahlungszeitpunkts und nächsten Abrechnungstermins.
 - Serverseitige Prüfung von Eigentümer, aktivem Abo, Produkt, Preis und Währung.
 - Keine neue Abbuchung, Rückerstattung oder Änderung des Abonnements; dies folgt nach Aufbau eines Zahlungsjournals.
+
+## V21.8.1 – PayPal Status & Checkout
+- Statusabgleich pro Abo; ein fehlerhafter Eintrag verhindert nicht die Aktualisierung anderer Abos.
+- Bestätigte Kündigungen und abgelaufene Abos werden beim normalen Statusabgleich übersprungen.
+- Systeminhaber kann fehlende unbestätigte Sandbox-Kaufversuche nach manueller Prüfung im Händlerkonto und erneutem RESOURCE_NOT_FOUND archivieren. Keine Löschung, keine automatische Freigabe aktiver oder unklarer Abos; ein bestehender Checkout-Guard bleibt erhalten.
+- Kein Live-Zahlungsbetrieb, keine automatische Rückerstattung. Sechs lokale Tests mit simulierten Antworten bestanden.
