@@ -5534,9 +5534,9 @@ def onboarding_update(req: OnboardingStatusUpdate, user: dict = Depends(current_
 BILLING_PREVIEW_PLANS = [
     {'code': 'starter', 'name': 'Starter', 'monthly_eur': 19.99,
      'description': 'Für Einzelpersonen mit wenigen Social-Media-Konten.'},
-    {'code': 'pro', 'name': 'Pro', 'monthly_eur': 24.90,
+    {'code': 'pro', 'name': 'Pro', 'monthly_eur': 24.99,
      'description': 'Für regelmäßige Beiträge, Videos und Vorausplanung.'},
-    {'code': 'team', 'name': 'Business', 'monthly_eur': 49.90,
+    {'code': 'team', 'name': 'Business', 'monthly_eur': 49.99,
      'description': 'Business-Tarif; Mitarbeiterbereiche sind in Vorbereitung.'},
 ]
 

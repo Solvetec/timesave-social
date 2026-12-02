@@ -16,7 +16,7 @@ class BillingTest(unittest.TestCase):
                 finally: db.close()
             with dbconn() as db:
                 db.executescript('CREATE TABLE billing_checkout_guard(owner_id TEXT PRIMARY KEY, created_at TEXT); CREATE TABLE billing_subscriptions(id TEXT PRIMARY KEY, owner_id TEXT, provider TEXT, external_subscription_id TEXT, plan_code TEXT, status TEXT, current_period_end TEXT, updated_at TEXT);')
-            app=FastAPI(); install(app,lambda:{'id':'u'},dbconn,[{'code':'starter','name':'Starter','monthly_eur':19.99},{'code':'team','name':'Business','monthly_eur':49.90}]); client=TestClient(app)
+            app=FastAPI(); install(app,lambda:{'id':'u'},dbconn,[{'code':'starter','name':'Starter','monthly_eur':19.99},{'code':'team','name':'Business','monthly_eur':49.99}]); client=TestClient(app)
             with dbconn() as db:
                 db.execute("INSERT INTO billing_subscriptions VALUES('1','u','paypal_sandbox','I-TEST','starter','ACTIVE',NULL,'2026-01-01')")
                 db.execute("INSERT INTO billing_subscriptions VALUES('2','u','paypal_sandbox','I-OLD','starter','APPROVAL_PENDING',NULL,'2026-02-01')")

@@ -18,3 +18,6 @@
 
 ## V21.5
 - Sandbox-Mitgliedschaft, Business-Alias, Checkout-Sperre, Fortsetzung und Kündigung. Siehe V21_5_MEMBERSHIP.md.
+
+## V21.5.1
+- Monatspreise: Starter 19,99 EUR, Pro 24,99 EUR, Business 49,99 EUR. PayPal-Pläne müssen dieselben Preise verwenden.
