@@ -31,3 +31,8 @@
 
 ## V21.7
 - Optionale Sandbox-Tarifrechte, Inhaberzugang, Rechteübersicht und serverseitige Prüfungen ausgewählter Operationen.
+
+## V21.8 – Tarifwechsel-Vorschau (Sandbox)
+- Vorschau für alle sechs Tarifwechsel anhand des letzten PayPal-Zahlungszeitpunkts und nächsten Abrechnungstermins.
+- Serverseitige Prüfung von Eigentümer, aktivem Abo, Produkt, Preis und Währung.
+- Keine neue Abbuchung, Rückerstattung oder Änderung des Abonnements; dies folgt nach Aufbau eines Zahlungsjournals.

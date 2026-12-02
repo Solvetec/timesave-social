@@ -188,6 +188,44 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
             raise HTTPException(404,'Abonnement nicht gefunden.')
         return row
 
+    @app.post('/api/billing/paypal/switch-preview')
+    def switch_preview(req: Checkout, user: dict = Depends(current_user)):
+        from app.proration import estimate, parse_date
+        from decimal import Decimal
+        active = [r for r in rows(user['id']) if r['status']=='ACTIVE']
+        if len(active)!=1:
+            raise HTTPException(409,'Genau ein aktives Testabo erforderlich.')
+        row = active[0]
+        old = next((p for p in plans if p['code']==row['plan_code']),None)
+        new = next((p for p in plans if p['code']==req.plan_code),None)
+        if not old or not new or old['code']==new['code']:
+            raise HTTPException(400,'Bitte einen anderen Tarif wählen.')
+        for p in (old,new):
+            if not re.fullmatch(r'P-[A-Za-z0-9-]+',plan_id(p['code'])):
+                raise HTTPException(409,'Tarif nicht eingerichtet.')
+        data = sync(row)
+        if data.get('status')!='ACTIVE':
+            raise HTTPException(409,'Testabo nicht mehr aktiv.')
+        source = call('GET','/v1/billing/plans/'+plan_id(old['code']))
+        target = call('GET','/v1/billing/plans/'+plan_id(new['code']))
+        validate_plan(source,old); validate_plan(target,new)
+        if not source.get('product_id') or source.get('product_id')!=target.get('product_id'):
+            raise HTTPException(409,'Beide Tarife müssen zum selben PayPal-Produkt gehören.')
+        info = data.get('billing_info',{})
+        last = info.get('last_payment',{})
+        try:
+            amount=last.get('amount',{})
+            if amount.get('currency_code')!='EUR' or Decimal(str(amount.get('value'))) != Decimal(str(old['monthly_eur'])):
+                raise ValueError('Letzte Zahlung entspricht nicht dem Tarif.')
+            start=parse_date(last['time']); end=parse_date(info['next_billing_time'])
+            now=datetime.now(timezone.utc)
+            delta=estimate(old['monthly_eur'],new['monthly_eur'],start,end,now)
+        except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError):
+            raise HTTPException(409,'Abrechnungszeitraum oder letzte Zahlung nicht eindeutig. Keine sichere Schätzung möglich.')
+        return {'old_plan':old['name'],'new_plan':new['name'],'next_monthly_eur':str(new['monthly_eur']),
+                'estimated_difference_eur':str(delta),'next_billing_time':end.isoformat(),
+                'estimate_only':True,'executed':False}
+
     @app.post('/api/billing/paypal/recover-owner')
     def recover_owner(req: SubscriptionAction, user: dict = Depends(current_user)):
         # Explicit recovery by the software operator only; never allow customer self-claims.

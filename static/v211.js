@@ -158,6 +158,15 @@
         diagnostic.onclick = async () => { diagnostic.disabled = true; resultLine.textContent = 'Sandbox und Tarif werden geprüft …'; try { const result = await api('/api/billing/paypal/diagnose',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plan_code:plan.code})}); resultLine.textContent = result.message; } catch(e) { resultLine.textContent = e.message; } finally { diagnostic.disabled = false; } };
         if (!data.checkout_blocked) box.append(btn);
         else {const lock=document.createElement('p'); lock.textContent='Neuer Kauf gesperrt: bestehendes oder offenes Testabo.'; box.append(lock);}
+        if (data.active_count === 1 && sub?.status === 'ACTIVE' && sub.plan_code !== plan.code) {
+          const change=document.createElement('button'); change.type='button'; change.className='outline'; change.textContent='Tarifwechsel berechnen';
+          change.onclick=async()=>{change.disabled=true; resultLine.textContent='Abrechnungsdaten werden geprüft …'; try {
+            const r=await api('/api/billing/paypal/switch-preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plan_code:plan.code})});
+            const amount=Number(r.estimated_difference_eur); const euro=n=>new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format(n);
+            resultLine.textContent=r.old_plan+' → '+r.new_plan+' · Geschätzte '+(amount<0?'Rückerstattung: ':'Nachzahlung: ')+euro(Math.abs(amount))+' · Neuer Monatsbetrag: '+euro(Number(r.next_monthly_eur))+' · Nächster Abrechnungstermin: '+new Date(r.next_billing_time).toLocaleString('de-DE')+'. Nur Vorschau: kein Tarifwechsel, keine Zahlung oder Erstattung ausgelöst.';
+          } catch(e){resultLine.textContent=e.message;} finally{change.disabled=false;}};
+          box.append(change);
+        }
         box.append(diagnostic, resultLine);
       } else {
         const note = document.createElement('small'); note.textContent = 'Checkout noch nicht verfügbar'; box.append(note);
