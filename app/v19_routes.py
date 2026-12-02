@@ -76,6 +76,8 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
     router = APIRouter(prefix='/api/v19', tags=['v19'])
 
     current_user = deps['current_user']
+    require_core = deps.get('require_core', current_user)
+    require_advanced_video = deps.get('require_advanced_video', current_user)
     media_row = deps['media_row']
     dbconn = deps['dbconn']
     now = deps['now']
@@ -237,7 +239,7 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
             _update_job(job_id, status='error', message=msg)
 
     @router.post('/whatsapp/prepare-video', status_code=202)
-    async def prepare_whatsapp_video(req: WhatsAppPrepareRequest, user: dict = Depends(current_user)):
+    async def prepare_whatsapp_video(req: WhatsAppPrepareRequest, user: dict = Depends(require_core)):
         if req.split_seconds not in (0, 30, 60):
             raise HTTPException(400, 'Split-Dauer muss 0 (kein Split), 30 oder 60 Sekunden sein.')
         source = media_row(req.media_id, user['id'])
@@ -415,7 +417,7 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
             _update_job(job_id, status='error', message=msg)
 
     @router.post('/video/remove-silence', status_code=202)
-    async def remove_silence(req: SilenceRemovalRequest, user: dict = Depends(current_user)):
+    async def remove_silence(req: SilenceRemovalRequest, user: dict = Depends(require_advanced_video)):
         source = media_row(req.media_id, user['id'])
         if source['mime'] != 'video/mp4':
             raise HTTPException(400, 'Stille-Entfernung funktioniert nur bei MP4-Videos.')
@@ -495,7 +497,7 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
         return {'presets': _load_presets(user['id'])}
 
     @router.post('/studio/presets')
-    def save_studio_preset(req: StudioPresetCreate, user: dict = Depends(current_user)):
+    def save_studio_preset(req: StudioPresetCreate, user: dict = Depends(require_advanced_video)):
         presets = _load_presets(user['id'])
         if len(presets) >= 20:
             raise HTTPException(400, 'Maximal 20 Studio-Vorlagen pro Konto möglich.')
@@ -727,7 +729,7 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
             _update_job(job_id, status='error', message=msg)
 
     @router.post('/video/reframe', status_code=202)
-    async def reframe_video(req: ReframeRequest, user: dict = Depends(current_user)):
+    async def reframe_video(req: ReframeRequest, user: dict = Depends(require_advanced_video)):
         source = media_row(req.media_id, user['id'])
         if source['mime'] != 'video/mp4':
             raise HTTPException(400, 'Bitte ein MP4-Video für den 9:16-Formatwechsel auswählen.')
@@ -814,7 +816,7 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
         return result[:250]
 
     @router.post('/video/transcribe')
-    async def transcribe_video_audio(req: TranscribeRequest, user: dict = Depends(current_user)):
+    async def transcribe_video_audio(req: TranscribeRequest, user: dict = Depends(require_advanced_video)):
         api_key = os.getenv('OPENAI_API_KEY', '').strip()
         if not api_key:
             raise HTTPException(
@@ -921,7 +923,7 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
             _update_job(job_id, status='error', message=msg)
 
     @router.post('/video/burn-captions', status_code=202)
-    async def burn_captions(req: BurnCaptionsRequest, user: dict = Depends(current_user)):
+    async def burn_captions(req: BurnCaptionsRequest, user: dict = Depends(require_advanced_video)):
         source = media_row(req.media_id, user['id'])
         if source['mime'] != 'video/mp4':
             raise HTTPException(400, 'Untertitel können nur in MP4-Videos eingebrannt werden.')

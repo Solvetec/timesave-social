@@ -532,6 +532,17 @@ def current_user(
     }
 
 
+from app.entitlements import access as tariff_access, require as require_tariff
+
+def require_core(user: dict = Depends(current_user)):
+    require_tariff(dbconn, user, 'core')
+    return user
+
+def require_advanced_video(user: dict = Depends(current_user)):
+    require_tariff(dbconn, user, 'advanced_video')
+    return user
+
+
 def require_admin(user: dict = Depends(current_user)) -> dict:
     if user.get('role') != 'admin':
         raise HTTPException(403, 'Dieser Bereich ist nur für Administratoren verfügbar.')
@@ -2303,6 +2314,13 @@ async def publish_linkedin(job, media, acc):
 
 
 async def dispatch(job,media):
+    uid = job.get('owner_id') or 'owner'
+    if uid != 'owner':
+        with dbconn() as db:
+            member = db.execute('SELECT active FROM users WHERE id=?',(uid,)).fetchone()
+        if not member or not member['active']:
+            raise RuntimeError('Benutzerkonto deaktiviert oder nicht vorhanden.')
+    require_tariff(dbconn, {'id':uid,'auth_type':'admin_token' if uid=='owner' else 'session'}, 'core')
     if not job.get('connection_id'):
         raise RuntimeError('MANUAL: Kein verbundenes Zielkonto ausgewählt.')
     account = get_account(job['connection_id'])
@@ -2592,7 +2610,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V21.0',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V21.7',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -3072,7 +3090,7 @@ class MetaTokenInput(BaseModel):
 
 
 @app.post('/api/connect/meta-token')
-async def connect_meta_token(req:MetaTokenInput, user: dict = Depends(current_user)):
+async def connect_meta_token(req:MetaTokenInput, user: dict = Depends(require_core)):
     """Upgrade a *user* token, then retrieve Page tokens (never store the short token)."""
     if not setting('meta_app_id') or not setting('meta_app_secret'):
         raise HTTPException(400,'Für eine dauerhafte Meta-Verbindung zuerst App-ID und App Secret speichern.')
@@ -3270,7 +3288,7 @@ class TelegramConfig(BaseModel):
     channel: str = Field(min_length=2)
 
 @app.post('/api/connect/telegram')
-async def connect_telegram(req:TelegramConfig, user: dict = Depends(current_user)):
+async def connect_telegram(req:TelegramConfig, user: dict = Depends(require_core)):
     try:
         async with httpx.AsyncClient(timeout=20) as client:
             bot, chat = await telegram_channel_health(client,req.bot_token,req.channel)
@@ -3327,7 +3345,7 @@ async def discover_telegram_story(req:TelegramStoryDiscover, user: dict = Depend
 
 
 @app.post('/api/telegram/story/connect')
-async def connect_telegram_story(req:TelegramStoryConnect, user: dict = Depends(current_user)):
+async def connect_telegram_story(req:TelegramStoryConnect, user: dict = Depends(require_core)):
     token=telegram_story_channel_bot(req.channel_connection_id, user['id'])
     try:
         account=await telegram_story_get_business(token,req.business_connection_id)
@@ -3355,7 +3373,7 @@ def consume_state(provider,state):
     return dict(r) if r and r['expires_at']>now() else None
 
 @app.post('/api/oauth/{provider}/start')
-def oauth_start(provider:str, user: dict = Depends(current_user)):
+def oauth_start(provider:str, user: dict = Depends(require_core)):
     owner_id = user['id']
     if provider == 'instagram':
         raise HTTPException(410, 'Der alte Instagram-Direktlogin wurde eingestellt. Bitte Meta Unified Login verwenden.')
@@ -3727,7 +3745,7 @@ def list_drafts(user: dict = Depends(current_user)):
 
 
 @app.post('/api/drafts')
-def create_draft(req: DraftWrite, user: dict = Depends(current_user)):
+def create_draft(req: DraftWrite, user: dict = Depends(require_core)):
     with dbconn() as db:
         return save_draft_row(db, uuid.uuid4().hex, req.title, req.payload, owner_id=user['id'])
 
@@ -3744,7 +3762,7 @@ def get_draft(ident: str, user: dict = Depends(current_user)):
 
 
 @app.put('/api/drafts/{ident}')
-def update_draft(ident: str, req: DraftWrite, user: dict = Depends(current_user)):
+def update_draft(ident: str, req: DraftWrite, user: dict = Depends(require_core)):
     with dbconn() as db:
         if not db.execute('SELECT 1 FROM drafts WHERE id=? AND owner_id=?',(ident, user['id'])).fetchone():
             raise HTTPException(404,'Entwurf nicht gefunden.')
@@ -4003,7 +4021,7 @@ def _compress_import_video(source: Path, destination: Path, limit: int = MAX_VID
 @app.post('/api/media')
 async def upload_media(file: UploadFile = File(...),
                        optimize_video: bool = Form(True),
-                       user: dict = Depends(current_user)):
+                       user: dict = Depends(require_core)):
     """Stream imports; videos over 100 MiB are automatically encoded before saving.
 
     Only the compressed MP4 enters the existing media table. This keeps the
@@ -4168,7 +4186,7 @@ def _save_tiktok_photo_jpeg(raw, original_name, owner_id='owner'):
 
 
 @app.post('/api/tiktok/photos/import')
-async def import_tiktok_photo(file: UploadFile = File(...), user: dict = Depends(current_user)):
+async def import_tiktok_photo(file: UploadFile = File(...), user: dict = Depends(require_core)):
     if file.content_type not in {'image/jpeg', 'image/jpg', 'image/png'}:
         raise HTTPException(400, 'Für die TikTok-Bilderreihe nur JPG oder PNG auswählen.')
     raw = await file.read(MAX_IMAGE + 1)
@@ -4176,7 +4194,7 @@ async def import_tiktok_photo(file: UploadFile = File(...), user: dict = Depends
 
 
 @app.post('/api/tiktok/photos/prepare/{ident}')
-def prepare_tiktok_existing_photo(ident: str, user: dict = Depends(current_user)):
+def prepare_tiktok_existing_photo(ident: str, user: dict = Depends(require_core)):
     source = media_row(ident, user['id'])
     if source['mime'] not in {'image/jpeg', 'image/png'}:
         raise HTTPException(400, 'Nur JPG/PNG-Fotos können vorbereitet werden.')
@@ -4218,7 +4236,7 @@ class TikTokVideoConvert(BaseModel):
 
 
 @app.post('/api/media/{ident}/make-video')
-async def make_tiktok_video(ident:str,req:TikTokVideoConvert, user: dict = Depends(current_user)):
+async def make_tiktok_video(ident:str,req:TikTokVideoConvert, user: dict = Depends(require_core)):
     media=media_row(ident, user['id'])
     if media['mime'] not in ('image/jpeg','image/png'):
         raise HTTPException(400,'Bitte ein JPG-/PNG-Bild auswählen.')
@@ -4386,7 +4404,7 @@ def _video_studio_overlay(req, size, out_path):
 
 
 @app.post('/api/media/render-video')
-async def render_video_studio(req: VideoStudioRequest, user: dict = Depends(current_user)):
+async def render_video_studio(req: VideoStudioRequest, user: dict = Depends(require_advanced_video)):
     return await _render_video_studio(req, user, lambda pct, msg: None)
 
 
@@ -4682,7 +4700,7 @@ class DesignRequest(BaseModel):
     overlay_text:str=Field('',max_length=600)
 
 @app.post('/api/designs')
-def design_image(req:DesignRequest, user: dict = Depends(current_user)):
+def design_image(req:DesignRequest, user: dict = Depends(require_core)):
     source=media_row(req.media_id, user['id'])
     if not source['mime'].startswith('image/'):
         raise HTTPException(400,'Story-Designer benötigt ein Bild')
@@ -4750,7 +4768,7 @@ class Plan(BaseModel):
     youtube_privacy:str='private'
 
 @app.post('/api/plan')
-def plan(req:Plan, user: dict = Depends(current_user)):
+def plan(req:Plan, user: dict = Depends(require_core)):
     return _plan_for_owner(req, user['id'])
 
 
@@ -4864,7 +4882,7 @@ class FourPlan(BaseModel):
     days:int=Field(1,ge=1,le=60)
 
 @app.post('/api/plan/now')
-def plan_now(req:Plan, user: dict = Depends(current_user)):
+def plan_now(req:Plan, user: dict = Depends(require_core)):
     near_future=(datetime.now(APP_TZ)+timedelta(minutes=2)).strftime('%Y-%m-%dT%H:%M')
     validated=req.model_copy(update={'due_at':near_future})
     result=_plan_for_owner(validated, user['id'])
@@ -4876,7 +4894,7 @@ def plan_now(req:Plan, user: dict = Depends(current_user)):
 
 
 @app.post('/api/plan/four')
-def plan_four(req:FourPlan, user: dict = Depends(current_user)):
+def plan_four(req:FourPlan, user: dict = Depends(require_core)):
     owner_id = user['id']
     start=parse_local(req.start_at)
     if start<=datetime.now(timezone.utc):raise HTTPException(400,'Start liegt in der Vergangenheit')
@@ -4910,7 +4928,7 @@ class CalendarPlan(BaseModel):
 
 
 @app.post('/api/plan/calendar')
-def plan_calendar(req:CalendarPlan, user: dict = Depends(current_user)):
+def plan_calendar(req:CalendarPlan, user: dict = Depends(require_core)):
     owner_id = user['id']
     start=parse_local(req.start_at)
     if start<=datetime.now(timezone.utc):
@@ -5116,7 +5134,7 @@ class JobEdit(BaseModel):
 
 
 @app.patch('/api/jobs/{ident}')
-def edit_job(ident:str, req:JobEdit, user: dict = Depends(current_user)):
+def edit_job(ident:str, req:JobEdit, user: dict = Depends(require_core)):
     owner_id = user['id']
     if req.format not in FORMATS:
         raise HTTPException(400,'Ungültiges Format')
@@ -5178,7 +5196,7 @@ def cancel_job(ident:str, user: dict = Depends(current_user)):
     return {'ok':True}
 
 @app.post('/api/jobs/{ident}/retry')
-def retry_job(ident:str, user: dict = Depends(current_user)):
+def retry_job(ident:str, user: dict = Depends(require_core)):
     with dbconn() as db:
         r=db.execute("UPDATE jobs SET status='scheduled',due_at=?,retry_at=NULL,retry_attempts=0,result=NULL WHERE id=? AND owner_id=? AND status='needs_review'",
                      (now(),ident,user['id']))
@@ -5248,7 +5266,7 @@ async def _one_shot_instagram_reel(job_id: str):
 
 
 @app.post('/api/preview/instagram-reel')
-async def preview_instagram_reel(req: PreviewInstagramReel, user: dict = Depends(current_user)):
+async def preview_instagram_reel(req: PreviewInstagramReel, user: dict = Depends(require_core)):
     if not (CLOUD_MODE and FREE_PREVIEW):
         raise HTTPException(409, 'Dieser einmalige Test ist nur für Render Free vorgesehen.')
     if req.confirmation != 'INSTAGRAM_REEL_JETZT_TESTEN':
@@ -5355,7 +5373,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '21.6',
+        'version': '21.7',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -5856,7 +5874,7 @@ def _v183_worker(job, req, sources, ffmpeg, owner):
 
 
 @app.post('/api/studio/slideshow',status_code=202)
-async def v17_render_slideshow(req: V17Slideshow, user: dict = Depends(current_user)):
+async def v17_render_slideshow(req: V17Slideshow, user: dict = Depends(require_core)):
     if sum(x.seconds for x in req.scenes)>90:
         raise HTTPException(400,'Die Gesamtlänge darf 90 Sekunden nicht überschreiten.')
     sources=[media_row(x.media_id,user['id']) for x in req.scenes]
@@ -5936,7 +5954,7 @@ async def _v184_edit_worker(job, req, user):
 
 
 @app.post('/api/studio/video-export', status_code=202)
-async def v184_start_video_export(req: VideoStudioRequest, user: dict = Depends(current_user)):
+async def v184_start_video_export(req: VideoStudioRequest, user: dict = Depends(require_advanced_video)):
     media_row(req.media_id, user['id'])
     job = uuid.uuid4().hex
     with _v183_lock:
@@ -5955,6 +5973,8 @@ from app.v19_routes import create_v19_router as _create_v19_router
 
 app.include_router(_create_v19_router({
     'current_user': current_user,
+    'require_core': require_core,
+    'require_advanced_video': require_advanced_video,
     'media_row': media_row,
     'dbconn': dbconn,
     'now': now,

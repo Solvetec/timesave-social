@@ -5,6 +5,7 @@ import uuid
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 import httpx
+from app.entitlements import access as tariff_access
 from fastapi import HTTPException, Depends, Request
 from pydantic import BaseModel
 
@@ -130,7 +131,7 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
                 'membership':selected, 'checkout_blocked':bool(blocking or guard), 'checkout_guard':bool(guard),
                 'active_count':len(active), 'pending_count':sum(r['status']=='APPROVAL_PENDING' for r in subs),
                 'draft_plans':[dict(p,checkout_ready=bool(config() and re.fullmatch(r'P-[A-Za-z0-9-]+', plan_id(p['code'])))) for p in plans],
-                'currency':'EUR','subscriptions':subs, 'entitlements_enforced':False}
+                'currency':'EUR','subscriptions':subs, 'entitlements_enforced':tariff_access(dbconn,user)['enforced'], 'entitlements':tariff_access(dbconn,user)}
 
 
     @app.post('/api/billing/paypal/checkout')

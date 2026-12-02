@@ -28,3 +28,6 @@
 - Manuelle Wiederzuordnung eigener aktiver Sandbox-Abos nur durch den Systeminhaber, mit serverseitiger Tarif- und Konfliktprüfung.
 - PostgreSQL-Backup-Export enthält auch Abo-Zuordnungen und Checkout-Sperren.
 - Keine automatische Migration, kein Live-Betrieb; Medien bleiben separat.
+
+## V21.7
+- Optionale Sandbox-Tarifrechte, Inhaberzugang, Rechteübersicht und serverseitige Prüfungen ausgewählter Operationen.

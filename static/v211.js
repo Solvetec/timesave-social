@@ -89,6 +89,16 @@
     const storage = document.createElement('p'); storage.className='hint';
     storage.textContent = data.storage_persistent ? 'Datenbank: '+data.storage_backend.toUpperCase()+' · dauerhafte Speicherung konfiguriert.' : 'Achtung: lokale Datenbank kann bei Render-Neustart verloren gehen. Bestehende PayPal-Abos vor erneutem Kauf prüfen.';
     root.append(storage);
+    const rights = data.entitlements;
+    if (rights) {
+      const panel = document.createElement('section'); panel.className='v215-membership v215-wide';
+      const title=document.createElement('strong'); title.textContent='Berechtigungen · '+rights.label; panel.append(title);
+      const detail=document.createElement('p'); detail.textContent=rights.enforced?'Sandbox-Rechteprüfung aktiv.':'Vorschau · Sandbox-Rechteprüfung noch deaktiviert.'; panel.append(detail);
+      for(const [key,label] of [['core','Beiträge, Planung und Basis-Medienbearbeitung'],['advanced_video','Erweiterte Videobearbeitung']]) {
+        const line=document.createElement('p'); line.textContent=(rights.features.includes(key)?'✓ ':'🔒 ')+label; panel.append(line);
+      }
+      const future=document.createElement('p'); future.textContent='Business-Mitarbeiterverwaltung und erweiterte Statistiken folgen.'; panel.append(future); root.append(panel);
+    }
     if (data.owner_recovery_allowed) {
       const recovery=document.createElement('button'); recovery.type='button'; recovery.className='outline'; recovery.textContent='Eigenes aktives Testabo wieder zuordnen';
       recovery.onclick=async()=>{const id=prompt('Nur deine eigene aktive Sandbox-Abo-ID (I-…) aus dem Verkäuferkonto eingeben.'); if(!id) return; if(!confirm('Dieses Testabo gehört wirklich deinem Systeminhaber-Konto?')) return; recovery.disabled=true; try {await api('/api/billing/paypal/recover-owner',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription_id:id.trim()})}); await loadBilling();} catch(e){toast(e.message,true);} finally{recovery.disabled=false;}};
@@ -108,7 +118,7 @@
         const date = new Date(sub.current_period_end); const p = document.createElement('p');
         if (!isNaN(date.getTime())) {p.textContent = 'Nächste Abbuchung laut PayPal: ' + date.toLocaleString('de-DE'); card.append(p);}
       }
-      const note = document.createElement('p'); note.textContent = 'Sandbox-Mitgliedschaft · noch keine tarifabhängige Rechtevergabe.'; card.append(note);
+      const note = document.createElement('p'); note.textContent = 'Sandbox-Mitgliedschaft · kein echtes Geld.'; card.append(note);
       const action = (label, route, confirmText) => {
         const btn = document.createElement('button'); btn.type='button'; btn.className='outline'; btn.textContent=label;
         btn.onclick=async()=>{if(confirmText && !confirm(confirmText)) return; btn.disabled=true; try {
