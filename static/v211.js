@@ -217,8 +217,12 @@
         const review=document.createElement('button'); review.type='button'; review.className='outline'; review.textContent='Fehlenden Test-Kaufversuch prüfen: '+row.external_subscription_id;
         review.onclick=async()=>{if(!confirm('Nur fortfahren, wenn du im richtigen PayPal-Sandbox-Verkäuferkonto geprüft hast, dass dieser Kaufversuch nicht existiert und keine Zahlung oder Mitgliedschaft dazu besteht. Ein 404 allein reicht nicht.')) return; review.disabled=true; try {await api('/api/billing/paypal/review-missing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription_id:row.external_subscription_id})}); await loadBilling();} catch(e){await loadBilling(); toast(e.message,true);} finally{review.disabled=false;}};
         root.append(review);
+        const reset=document.createElement('button'); reset.type='button'; reset.className='outline'; reset.textContent='Offenen Sandbox-Kaufversuch zurücksetzen: '+row.external_subscription_id;
+        reset.onclick=async()=>{if(!confirm('Nur Sandbox: Alle alten PayPal-Zahlungsfenster schließen und im richtigen Verkäuferkonto prüfen, dass keine Zahlung erfolgt ist. Falls PayPal keine Kündigung erlaubt, wird der offene Versuch nur lokal archiviert. Den alten Link niemals erneut bestätigen. Fortfahren?')) return; reset.disabled=true; try {const result=await api('/api/billing/paypal/sandbox-reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription_id:row.external_subscription_id})}); await loadBilling(); toast(result.message || 'Test-Kaufversuch beendet.');} catch(e){await loadBilling(); toast(e.message,true);} finally{reset.disabled=false;}}; root.append(reset);
+
       }
     }
+    if((data.subscriptions || []).some(r=>r.status==='SANDBOX_RESET')) {const note=document.createElement('p'); note.className='v215-wide'; note.textContent='Ein alter Testkauf wurde nur lokal archiviert. Alte PayPal-Links nicht mehr verwenden. Bei Statusänderung wird die Mitgliedschaft erneut geprüft.'; root.append(note);}
     for (const plan of (data.draft_plans || [])) {
       const box = document.createElement('div');
       box.className = 'v211-plan';

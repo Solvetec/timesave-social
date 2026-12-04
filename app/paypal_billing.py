@@ -10,7 +10,7 @@ from fastapi import HTTPException, Depends, Request
 from pydantic import BaseModel
 
 BASE = 'https://api-m.sandbox.paypal.com'
-TERMINAL = ('CANCELLED', 'EXPIRED', 'MISSING_REVIEWED')
+TERMINAL = ('CANCELLED', 'EXPIRED', 'MISSING_REVIEWED','SANDBOX_RESET')
 
 class PayPalError(HTTPException):
     def __init__(self, message, provider_status, stage, code):
@@ -94,7 +94,7 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
         status = data.get('status','UNKNOWN')
         end = data.get('billing_info',{}).get('next_billing_time')
         with dbconn() as db:
-            db.execute('UPDATE billing_subscriptions SET status=?,current_period_end=?,updated_at=? WHERE provider=? AND external_subscription_id=?',(status,end,datetime.now(timezone.utc).isoformat(),'paypal_sandbox',ident))
+            db.execute('UPDATE billing_subscriptions SET status=CASE WHEN status=\'SANDBOX_RESET\' AND ?=\'APPROVAL_PENDING\' THEN status ELSE ? END,current_period_end=?,updated_at=? WHERE provider=? AND external_subscription_id=?',(status,status,end,datetime.now(timezone.utc).isoformat(),'paypal_sandbox',ident))
         return data
 
     def validate_plan(remote, plan):
@@ -254,7 +254,7 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
             existing = db.execute('SELECT owner_id FROM billing_subscriptions WHERE provider=? AND external_subscription_id=?',('paypal_sandbox',ident)).fetchone()
             if existing and existing['owner_id'] != 'owner':
                 raise HTTPException(409,'Abo ist bereits einem anderen Konto zugeordnet.')
-            other = db.execute("SELECT 1 FROM billing_subscriptions WHERE owner_id=? AND provider=? AND external_subscription_id<>? AND status NOT IN ('CANCELLED','EXPIRED','MISSING_REVIEWED')",('owner','paypal_sandbox',ident)).fetchone()
+            other = db.execute("SELECT 1 FROM billing_subscriptions WHERE owner_id=? AND provider=? AND external_subscription_id<>? AND status NOT IN ('CANCELLED','EXPIRED','MISSING_REVIEWED','SANDBOX_RESET')",('owner','paypal_sandbox',ident)).fetchone()
             if other:
                 raise HTTPException(409,'Es besteht bereits ein anderes offenes oder aktives Abo.')
             db.execute('INSERT INTO billing_subscriptions(id,owner_id,provider,external_subscription_id,plan_code,status,current_period_end,updated_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(provider,external_subscription_id) DO UPDATE SET status=excluded.status,plan_code=excluded.plan_code,current_period_end=excluded.current_period_end,updated_at=excluded.updated_at WHERE billing_subscriptions.owner_id=excluded.owner_id',(uuid.uuid4().hex,'owner','paypal_sandbox',ident,codes[0],'ACTIVE',data.get('billing_info',{}).get('next_billing_time'),datetime.now(timezone.utc).isoformat()))
@@ -293,13 +293,17 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
         if not plan or not re.fullmatch(r'P-[A-Za-z0-9-]+',pid):
             raise HTTPException(400,'Tarif nicht eingerichtet.')
         validate_plan(call('GET','/v1/billing/plans/'+pid),plan)
+        # Reconcile locally archived checkouts before starting another test.
+        for row in rows(user['id']):
+            if row['status']=='SANDBOX_RESET':
+                sync(row)
         nonce = uuid.uuid4().hex
         now = datetime.now(timezone.utc).isoformat()
         with dbconn() as db:
             acquired = db.execute('INSERT INTO billing_checkout_guard(owner_id,created_at) VALUES(?,?) ON CONFLICT(owner_id) DO NOTHING RETURNING owner_id',(user['id'],now)).fetchone()
             if not acquired:
                 raise HTTPException(409,'Ein Checkout läuft bereits oder muss geprüft werden.')
-            if db.execute("SELECT 1 FROM billing_subscriptions WHERE owner_id=? AND provider=? AND status NOT IN ('CANCELLED','EXPIRED','MISSING_REVIEWED')",(user['id'],'paypal_sandbox')).fetchone():
+            if db.execute("SELECT 1 FROM billing_subscriptions WHERE owner_id=? AND provider=? AND status NOT IN ('CANCELLED','EXPIRED','MISSING_REVIEWED','SANDBOX_RESET')",(user['id'],'paypal_sandbox')).fetchone():
                 raise HTTPException(409,'Ein Abonnement ist bereits aktiv oder offen.')
             db.execute('INSERT INTO billing_native_intents(owner_id,nonce,plan_code,created_at) VALUES(?,?,?,?)',(user['id'],nonce,req.plan_code,now))
         return {'plan_id':pid,'custom_id':nonce}
@@ -350,6 +354,46 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
             raise HTTPException(409,'PayPal hat den Abbruch noch nicht bestätigt. Kaufsperre bleibt bestehen.')
         return {'ok':True}
 
+    @app.post('/api/billing/paypal/sandbox-reset')
+    def sandbox_reset(req: SubscriptionAction, user: dict = Depends(current_user)):
+        if user.get('id') != 'owner' or user.get('auth_type') != 'admin_token':
+            raise HTTPException(403,'Nur der Solvetec-Inhaber darf Testkäufe lokal zurücksetzen.')
+        if not config():
+            raise HTTPException(503,'Nur im aktiven Sandbox-Modus verfügbar.')
+        row = owned_subscription(req,user)
+        if row['status'] != 'APPROVAL_PENDING':
+            raise HTTPException(409,'Nur unbestätigte Testkäufe können zurückgesetzt werden.')
+        with dbconn() as db:
+            if db.execute('SELECT owner_id FROM billing_checkout_guard WHERE owner_id=?',(user['id'],)).fetchone():
+                raise HTTPException(409,'Ungeklärter Checkout ohne sichere Zuordnung. Keine Freigabe.')
+        for other in rows(user['id']):
+            if other['status'] not in TERMINAL or other['status']=='SANDBOX_RESET':
+                sync(other)
+        data = sync(row)
+        def unpaid_pending(value):
+            info = value.get('billing_info') or {}
+            return value.get('status')=='APPROVAL_PENDING' and not info.get('last_payment') and not info.get('next_billing_time') and not value.get('subscriber',{}).get('payment_source')
+        if not unpaid_pending(data):
+            raise HTTPException(409,'PayPal meldet keinen eindeutig unbestätigten, unbezahlten Checkout.')
+        try:
+            call('POST','/v1/billing/subscriptions/'+row['external_subscription_id']+'/cancel',{'reason':'Sandbox test reset'})
+        except PayPalError as exc:
+            if exc.provider_status not in (404,422):
+                raise
+        data = sync(row)
+        if data.get('status') in ('CANCELLED','EXPIRED'):
+            return {'ok':True,'local_only':False}
+        if not unpaid_pending(data):
+            raise HTTPException(409,'Status geändert; keine lokale Freigabe.')
+        with dbconn() as db:
+            other = db.execute("SELECT 1 FROM billing_subscriptions WHERE owner_id=? AND provider=? AND status NOT IN ('CANCELLED','EXPIRED','MISSING_REVIEWED','SANDBOX_RESET','APPROVAL_PENDING')",(user['id'],'paypal_sandbox')).fetchone()
+            if other:
+                raise HTTPException(409,'Weitere ungeklärte oder aktive Mitgliedschaft vorhanden.')
+            changed = db.execute("UPDATE billing_subscriptions SET status=?,updated_at=? WHERE owner_id=? AND provider=? AND external_subscription_id=? AND status='APPROVAL_PENDING' RETURNING external_subscription_id",('SANDBOX_RESET',datetime.now(timezone.utc).isoformat(),user['id'],'paypal_sandbox',req.subscription_id)).fetchone()
+            if not changed:
+                raise HTTPException(409,'Status geändert; keine Freigabe.')
+        return {'ok':True,'local_only':True,'message':'Nur lokal archiviert. Alten PayPal-Link nicht mehr verwenden; PayPal hat keine Kündigung bestätigt.'}
+
     @app.post('/api/billing/paypal/cancel')
     def cancel(req: SubscriptionAction, user: dict = Depends(current_user)):
         row = owned_subscription(req,user)
@@ -364,7 +408,7 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
     def refresh(user: dict = Depends(current_user)):
         errors = []
         for row in rows(user['id']):
-            if row['status'] in TERMINAL:
+            if row['status'] in TERMINAL and row['status'] != 'SANDBOX_RESET':
                 continue
             try:
                 sync(row)
