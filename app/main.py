@@ -378,6 +378,11 @@ def init_db():
             event_type TEXT NOT NULL, amount TEXT, currency TEXT, event_time TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_billing_payment_owner ON billing_payment_events(owner_id,event_time);
+        CREATE TABLE IF NOT EXISTS billing_upgrade_orders (
+            change_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, subscription_id TEXT NOT NULL,
+            amount TEXT NOT NULL, period_end TEXT NOT NULL, created_at TEXT NOT NULL,
+            payer_id TEXT NOT NULL, order_id TEXT UNIQUE, capture_id TEXT UNIQUE, state TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS billing_plan_changes (
             id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, subscription_id TEXT NOT NULL,
             old_code TEXT NOT NULL, new_code TEXT NOT NULL, target_plan_id TEXT NOT NULL,
@@ -2629,7 +2634,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V21.10.1',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V21.11',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -3828,7 +3833,7 @@ def _export_postgres_to_sqlite(snapshot: Path) -> None:
         'media', 'jobs', 'designs', 'settings', 'connections', 'oauth_states',
         'storykit_done', 'meta_sessions', 'meta_detached', 'cloud_media',
         'cloud_control', 'drafts', 'draft_media', 'users', 'user_sessions',
-        'invites', 'user_prefs', 'billing_subscriptions', 'billing_checkout_guard', 'billing_native_intents', 'billing_plan_changes', 'billing_payment_events',
+        'invites', 'user_prefs', 'billing_subscriptions', 'billing_checkout_guard', 'billing_native_intents', 'billing_plan_changes', 'billing_payment_events', 'billing_upgrade_orders',
     )
     with sqlite3.connect(snapshot) as dst:
         dst.execute('PRAGMA journal_mode=DELETE')
@@ -5392,7 +5397,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '21.10.1',
+        'version': '21.11',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,

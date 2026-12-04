@@ -76,3 +76,8 @@
 - Signaturgeprüfte, zuordenbare Zahlungsereignisse werden dedupliziert gespeichert.
 - Anteilsbeträge bleiben Vorschau; keine Zusatzabbuchung oder Erstattung.
 - Stylesheets und Einrichtungsdokumente zusammengeführt.
+
+## V21.11 – Instant Billing (Inhaber-Sandbox, erste Stufe)
+- Nach bestätigter Tarifrevision: separate anteilige Upgrade-Zahlung über originales PayPal Orders-v2-SDK, eigener SDK-Namespace; altes Abonnement bleibt bestehen.
+- Prüfungen von bezahltem Zeitraum, Planpreis, Käufer, Order und Capture; dauerhafte Order-/Capture-Zuordnung und stabile PayPal-Request-IDs.
+- Nur Inhaber-Test mit PostgreSQL, ein Upgrade pro offenem Tarifwechsel. Keine automatischen Erstattungen, keine Mehrfachwechsel im Zeitraum, keine Kundenfreischaltung; Inhaber besitzt bereits alle vorhandenen Rechte. Kein Live-Betrieb.

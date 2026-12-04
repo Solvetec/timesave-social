@@ -144,6 +144,42 @@
       return buttons.render(host).then(()=>{note.textContent='Sandbox · kein echtes Geld';});
     }).catch(e=>{note.textContent=e.message||'PayPal konnte nicht geladen werden.';});
   }
+  let ordersSDK;
+  function getOrdersSDK(){
+    if(!ordersSDK) ordersSDK=(async()=>{
+      const cfg=await api('/api/billing/paypal/sdk-config');
+      if(cfg.mode!=='sandbox') throw Error('Nur Sandbox erlaubt.');
+      if(!window.paypalOrders?.Buttons) await new Promise((resolve,reject)=>{
+        const script=document.createElement('script'); script.dataset.namespace='paypalOrders';
+        script.src='https://www.paypal.com/sdk/js?'+new URLSearchParams({'client-id':cfg.client_id,intent:'capture',currency:'EUR',locale:'de_DE',components:'buttons'});
+        script.onload=resolve; script.onerror=()=>{script.remove();reject(Error('PayPal Zahlungs-SDK nicht verfügbar.'));}; document.head.append(script);
+      });
+      return window.paypalOrders;
+    })().catch(e=>{ordersSDK=null;throw e;});
+    return ordersSDK;
+  }
+  async function instantUpgrade(panel,revision){
+    const note=document.createElement('p'); note.setAttribute('role','status'); panel.append(note);
+    const token=auth;
+    const post=route=>api('/api/billing/paypal/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({change_id:revision.id})});
+    try {
+      const q=await post('instant-quote');
+      if(auth!==token || !panel.isConnected)return;
+      if(q.state==='PAID'){note.textContent='Anteiliges Upgrade bezahlt: '+euro(Number(q.amount))+' · '+({pro:'Pro',team:'Business'}[q.effective_plan]||q.effective_plan)+' für die Restlaufzeit bezahlt. Keine weitere Nachzahlung. Inhaberrechte sind bereits vollständig aktiv.';return;}
+      note.textContent='Sofortiges Test-Upgrade: ca. '+euro(Number(q.amount))+' · einmalige Differenz; verbindlicher Betrag im PayPal-Fenster.';
+      const check=document.createElement('button');check.type='button';check.className='outline';check.textContent='Nachzahlung prüfen / abschließen';panel.append(check);
+      async function finish(){if(auth!==token)return;try{await post('instant-capture');await loadBilling();}catch(e){note.textContent=e.message;}finally{checkoutBusy=false;}}
+      check.onclick=finish;
+      const host=document.createElement('div');panel.append(host);
+      const sdk=await getOrdersSDK();if(auth!==token || !host.isConnected)return;
+      const buttons=sdk.Buttons({fundingSource:sdk.FUNDING.PAYPAL,style:{shape:'pill',color:'gold',label:'paypal'},
+        onClick:(d,a)=>checkoutBusy?a.reject():a.resolve(),
+        createOrder:async()=>{if(auth!==token || checkoutBusy)throw Error('Zahlung läuft bereits.');checkoutBusy=true;try{return (await post('instant-order')).order_id;}catch(e){checkoutBusy=false;throw e;}},
+        onApprove:finish,onCancel:()=>{checkoutBusy=false;note.textContent='Nicht abgeschlossen. Bestehende Zahlung prüfen; kein zweiter Auftrag.';},onError:e=>{checkoutBusy=false;note.textContent=e.message||'PayPal-Zahlung nicht abgeschlossen.';}
+      });
+      if(buttons.isEligible())await buttons.render(host);
+    }catch(e){note.textContent='Sofortiges Upgrade: '+e.message;}
+  }
   function nativeRevision(parent,plan,retry=false) {
     const host=document.createElement('div'); parent.append(host);
     const note=document.createElement('p'); note.setAttribute('role','status');
@@ -216,10 +252,11 @@
         if(revision){
           const panel=document.createElement('section'); panel.className='v215-membership v215-wide';
           const title=document.createElement('strong'); title.textContent='Tarifwechsel: '+labels[revision.old_code]+' → '+labels[revision.new_code]; panel.append(title);
-          const note=document.createElement('p'); note.textContent=(revision.state==='CONFIRMED'?'PayPal meldet den neuen Tarif. Neue Rechte erst nach bestätigter Folgezahlung.':revision.state==='AWAITING'?'Zustimmung bei PayPal steht aus.':'Tarifwechsel muss überprüft werden. Nicht erneut starten.')+' · Frühestens '+new Date(revision.effective_at).toLocaleString('de-DE')+' · Keine sofortige Nachzahlung.'; panel.append(note);
+          const note=document.createElement('p'); note.textContent=(revision.state==='CONFIRMED'?'PayPal meldet den neuen Tarif. Sofortige Nachzahlung kann unten getestet werden.':revision.state==='AWAITING'?'Zustimmung bei PayPal steht aus.':'Tarifwechsel muss überprüft werden. Nicht erneut starten.')+' · Frühestens '+new Date(revision.effective_at).toLocaleString('de-DE')+' · Reguläre Folgezahlung.'; panel.append(note);
           const check=document.createElement('button'); check.type='button'; check.className='outline'; check.textContent='Tarifwechselstatus prüfen';
           check.onclick=async()=>{try{await api('/api/billing/paypal/revision-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription_id:revision.subscription_id})});await loadBilling();}catch(e){toast(e.message,true);}};
           panel.append(check);
+          if(revision.state==='CONFIRMED') instantUpgrade(panel,revision);
           if(['AWAITING','UNCERTAIN'].includes(revision.state)) nativeRevision(panel,{code:revision.new_code},true);
           root.append(panel);
         }

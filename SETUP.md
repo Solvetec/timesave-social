@@ -270,3 +270,6 @@ Beim GitHub-Webupload werden alte Dateien nicht automatisch gelöscht. Die folge
 - `static/v197.css`
 - `static/v203.css`
 - `static/v211.css`
+
+### V21.11 – Inhaber-Sandbox: anteilige Upgrade-Nachzahlung
+Keine neuen Umgebungsvariablen. Bestehenden bestätigten Tarifwechsel beibehalten. Im Abo-Menü bei bestätigtem Wechsel den goldenen Nachzahlungsbutton verwenden. PayPal muss die ursprüngliche Monatszahlung als abgeschlossene Transaktion melden; bei nicht eindeutigem Zeitraum bleibt die Zahlung gesperrt. Die einmalige Order wird in PostgreSQL festgehalten. Bei unterbrochenem Capture „Nachzahlung prüfen / abschließen“ verwenden; nach Ablauf des Angebots oder bei unklarer Order nicht erneut bezahlen, sondern im Sandbox-Verkäuferkonto prüfen. Die Anzeige dokumentiert den anteilig bezahlten Zieltarif; normale Kundenrechte, Rückerstattungen, Rückbuchungsabgleich und mehrere Wechsel pro Zeitraum sind nicht Teil dieser Teststufe. Keine echten Zahlungen.

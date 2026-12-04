@@ -60,7 +60,7 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
         if response.status_code in hints: message += ' · ' + hints[response.status_code]
         raise PayPalError(message, response.status_code, stage, code)
 
-    def call(method, path, body=None):
+    def call(method, path, body=None, request_id=None):
         if not config():
             raise HTTPException(503, 'PayPal Sandbox ist nicht eingerichtet.')
         stage = 'Sandbox-Anmeldung (OAuth)'
@@ -70,7 +70,7 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
                 if not token.is_success: provider_error(token, stage)
                 access_token = token.json()['access_token']
                 stage = 'Tarif abrufen' if path.startswith('/v1/billing/plans/') else ('Abonnement erstellen' if method == 'POST' and path == '/v1/billing/subscriptions' else ('Abonnement abrufen' if method == 'GET' and path.startswith('/v1/billing/subscriptions/') else ('Abonnement kündigen' if path.endswith('/cancel') else ('Tarifwechsel anfordern' if path.endswith('/revise') else 'PayPal-Status oder Webhook prüfen'))))
-                response = client.request(method, BASE + path, json=body, headers={'Authorization':'Bearer '+access_token})
+                response = client.request(method, BASE + path, json=body, headers={'Authorization':'Bearer '+access_token, **({'PayPal-Request-Id':request_id,'Prefer':'return=representation'} if request_id else {})})
                 if not response.is_success: provider_error(response, stage)
                 return response.json() if response.content else {}
         except httpx.TimeoutException:
@@ -288,6 +288,113 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
         with dbconn() as db:
             db.execute("UPDATE billing_plan_changes SET state='UNCERTAIN',approval_url=NULL WHERE owner_id=? AND subscription_id=? AND state='REQUESTED' AND approval_url=?",(user['id'],req.subscription_id,req.attempt))
         return {'ok':True}
+
+    # First instant upgrade experiment: owner only, one settled upgrade per period.
+    # The recurring subscription stays unchanged; a separate Orders v2 capture pays the difference.
+    class InstantUpgrade(BaseModel):
+        change_id: str
+
+    def upgrade_context(req, user):
+        from app.proration import parse_date, estimate
+        from decimal import Decimal
+        from datetime import timedelta
+        from urllib.parse import urlencode
+        revision_owner(user)
+        with dbconn() as db:
+            change=db.execute("SELECT * FROM billing_plan_changes WHERE id=? AND owner_id=?",(req.change_id,user['id'])).fetchone()
+        if not change or change['state']!='CONFIRMED':
+            raise HTTPException(409,'Nur ein bereits bei PayPal bestätigtes Upgrade kann sofort bezahlt werden.')
+        ident=change['subscription_id']
+        row=owned_subscription(SubscriptionAction(subscription_id=ident),user)
+        if row['status']!='ACTIVE' or row['plan_code']!=change['old_code'] or len([r for r in rows(user['id']) if r['status'] not in TERMINAL])!=1:
+            raise HTTPException(409,'Kein eindeutiges aktives Testabo.')
+        remote=sync(row)
+        old=next(p for p in plans if p['code']==change['old_code'])
+        new=next(p for p in plans if p['code']==change['new_code'])
+        if Decimal(str(new['monthly_eur']))<=Decimal(str(old['monthly_eur'])):
+            raise HTTPException(409,'Sofortige Rückerstattungen sind noch nicht verfügbar.')
+        for p in (old,new): validate_plan(call('GET','/v1/billing/plans/'+plan_id(p['code'])),p)
+        try:
+            info=remote['billing_info']; last=info['last_payment']; start=parse_date(last['time']); end=parse_date(change['effective_at']); now=datetime.now(timezone.utc)
+            payer=remote['subscriber']['payer_id']
+            if not (remote['status']=='ACTIVE' and remote['plan_id']==change['target_plan_id'] and parse_date(info['next_billing_time'])==end): raise ValueError("PayPal validation")
+            if not (last['amount']['currency_code']=='EUR' and Decimal(last['amount']['value'])==Decimal(str(old['monthly_eur']))): raise ValueError("PayPal validation")
+            if not (payer and start<=now<end and timedelta(days=27)<=end-start<=timedelta(days=32)): raise ValueError("PayPal validation")
+            if not (now+timedelta(minutes=30)<end): raise ValueError("PayPal validation")
+            outstanding=info.get('outstanding_balance',{})
+            if not (Decimal(outstanding.get('value','0'))==0): raise ValueError("PayPal validation")
+            params=urlencode({'start_time':(start-timedelta(minutes=2)).strftime('%Y-%m-%dT%H:%M:%SZ'),'end_time':now.strftime('%Y-%m-%dT%H:%M:%SZ')})
+            tx=call('GET','/v1/billing/subscriptions/'+ident+'/transactions?'+params).get('transactions',[])
+            matches=[t for t in tx if t.get('status')=='COMPLETED' and t.get('amount_with_breakdown',{}).get('gross_amount',{}).get('currency_code')=='EUR' and Decimal(t['amount_with_breakdown']['gross_amount']['value'])==Decimal(str(old['monthly_eur'])) and abs((parse_date(t['time'])-start).total_seconds())<=120]
+            if not (len(matches)==1): raise ValueError("PayPal validation")
+            amount=estimate(old['monthly_eur'],new['monthly_eur'],start,end,now)
+            if not (amount>0): raise ValueError("PayPal validation")
+        except (AssertionError, KeyError, ValueError, TypeError, ArithmeticError):
+            raise HTTPException(409,'Bezahlter Zeitraum nicht eindeutig bestätigt. Keine zusätzliche Zahlung.')
+        return change, str(amount), payer
+
+    @app.post('/api/billing/paypal/instant-quote')
+    def instant_quote(req: InstantUpgrade,user:dict=Depends(current_user)):
+        change, amount, payer=upgrade_context(req,user)
+        with dbconn() as db:
+            saved=db.execute('SELECT * FROM billing_upgrade_orders WHERE change_id=?',(change['id'],)).fetchone()
+        return {'amount':saved['amount'] if saved else amount,'state':saved['state'] if saved else 'NEW','period_end':change['effective_at'],'effective_plan':change['new_code'] if saved and saved['state']=='PAID' else change['old_code']}
+
+    @app.post('/api/billing/paypal/instant-order')
+    def instant_order(req: InstantUpgrade,user:dict=Depends(current_user)):
+        from app.proration import parse_date
+        from datetime import timedelta
+        change,amount,payer=upgrade_context(req,user)
+        with dbconn() as db:
+            db.execute("INSERT INTO billing_upgrade_orders(change_id,owner_id,subscription_id,amount,period_end,created_at,payer_id,state) VALUES(?,?,?,?,?,?,?,'CREATING') ON CONFLICT DO NOTHING",(change['id'],user['id'],change['subscription_id'],amount,change['effective_at'],datetime.now(timezone.utc).isoformat(),payer))
+            saved=db.execute('SELECT * FROM billing_upgrade_orders WHERE change_id=?',(change['id'],)).fetchone()
+        if saved['state']=='PAID': raise HTTPException(409,'Differenz bereits bezahlt.')
+        if datetime.now(timezone.utc)-parse_date(saved['created_at'])>timedelta(minutes=20):
+            raise HTTPException(409,'Zahlungsangebot abgelaufen. Keine erneute Abbuchung; Inhaberprüfung erforderlich.')
+        if saved['order_id']: return {'order_id':saved['order_id']}
+        order=call('POST','/v2/checkout/orders',{'intent':'CAPTURE','purchase_units':[{'reference_id':change['id'],'custom_id':change['id'],'amount':{'currency_code':'EUR','value':saved['amount']},'description':'TimeSave Social anteiliges Upgrade (Sandbox)'}],'application_context':{'shipping_preference':'NO_SHIPPING','user_action':'PAY_NOW'}},request_id='u-'+change['id'])
+        ident=order.get('id','')
+        if not re.fullmatch('[A-Z0-9]{8,40}',ident): raise HTTPException(502,'Ungültige PayPal Order-ID.')
+        with dbconn() as db:
+            db.execute("UPDATE billing_upgrade_orders SET order_id=?,state='OPEN' WHERE change_id=? AND order_id IS NULL",(ident,change['id']))
+            saved=db.execute('SELECT * FROM billing_upgrade_orders WHERE change_id=?',(change['id'],)).fetchone()
+        if saved['order_id']!=ident: raise HTTPException(409,'Order-Konflikt. Keine Zahlung auslösen.')
+        return {'order_id':ident}
+
+    @app.post('/api/billing/paypal/instant-capture')
+    def instant_capture(req: InstantUpgrade,user:dict=Depends(current_user)):
+        from decimal import Decimal
+        from app.proration import parse_date
+        from datetime import timedelta
+        revision_owner(user)
+        with dbconn() as db:
+            saved=db.execute('SELECT * FROM billing_upgrade_orders WHERE change_id=? AND owner_id=?',(req.change_id,user['id'])).fetchone()
+        if not saved or not saved['order_id']: raise HTTPException(409,'Keine zugeordnete Zahlung.')
+        if saved['state']=='PAID': return {'ok':True,'amount':saved['amount']}
+        path='/v2/checkout/orders/'+saved['order_id']; order=call('GET',path)
+        def check_order(order):
+            try:
+                unit,=order['purchase_units']
+                payer=order.get('payer',{}).get('payer_id') or order.get('payment_source',{}).get('paypal',{}).get('account_id')
+                if not (order['id']==saved['order_id'] and order['intent']=='CAPTURE' and unit['custom_id']==req.change_id and unit['reference_id']==req.change_id): raise ValueError("PayPal validation")
+                if not (payer==saved['payer_id'] and unit['amount']['currency_code']=='EUR' and Decimal(unit['amount']['value'])==Decimal(saved['amount'])): raise ValueError("PayPal validation")
+                return unit
+            except (AssertionError,KeyError,ValueError,TypeError,ArithmeticError): raise HTTPException(409,'PayPal Order stimmt nicht mit dem Upgrade überein.')
+        check_order(order)
+        if order['status']=='APPROVED':
+            upgrade_context(req,user)
+            if datetime.now(timezone.utc)-parse_date(saved['created_at'])>timedelta(minutes=20): raise HTTPException(409,'Zahlungsangebot abgelaufen. Keine Abbuchung.')
+            order=call('POST',path+'/capture',{},request_id='c-'+req.change_id)
+            order=call('GET',path)
+        unit=check_order(order)
+        try:
+            cap,=unit['payments']['captures']
+            if not (order['status']=='COMPLETED' and cap['status']=='COMPLETED' and cap['amount']['currency_code']=='EUR' and Decimal(cap['amount']['value'])==Decimal(saved['amount']) and cap['id']): raise ValueError("PayPal validation")
+        except (AssertionError,KeyError,ValueError,TypeError,ArithmeticError): raise HTTPException(409,'Zahlung noch nicht eindeutig abgeschlossen. Status erneut prüfen.')
+        with dbconn() as db:
+            db.execute("UPDATE billing_upgrade_orders SET state='PAID',capture_id=? WHERE change_id=? AND owner_id=?",(cap['id'],req.change_id,user['id']))
+        return {'ok':True,'amount':saved['amount']}
+
 
     @app.post('/api/billing/paypal/recover-owner')
     def recover_owner(req: SubscriptionAction, user: dict = Depends(current_user)):
