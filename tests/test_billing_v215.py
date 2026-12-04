@@ -22,7 +22,7 @@ class BillingTest(unittest.TestCase):
                 db.execute("INSERT INTO billing_subscriptions VALUES('2','u','paypal_sandbox','I-OLD','starter','APPROVAL_PENDING',NULL,'2026-02-01')")
             data=client.get('/api/billing/overview').json(); self.assertEqual(data['current_plan'],'Starter'); self.assertTrue(data['checkout_blocked']); self.assertTrue(data['draft_plans'][1]['checkout_ready']); self.assertFalse(data['entitlements_enforced'])
             self.assertEqual(client.post('/api/billing/paypal/cancel',json={'subscription_id':'I-OTHER'}).status_code,404)
-            self.assertEqual(client.post('/api/billing/paypal/resume',json={'subscription_id':'I-OLD'}).status_code,409)
+            self.assertEqual(client.post('/api/billing/paypal/resume',json={'subscription_id':'I-OLD'}).status_code,404)
             # Simulate PayPal responses without credentials or network.
             import httpx
             def fake_post(self,url,**kw): return httpx.Response(200,json={'access_token':'test'})
@@ -31,11 +31,7 @@ class BillingTest(unittest.TestCase):
                 ident=url.rsplit('/',1)[-1]; return httpx.Response(200,json={'id':ident,'plan_id':'P-TEST','status':'ACTIVE' if ident=='I-TEST' else 'APPROVAL_PENDING'})
             with patch.object(httpx.Client,'post',fake_post),patch.object(httpx.Client,'request',fake_request):
                 # Invoke endpoint directly because TestClient also inherits httpx.Client.
-                route=next(r for r in app.routes if r.path=='/api/billing/paypal/checkout')
-                from app.paypal_billing import Checkout
-                from fastapi import HTTPException
-                with self.assertRaises(HTTPException) as ctx: route.endpoint(Checkout(plan_code='starter'),{'id':'u'})
-                self.assertEqual(ctx.exception.status_code,409)
+                self.assertFalse(any(r.path=='/api/billing/paypal/checkout' for r in app.routes))
             with dbconn() as db: self.assertIsNone(db.execute('SELECT * FROM billing_checkout_guard').fetchone())
     def test_missing_review_and_partial_refresh(self):
         import httpx
@@ -90,7 +86,7 @@ class BillingTest(unittest.TestCase):
                     state[0]='CANCELLED'; return httpx.Response(204)
                 return httpx.Response(200,json={'id':'I-OLD','plan_id':'P-TEST','status':state[0],'links':[{'rel':'approve','href':'https://www.sandbox.paypal.com/checkout'}]})
             with patch.object(httpx.Client,'post',fake_post),patch.object(httpx.Client,'request',fake_request):
-                self.assertEqual(endpoint('resume')(req,user)['subscription_id'],'I-OLD')
+                self.assertFalse(any(r.path=='/api/billing/paypal/resume' for r in app.routes))
                 with self.assertRaises(HTTPException): abandon(req,{'id':'other'})
                 with self.assertRaises(HTTPException): abandon(req,user)
                 with dbconn() as db: self.assertEqual(db.execute('SELECT status FROM billing_subscriptions').fetchone()[0],'APPROVAL_PENDING')

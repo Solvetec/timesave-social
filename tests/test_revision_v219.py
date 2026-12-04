@@ -27,7 +27,7 @@ class RevisionTest(unittest.TestCase):
             plans=[{'code':'starter','name':'Starter','monthly_eur':19.99},{'code':'pro','name':'Pro','monthly_eur':24.99}]
             install(app,lambda:user,dbconn,plans,storage_backend='postgres',storage_persistent=True)
             def endpoint(name): return next(r.endpoint for r in app.routes if r.path=='/api/billing/'+name)
-            revise=endpoint('paypal/revise-next-cycle'); req=revise.__annotations__['req'](plan_code='pro')
+            revise=endpoint('paypal/revision-native-start'); req=revise.__annotations__['req'](plan_code='pro')
             remote={'id':'I-TEST','plan_id':'P-START','status':'ACTIVE','billing_info':{'last_payment':{'amount':{'currency_code':'EUR','value':'19.99'},'time':start.isoformat()},'next_billing_time':end.isoformat()}}
             posts=[]
             def fake_request(self,method,url,**kw):
@@ -39,18 +39,19 @@ class RevisionTest(unittest.TestCase):
                 return httpx.Response(200,json=remote)
             with patch.object(httpx.Client,'post',return_value=httpx.Response(200,json={'access_token':'test'})),patch.object(httpx.Client,'request',fake_request):
                 with self.assertRaises(HTTPException): revise(req,{'id':'other','auth_type':'session'})
-                self.assertIn('approval_url',revise(req,user)); self.assertEqual(len(posts),1); self.assertTrue(posts[0][0].endswith('/I-TEST/revise'))
-                self.assertEqual(posts[0][1]['plan_id'],'P-PRO')
+                first=revise(req,user)
+                self.assertEqual(first['plan_id'],'P-PRO'); self.assertEqual(first['subscription_id'],'I-TEST')
                 with self.assertRaises(HTTPException): revise(req,user)
-                self.assertEqual(len(posts),1)
-                resume=endpoint('paypal/revision-resume')
-                resume_req=resume.__annotations__['req'](subscription_id='I-TEST')
-                self.assertNotIn('approval_url',resume(resume_req,user))
-                remote['links']=[{'rel':'approve','href':'https://www.sandbox.paypal.com/approve-test'}]
-                self.assertIn('approval_url',resume(resume_req,user))
-                self.assertEqual(len(posts),1)
+                finish=endpoint('paypal/revision-native-finish')
+                finish_req=finish.__annotations__['req'](subscription_id='I-TEST',attempt=first['attempt'])
+                finish(finish_req,user)
+                retry=revise.__annotations__['req'](plan_code='pro',retry=True)
+                second=revise(retry,user)
+                self.assertNotEqual(first['attempt'],second['attempt'])
+                finish(finish_req,user) # stale callback cannot unlock second attempt
+                with self.assertRaises(HTTPException): revise(retry,user)
                 remote['plan_id']='P-PRO'
-                self.assertEqual(resume(resume_req,user)['state'],'CONFIRMED')
+                finish(finish.__annotations__['req'](subscription_id='I-TEST',attempt=second['attempt']),user)
                 self.assertFalse(endpoint('paypal/refresh')(user)['errors'])
                 self.assertEqual(endpoint('overview')(user)['membership']['plan_code'],'starter')
                 self.assertEqual(endpoint('paypal/revisions')(user)['changes'][0]['state'],'CONFIRMED')
@@ -58,4 +59,4 @@ class RevisionTest(unittest.TestCase):
                 self.assertFalse(endpoint('paypal/refresh')(user)['errors'])
                 self.assertEqual(endpoint('overview')(user)['membership']['plan_code'],'pro')
                 self.assertEqual(endpoint('paypal/revisions')(user)['changes'][0]['state'],'APPLIED')
-                self.assertEqual(len(posts),1)
+                self.assertEqual(len(posts),0)

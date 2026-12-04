@@ -1,3 +1,12 @@
+## V21.10.1 – Einheitlicher PayPal-Checkout (Sandbox)
+
+- Alte REST-Kauf- und Fortsetzungsrouten sowie eigene Weiterleitung für Tarifwechsel entfernt. Neukäufe weiterhin per bestehendem SDK.
+- Tarifwechsel per `actions.subscription.revise` auf der vorhandenen Abo-ID. Server prüft Tarif, Produkt, Preis, Mitgliedschaft und protokolliert den Versuch vor SDK-Aufruf. Browserbestätigung allein vergibt keine Rechte.
+- Alte AWAITING/UNCERTAIN-Wechsel können nach Prüfung nur zum selben Ziel erneut bestätigt werden. Alte PayPal-Fenster vorher schließen; keine alten Links verwenden. REQUESTED ohne Rückmeldung bleibt zur Prüfung gesperrt.
+- Keine sofortige anteilige Zahlung oder Rückerstattung; Wechsel weiterhin ab bestätigter Folgezahlung. Keine Änderungen an Environment oder Datenbankschema erforderlich. Nur Inhaber-Sandbox.
+- GitHub: vollständiges Paket, alte Dateien außerhalb des Pakets nicht automatisch gelöscht.
+- Tests mit simulierten PayPal-Antworten; echter Browser-/PayPal-Test offen.
+
 ## V21.10 – Tarifwechsel-Diagnose (Teilausbau)
 - Archivierte Sandbox-Hinweise nicht mehr dauerhaft im normalen Menü; Archiv und spätere Statusprüfung bleiben erhalten.
 - Offenen Tarifwechsel serverseitig abgleichen; gespeicherten Zustimmungslink nur öffnen, wenn PayPal ihn aktuell identisch zurückliefert. Kein automatischer erneuter revise-Aufruf. Ohne bestätigten Link bleibt die Sperre bestehen.

@@ -183,51 +183,6 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
                 'currency':'EUR','subscriptions':subs, 'entitlements_enforced':tariff_access(dbconn,user)['enforced'], 'entitlements':tariff_access(dbconn,user)}
 
 
-    @app.post('/api/billing/paypal/checkout')
-    def checkout(req: Checkout, user: dict = Depends(current_user)):
-        if not config():
-            raise HTTPException(503,'Sandbox nicht aktiviert.')
-        plan = next((p for p in plans if p['code']==req.plan_code),None)
-        if not plan or not plan_id(req.plan_code):
-            raise HTTPException(400,'Tarif nicht eingerichtet.')
-        base = os.environ['PAYPAL_RETURN_BASE'].rstrip('/')
-        parsed = urlsplit(base)
-        if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.path:
-            raise HTTPException(503,'PAYPAL_RETURN_BASE muss eine HTTPS-Origin sein.')
-        # Validate actual provider plan against displayed price and monthly interval.
-        pid = plan_id(req.plan_code)
-        if not re.fullmatch(r'P-[A-Za-z0-9-]+',pid):
-            raise HTTPException(503,'Ungültige Plan-ID.')
-        remote = call('GET','/v1/billing/plans/'+pid)
-        validate_plan(remote, plan)
-        with dbconn() as db:
-            acquired = db.execute('INSERT INTO billing_checkout_guard(owner_id,created_at) VALUES(?,?) ON CONFLICT(owner_id) DO NOTHING RETURNING owner_id',(user['id'],datetime.now(timezone.utc).isoformat())).fetchone()
-        if not acquired:
-            raise HTTPException(409,'Ein Checkout läuft bereits oder muss überprüft werden. Bitte keinen weiteren Kauf starten.')
-        uncertain = False
-        try:
-            existing = rows(user['id'])
-            for row in existing:
-                if row['status'] not in TERMINAL:
-                    sync(row)
-            if any(row['status'] not in TERMINAL for row in rows(user['id'])):
-                raise HTTPException(409,'Ein Abonnement ist bereits aktiv oder offen. Bitte zuerst die Mitgliedschaft verwalten.')
-            uncertain = True
-            data = call('POST','/v1/billing/subscriptions',{'plan_id':pid,'application_context':{'brand_name':'TimeSave Social by Solvetec','user_action':'SUBSCRIBE_NOW','shipping_preference':'NO_SHIPPING','locale':'de-DE','return_url':base+'/?paypal_return=approved','cancel_url':base+'/?paypal_return=cancelled'}})
-            ident = data.get('id','')
-            approval = next((x.get('href','') for x in data.get('links',[]) if x.get('rel')=='approve'),'')
-            url = urlsplit(approval)
-            if not re.fullmatch(r'I-[A-Za-z0-9-]+',ident) or url.scheme!='https' or url.hostname!='www.sandbox.paypal.com' or url.username or url.password:
-                raise HTTPException(502,'Ungültige PayPal Antwort.')
-            with dbconn() as db:
-                db.execute('INSERT INTO billing_subscriptions(id,owner_id,provider,external_subscription_id,plan_code,status,updated_at) VALUES(?,?,?,?,?,?,?)',(uuid.uuid4().hex,user['id'],'paypal_sandbox',ident,req.plan_code,'APPROVAL_PENDING',datetime.now(timezone.utc).isoformat()))
-            uncertain = False
-            return {'approval_url':approval, 'subscription_id':ident}
-        finally:
-            if not uncertain:
-                with dbconn() as db:
-                    db.execute('DELETE FROM billing_checkout_guard WHERE owner_id=?',(user['id'],))
-
     class SubscriptionAction(BaseModel):
         subscription_id: str
 
@@ -283,29 +238,13 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
     def revisions(user: dict = Depends(current_user)):
         revision_owner(user)
         with dbconn() as db:
-            return {'changes':[dict(r) for r in db.execute('SELECT id,subscription_id,old_code,new_code,effective_at,state,approval_url,created_at FROM billing_plan_changes WHERE owner_id=? ORDER BY created_at DESC LIMIT 20',(user['id'],)).fetchall()]}
+            return {'changes':[dict(r) for r in db.execute('SELECT id,subscription_id,old_code,new_code,effective_at,state,created_at FROM billing_plan_changes WHERE owner_id=? ORDER BY created_at DESC LIMIT 20',(user['id'],)).fetchall()]}
 
-    @app.post('/api/billing/paypal/revision-resume')
-    def revision_resume(req: SubscriptionAction, user: dict = Depends(current_user)):
+    @app.post('/api/billing/paypal/revision-check')
+    def revision_check(req: SubscriptionAction, user: dict = Depends(current_user)):
         revision_owner(user)
-        row = owned_subscription(req, user)
-        # Reconcile before showing any link; never repeat the revise POST automatically.
-        data = sync(row)
-        with dbconn() as db:
-            change = db.execute("SELECT * FROM billing_plan_changes WHERE owner_id=? AND subscription_id=? AND state IN ('REQUESTED','AWAITING','UNCERTAIN','CONFIRMED')",(user['id'],req.subscription_id)).fetchone()
-        if not change:
-            return {'state':'CLOSED'}
-        if change['state']=='CONFIRMED':
-            return {'state':'CONFIRMED'}
-        if data.get('status')!='ACTIVE' or data.get('plan_id')!=plan_id(change['old_code']):
-            raise HTTPException(409,'Abo-Status oder Tarif unklar. Keine erneute Wechselanfrage.')
-        # A subscription GET is not guaranteed to return a revision approval link.
-        # Only reuse a link if PayPal currently returns the identical approval link.
-        approval = next((x.get('href','') for x in data.get('links',[]) if x.get('rel')=='approve'), '')
-        url = urlsplit(approval)
-        if change['state']=='AWAITING' and approval and approval==change['approval_url'] and url.scheme=='https' and url.hostname=='www.sandbox.paypal.com' and not url.username and not url.password and url.port in (None,443):
-            return {'state':'AWAITING','approval_url':approval}
-        return {'state':change['state'],'message':'PayPal liefert keinen aktuell bestätigten Fortsetzungslink. Bitte den Tarif im Sandbox-Verkäuferkonto prüfen. Kein neuer Wechsel und keine Zahlung ausgelöst.'}
+        sync(owned_subscription(req,user))
+        return {'ok':True}
 
     @app.get('/api/billing/paypal/payment-events')
     def payment_events(user: dict = Depends(current_user)):
@@ -313,36 +252,42 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
         with dbconn() as db:
             return {'events':[dict(r) for r in db.execute('SELECT event_type,subscription_id,amount,currency,event_time FROM billing_payment_events WHERE owner_id=? ORDER BY event_time DESC LIMIT 50',(user['id'],)).fetchall()]}
 
-    @app.post('/api/billing/paypal/revise-next-cycle')
-    def revise_next_cycle(req: Checkout, user: dict = Depends(current_user)):
+    class RevisionStart(Checkout):
+        retry: bool = False
+
+    class RevisionFinish(SubscriptionAction):
+        attempt: str
+
+    @app.post('/api/billing/paypal/revision-native-start')
+    def revision_native_start(req: RevisionStart, user: dict = Depends(current_user)):
         revision_owner(user)
         active=[r for r in rows(user['id']) if r['status']=='ACTIVE']
         if len(active)!=1 or any(r['status'] not in TERMINAL and r['status']!='ACTIVE' for r in rows(user['id'])):
             raise HTTPException(409,'Genau ein aktives Abo und kein offener Kauf erforderlich.')
         row=active[0]; ident=row['external_subscription_id']
         preview=switch_preview(req,user)
-        base=os.environ['PAYPAL_RETURN_BASE'].rstrip('/')
-        parsed=urlsplit(base)
-        if parsed.scheme!='https' or not parsed.hostname or parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment:
-            raise HTTPException(503,'PAYPAL_RETURN_BASE muss eine HTTPS-Origin sein.')
-        change_id=uuid.uuid4().hex; pid=plan_id(req.plan_code)
+        nonce=uuid.uuid4().hex; pid=plan_id(req.plan_code)
         with dbconn() as db:
-            acquired=db.execute("INSERT INTO billing_plan_changes(id,owner_id,subscription_id,old_code,new_code,target_plan_id,effective_at,state,created_at) VALUES(?,?,?,?,?,?,?,'REQUESTED',?) ON CONFLICT DO NOTHING RETURNING id",(change_id,user['id'],ident,row['plan_code'],req.plan_code,pid,preview['next_billing_time'],datetime.now(timezone.utc).isoformat())).fetchone()
-            if not acquired:
-                raise HTTPException(409,'Ein Tarifwechsel ist bereits offen. Bitte keinen weiteren starten.')
-        try:
-            result=call('POST','/v1/billing/subscriptions/'+ident+'/revise',{'plan_id':pid,'application_context':{'return_url':base+'/?paypal_return=approved','cancel_url':base+'/?paypal_return=cancelled'}})
-            approval=next((x.get('href','') for x in result.get('links',[]) if x.get('rel')=='approve'),'')
-            url=urlsplit(approval)
-            if url.scheme!='https' or url.hostname!='www.sandbox.paypal.com' or url.username or url.password or url.port not in (None,443):
-                raise HTTPException(502,'Keine gültige PayPal-Zustimmungsadresse. Status manuell prüfen; nicht erneut starten.')
-            with dbconn() as db:
-                db.execute("UPDATE billing_plan_changes SET state='AWAITING',approval_url=? WHERE id=? AND state='REQUESTED'",(approval,change_id))
-            return {'approval_url':approval,'effective_at':preview['next_billing_time']}
-        except Exception:
-            with dbconn() as db:
-                db.execute("UPDATE billing_plan_changes SET state='UNCERTAIN' WHERE id=? AND state='REQUESTED'",(change_id,))
-            raise
+            existing=db.execute("SELECT * FROM billing_plan_changes WHERE subscription_id=? AND state IN ('REQUESTED','AWAITING','UNCERTAIN','CONFIRMED')",(ident,)).fetchone()
+            if existing:
+                if not req.retry or existing['state'] not in ('AWAITING','UNCERTAIN') or existing['owner_id']!=user['id'] or existing['old_code']!=row['plan_code'] or existing['new_code']!=req.plan_code or existing['target_plan_id']!=pid:
+                    raise HTTPException(409,'Offener Tarifwechsel: nur denselben ungeklärten Wechsel ausdrücklich erneut bestätigen.')
+                acquired=db.execute("UPDATE billing_plan_changes SET state='REQUESTED',approval_url=?,effective_at=? WHERE id=? AND state=? AND COALESCE(approval_url,'')=? RETURNING id",(nonce,preview['next_billing_time'],existing['id'],existing['state'],existing['approval_url'] or '')).fetchone()
+            else:
+                if req.retry: raise HTTPException(409,'Kein offener Wechsel vorhanden. Bitte Ansicht aktualisieren.')
+                acquired=db.execute("INSERT INTO billing_plan_changes(id,owner_id,subscription_id,old_code,new_code,target_plan_id,effective_at,state,approval_url,created_at) VALUES(?,?,?,?,?,?,?,'REQUESTED',?,?) ON CONFLICT DO NOTHING RETURNING id",(uuid.uuid4().hex,user['id'],ident,row['plan_code'],req.plan_code,pid,preview['next_billing_time'],nonce,datetime.now(timezone.utc).isoformat())).fetchone()
+            if not acquired: raise HTTPException(409,'Ein Tarifwechsel läuft bereits.')
+        return {'subscription_id':ident,'plan_id':pid,'attempt':nonce}
+
+    @app.post('/api/billing/paypal/revision-native-finish')
+    def revision_native_finish(req: RevisionFinish, user: dict = Depends(current_user)):
+        revision_owner(user)
+        row=owned_subscription(req,user)
+        # Browser callbacks never grant rights. Release the attempt only after a provider read.
+        sync(row)
+        with dbconn() as db:
+            db.execute("UPDATE billing_plan_changes SET state='UNCERTAIN',approval_url=NULL WHERE owner_id=? AND subscription_id=? AND state='REQUESTED' AND approval_url=?",(user['id'],req.subscription_id,req.attempt))
+        return {'ok':True}
 
     @app.post('/api/billing/paypal/recover-owner')
     def recover_owner(req: SubscriptionAction, user: dict = Depends(current_user)):
@@ -376,20 +321,6 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
                 raise HTTPException(409,'Abo konnte nicht sicher zugeordnet werden.')
             db.execute('DELETE FROM billing_checkout_guard WHERE owner_id=?',('owner',))
         return {'ok':True}
-
-    @app.post('/api/billing/paypal/resume')
-    def resume(req: SubscriptionAction, user: dict = Depends(current_user)):
-        row = owned_subscription(req,user)
-        if any(r['status'] in ('ACTIVE','APPROVED','SUSPENDED') for r in rows(user['id'])):
-            raise HTTPException(409,'Es besteht bereits eine Mitgliedschaft. Kein weiterer Checkout möglich.')
-        data = sync(row)
-        if data.get('status')!='APPROVAL_PENDING':
-            raise HTTPException(409,'Dieser Checkout ist nicht mehr offen.')
-        approval = next((x.get('href','') for x in data.get('links',[]) if x.get('rel')=='approve'),'')
-        url = urlsplit(approval)
-        if url.scheme!='https' or url.hostname!='www.sandbox.paypal.com' or url.username or url.password:
-            raise HTTPException(409,'PayPal liefert keinen gültigen Fortsetzungslink. Bitte im Sandbox-Konto prüfen.')
-        return {'approval_url':approval, 'subscription_id':row['external_subscription_id']}
 
     @app.get('/api/billing/paypal/sdk-config')
     def sdk_config(user: dict = Depends(current_user)):

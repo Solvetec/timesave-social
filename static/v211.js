@@ -144,6 +144,33 @@
       return buttons.render(host).then(()=>{note.textContent='Sandbox · kein echtes Geld';});
     }).catch(e=>{note.textContent=e.message||'PayPal konnte nicht geladen werden.';});
   }
+  function nativeRevision(parent,plan,retry=false) {
+    const host=document.createElement('div'); parent.append(host);
+    const note=document.createElement('p'); note.setAttribute('role','status');
+    note.textContent='Tarifwechsel über PayPal · neuer Preis ab nächster Abbuchung · heute keine Zahlung oder Erstattung.'; parent.append(note);
+    const token=auth; let attempt=null;
+    const post=(route,body)=>api('/api/billing/paypal/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    async function finish(){
+      try { if(auth===token && attempt) await post('revision-native-finish',{subscription_id:attempt.subscription_id,attempt:attempt.attempt}); }
+      catch(e){toast(e.message,true);}
+      finally {checkoutBusy=false; if(auth===token) await loadBilling();}
+    }
+    getSDK().then(sdk=>{
+      if(!host.isConnected || auth!==token) return;
+      const buttons=sdk.Buttons({style:{shape:'pill',color:'gold',layout:'vertical',label:'paypal'},fundingSource:sdk.FUNDING.PAYPAL,
+        onClick:(data,actions)=>{if(checkoutBusy || !confirm((retry?'Alle alten PayPal-Fenster schließen. Nur denselben Wechsel erneut bestätigen.\n':'')+'Tarifwechsel zum nächsten Abrechnungstermin bestätigen? Heute keine Nachzahlung oder Erstattung.'))return actions.reject(); return actions.resolve();},
+        createSubscription:async(data,actions)=>{
+          if(checkoutBusy || auth!==token) throw Error('Tarifwechsel läuft bereits.');
+          checkoutBusy=true;
+          attempt=await post('revision-native-start',{plan_code:plan.code,retry});
+          return actions.subscription.revise(attempt.subscription_id,{plan_id:attempt.plan_id});
+        },
+        onApprove:finish,onCancel:finish,onError:finish
+      });
+      if(!buttons.isEligible()) throw Error('PayPal-Tarifwechsel nicht verfügbar.');
+      return buttons.render(host);
+    }).catch(e=>{note.textContent=e.message;});
+  }
   window.addEventListener('focus',()=>refreshCheckout());
   window.addEventListener('pageshow',()=>refreshCheckout());
   document.addEventListener('visibilitychange',()=>{if(!document.hidden) refreshCheckout();});
@@ -190,15 +217,10 @@
           const panel=document.createElement('section'); panel.className='v215-membership v215-wide';
           const title=document.createElement('strong'); title.textContent='Tarifwechsel: '+labels[revision.old_code]+' → '+labels[revision.new_code]; panel.append(title);
           const note=document.createElement('p'); note.textContent=(revision.state==='CONFIRMED'?'PayPal meldet den neuen Tarif. Neue Rechte erst nach bestätigter Folgezahlung.':revision.state==='AWAITING'?'Zustimmung bei PayPal steht aus.':'Tarifwechsel muss überprüft werden. Nicht erneut starten.')+' · Frühestens '+new Date(revision.effective_at).toLocaleString('de-DE')+' · Keine sofortige Nachzahlung.'; panel.append(note);
-          const resume=document.createElement('button'); resume.type='button'; resume.className='outline'; resume.textContent='Tarifwechsel prüfen / fortsetzen';
-          const detail=document.createElement('p'); detail.setAttribute('role','status');
-          resume.onclick=async()=>{if(checkoutBusy)return; checkoutBusy=true; resume.disabled=true; try {
-            const r=await api('/api/billing/paypal/revision-resume',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription_id:revision.subscription_id})});
-            if(r.approval_url){const url=new URL(r.approval_url); if(url.origin!=='https://www.sandbox.paypal.com'||url.username||url.password)throw Error('Ungültige PayPal-Adresse.'); location.assign(url.href);}
-            else if(r.state==='CONFIRMED'||r.state==='CLOSED'){await loadBilling();}
-            else detail.textContent=r.message||'Tarifwechsel muss geprüft werden.';
-          }catch(e){detail.textContent=e.message;}finally{checkoutBusy=false;resume.disabled=false;}};
-          panel.append(resume,detail);
+          const check=document.createElement('button'); check.type='button'; check.className='outline'; check.textContent='Tarifwechselstatus prüfen';
+          check.onclick=async()=>{try{await api('/api/billing/paypal/revision-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription_id:revision.subscription_id})});await loadBilling();}catch(e){toast(e.message,true);}};
+          panel.append(check);
+          if(['AWAITING','UNCERTAIN'].includes(revision.state)) nativeRevision(panel,{code:revision.new_code},true);
           root.append(panel);
         }
         if(history.changes?.length){const details=document.createElement('details'); details.className='v215-wide'; const summary=document.createElement('summary'); summary.textContent='Tarifwechsel-Verlauf'; details.append(summary); const states={REQUESTED:'Angefordert',AWAITING:'Zustimmung offen',UNCERTAIN:'Prüfung erforderlich',CONFIRMED:'Tarif bei PayPal bestätigt',APPLIED:'Folgezahlung bestätigt'}; for(const item of history.changes){const line=document.createElement('p'); line.textContent=(labels[item.old_code]||item.old_code)+' → '+(labels[item.new_code]||item.new_code)+' · '+(states[item.state]||item.state)+' · '+new Date(item.created_at).toLocaleString('de-DE'); details.append(line);} root.append(details);}
@@ -219,7 +241,7 @@
         const btn = document.createElement('button'); btn.type='button'; btn.className='outline'; btn.textContent=label;
         btn.onclick=async()=>{if(confirmText && !confirm(confirmText)) return; btn.disabled=true; try {
           const result=await api('/api/billing/paypal/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription_id:sub.external_subscription_id})});
-          if(result.approval_url) location.assign(result.approval_url); else await loadBilling();
+          await loadBilling();
         } catch(e){toast(e.message,true);} finally{btn.disabled=false;}}; card.append(btn);
       };
       if(data.billing_enabled && !revision && ['ACTIVE','APPROVED','SUSPENDED'].includes(sub.status)) action('Testabo kündigen','cancel','Dieses PayPal-Testabo wirklich kündigen?');
@@ -274,18 +296,7 @@
             resultLine.textContent=r.old_plan+' → '+r.new_plan+' · Geschätzte '+(amount<0?'Rückerstattung: ':'Nachzahlung: ')+euro(Math.abs(amount))+' · Neuer Monatsbetrag: '+euro(Number(r.next_monthly_eur))+' · Nächster Abrechnungstermin: '+new Date(r.next_billing_time).toLocaleString('de-DE')+'. Nur Vorschau: kein Tarifwechsel, keine Zahlung oder Erstattung ausgelöst.';
           } catch(e){resultLine.textContent=e.message;} finally{change.disabled=false;}};
           box.append(change);
-          if(revisionAvailable){
-            const execute=document.createElement('button'); execute.type='button'; execute.className='outline'; execute.textContent='Zum nächsten Abrechnungstermin wechseln';
-            execute.onclick=async()=>{if(checkoutBusy) return; checkoutBusy=true; execute.disabled=true; try {
-              const body=JSON.stringify({plan_code:plan.code}); const options={method:'POST',headers:{'Content-Type':'application/json'},body};
-              const preview=await api('/api/billing/paypal/switch-preview',options);
-              if(!confirm(preview.old_plan+' → '+preview.new_plan+'\nNeuer Preis: '+new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format(Number(preview.next_monthly_eur))+' pro Monat ab '+new Date(preview.next_billing_time).toLocaleString('de-DE')+'.\nHeute keine zusätzliche Zahlung oder Erstattung. Bisheriger Tarif bis zum Ende des laufenden Zeitraums. Neue Rechte nach bestätigter Folgezahlung. Weiter zu PayPal?')) return;
-              const r=await api('/api/billing/paypal/revise-next-cycle',options);
-              const url=new URL(r.approval_url); if(url.origin!=='https://www.sandbox.paypal.com'||url.username||url.password) throw Error('Ungültige PayPal-Adresse.');
-              location.assign(url.href);
-            }catch(e){toast(e.message,true); await loadBilling();}finally{checkoutBusy=false;execute.disabled=false;}};
-            box.append(execute);
-          }
+          if(revisionAvailable) nativeRevision(box,plan);
         }
         box.append(diagnostic, resultLine);
       } else {
