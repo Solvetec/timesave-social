@@ -1,6 +1,7 @@
 /* TimeSave Social V21.1 · Setup course and honest subscription preview */
 (function () {
   'use strict';
+  const euro = n => new Intl.NumberFormat('de-DE', {style:'currency', currency:'EUR'}).format(n);
   const $o = (id) => document.getElementById(id);
   const dialog = () => $o('v211WelcomeDialog');
   let cachedStatus = null;
@@ -329,7 +330,7 @@
           const change=document.createElement('button'); change.type='button'; change.className='outline'; change.textContent='Tarifwechsel berechnen';
           change.onclick=async()=>{change.disabled=true; resultLine.textContent='Abrechnungsdaten werden geprüft …'; try {
             const r=await api('/api/billing/paypal/switch-preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plan_code:plan.code})});
-            const amount=Number(r.estimated_difference_eur); const euro=n=>new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format(n);
+            const amount=Number(r.estimated_difference_eur);
             resultLine.textContent=r.old_plan+' → '+r.new_plan+' · Geschätzte '+(amount<0?'Rückerstattung: ':'Nachzahlung: ')+euro(Math.abs(amount))+' · Neuer Monatsbetrag: '+euro(Number(r.next_monthly_eur))+' · Nächster Abrechnungstermin: '+new Date(r.next_billing_time).toLocaleString('de-DE')+'. Nur Vorschau: kein Tarifwechsel, keine Zahlung oder Erstattung ausgelöst.';
           } catch(e){resultLine.textContent=e.message;} finally{change.disabled=false;}};
           box.append(change);

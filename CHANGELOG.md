@@ -1,3 +1,8 @@
+## V21.11.1 – Anzeige der Upgrade-Nachzahlung
+
+- Gemeinsamer EUR-Formatierer für Tarifvorschau und Sofort-Upgrade; behebt `euro is not defined` vor dem Rendern des PayPal-Buttons und bei bereits bezahlten Upgrades.
+- Cache und Versionsnummer aktualisiert. Keine neuen Environment-Variablen oder Änderungen am Zahlungsbackend. Weiterhin Inhaber-Sandbox; Rückerstattung und normale Kundenrechte noch offen.
+
 ## V21.10.1 – Einheitlicher PayPal-Checkout (Sandbox)
 
 - Alte REST-Kauf- und Fortsetzungsrouten sowie eigene Weiterleitung für Tarifwechsel entfernt. Neukäufe weiterhin per bestehendem SDK.
