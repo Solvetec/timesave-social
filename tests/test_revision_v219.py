@@ -43,7 +43,14 @@ class RevisionTest(unittest.TestCase):
                 self.assertEqual(posts[0][1]['plan_id'],'P-PRO')
                 with self.assertRaises(HTTPException): revise(req,user)
                 self.assertEqual(len(posts),1)
+                resume=endpoint('paypal/revision-resume')
+                resume_req=resume.__annotations__['req'](subscription_id='I-TEST')
+                self.assertNotIn('approval_url',resume(resume_req,user))
+                remote['links']=[{'rel':'approve','href':'https://www.sandbox.paypal.com/approve-test'}]
+                self.assertIn('approval_url',resume(resume_req,user))
+                self.assertEqual(len(posts),1)
                 remote['plan_id']='P-PRO'
+                self.assertEqual(resume(resume_req,user)['state'],'CONFIRMED')
                 self.assertFalse(endpoint('paypal/refresh')(user)['errors'])
                 self.assertEqual(endpoint('overview')(user)['membership']['plan_code'],'starter')
                 self.assertEqual(endpoint('paypal/revisions')(user)['changes'][0]['state'],'CONFIRMED')

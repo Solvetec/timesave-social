@@ -2629,7 +2629,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V21.9.1',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V21.10',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -5392,7 +5392,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '21.9.1',
+        'version': '21.10',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,

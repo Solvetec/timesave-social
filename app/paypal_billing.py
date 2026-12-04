@@ -285,6 +285,28 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
         with dbconn() as db:
             return {'changes':[dict(r) for r in db.execute('SELECT id,subscription_id,old_code,new_code,effective_at,state,approval_url,created_at FROM billing_plan_changes WHERE owner_id=? ORDER BY created_at DESC LIMIT 20',(user['id'],)).fetchall()]}
 
+    @app.post('/api/billing/paypal/revision-resume')
+    def revision_resume(req: SubscriptionAction, user: dict = Depends(current_user)):
+        revision_owner(user)
+        row = owned_subscription(req, user)
+        # Reconcile before showing any link; never repeat the revise POST automatically.
+        data = sync(row)
+        with dbconn() as db:
+            change = db.execute("SELECT * FROM billing_plan_changes WHERE owner_id=? AND subscription_id=? AND state IN ('REQUESTED','AWAITING','UNCERTAIN','CONFIRMED')",(user['id'],req.subscription_id)).fetchone()
+        if not change:
+            return {'state':'CLOSED'}
+        if change['state']=='CONFIRMED':
+            return {'state':'CONFIRMED'}
+        if data.get('status')!='ACTIVE' or data.get('plan_id')!=plan_id(change['old_code']):
+            raise HTTPException(409,'Abo-Status oder Tarif unklar. Keine erneute Wechselanfrage.')
+        # A subscription GET is not guaranteed to return a revision approval link.
+        # Only reuse a link if PayPal currently returns the identical approval link.
+        approval = next((x.get('href','') for x in data.get('links',[]) if x.get('rel')=='approve'), '')
+        url = urlsplit(approval)
+        if change['state']=='AWAITING' and approval and approval==change['approval_url'] and url.scheme=='https' and url.hostname=='www.sandbox.paypal.com' and not url.username and not url.password and url.port in (None,443):
+            return {'state':'AWAITING','approval_url':approval}
+        return {'state':change['state'],'message':'PayPal liefert keinen aktuell bestätigten Fortsetzungslink. Bitte den Tarif im Sandbox-Verkäuferkonto prüfen. Kein neuer Wechsel und keine Zahlung ausgelöst.'}
+
     @app.get('/api/billing/paypal/payment-events')
     def payment_events(user: dict = Depends(current_user)):
         revision_owner(user)

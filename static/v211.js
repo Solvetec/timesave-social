@@ -190,10 +190,15 @@
           const panel=document.createElement('section'); panel.className='v215-membership v215-wide';
           const title=document.createElement('strong'); title.textContent='Tarifwechsel: '+labels[revision.old_code]+' → '+labels[revision.new_code]; panel.append(title);
           const note=document.createElement('p'); note.textContent=(revision.state==='CONFIRMED'?'PayPal meldet den neuen Tarif. Neue Rechte erst nach bestätigter Folgezahlung.':revision.state==='AWAITING'?'Zustimmung bei PayPal steht aus.':'Tarifwechsel muss überprüft werden. Nicht erneut starten.')+' · Frühestens '+new Date(revision.effective_at).toLocaleString('de-DE')+' · Keine sofortige Nachzahlung.'; panel.append(note);
-          if(revision.state==='AWAITING' && revision.approval_url){
-            const url=new URL(revision.approval_url);
-            if(url.origin==='https://www.sandbox.paypal.com' && !url.username && !url.password){const resume=document.createElement('button'); resume.type='button'; resume.className='outline'; resume.textContent='Tarifwechsel bei PayPal fortsetzen'; resume.onclick=()=>location.assign(url.href); panel.append(resume);}
-          }
+          const resume=document.createElement('button'); resume.type='button'; resume.className='outline'; resume.textContent='Tarifwechsel prüfen / fortsetzen';
+          const detail=document.createElement('p'); detail.setAttribute('role','status');
+          resume.onclick=async()=>{if(checkoutBusy)return; checkoutBusy=true; resume.disabled=true; try {
+            const r=await api('/api/billing/paypal/revision-resume',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription_id:revision.subscription_id})});
+            if(r.approval_url){const url=new URL(r.approval_url); if(url.origin!=='https://www.sandbox.paypal.com'||url.username||url.password)throw Error('Ungültige PayPal-Adresse.'); location.assign(url.href);}
+            else if(r.state==='CONFIRMED'||r.state==='CLOSED'){await loadBilling();}
+            else detail.textContent=r.message||'Tarifwechsel muss geprüft werden.';
+          }catch(e){detail.textContent=e.message;}finally{checkoutBusy=false;resume.disabled=false;}};
+          panel.append(resume,detail);
           root.append(panel);
         }
         if(history.changes?.length){const details=document.createElement('details'); details.className='v215-wide'; const summary=document.createElement('summary'); summary.textContent='Tarifwechsel-Verlauf'; details.append(summary); const states={REQUESTED:'Angefordert',AWAITING:'Zustimmung offen',UNCERTAIN:'Prüfung erforderlich',CONFIRMED:'Tarif bei PayPal bestätigt',APPLIED:'Folgezahlung bestätigt'}; for(const item of history.changes){const line=document.createElement('p'); line.textContent=(labels[item.old_code]||item.old_code)+' → '+(labels[item.new_code]||item.new_code)+' · '+(states[item.state]||item.state)+' · '+new Date(item.created_at).toLocaleString('de-DE'); details.append(line);} root.append(details);}
@@ -243,7 +248,6 @@
 
       }
     }
-    if((data.subscriptions || []).some(r=>r.status==='SANDBOX_RESET')) {const note=document.createElement('p'); note.className='v215-wide'; note.textContent='Ein alter Testkauf wurde nur lokal archiviert. Alte PayPal-Links nicht mehr verwenden. Bei Statusänderung wird die Mitgliedschaft erneut geprüft.'; root.append(note);}
     for (const plan of (data.draft_plans || [])) {
       const box = document.createElement('div');
       box.className = 'v211-plan';

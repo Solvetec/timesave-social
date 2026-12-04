@@ -1,3 +1,8 @@
+## V21.10 – Tarifwechsel-Diagnose (Teilausbau)
+- Archivierte Sandbox-Hinweise nicht mehr dauerhaft im normalen Menü; Archiv und spätere Statusprüfung bleiben erhalten.
+- Offenen Tarifwechsel serverseitig abgleichen; gespeicherten Zustimmungslink nur öffnen, wenn PayPal ihn aktuell identisch zurückliefert. Kein automatischer erneuter revise-Aufruf. Ohne bestätigten Link bleibt die Sperre bestehen.
+- Sofortige Nachzahlungen, Rückerstattungen und sofortige Rechtevergabe sind weiterhin nicht implementiert. Wechsel weiterhin erst nach bestätigter Folgezahlung. Keine neuen Umgebungsvariablen.
+
 ## V21.9.1 – Sandbox-Statusfix
 Keine neuen Environment-Variablen. Nach Deployment Abo-Menü öffnen und PayPal-Status aktualisieren. Ein archivierter, bei PayPal fehlender Testkauf soll keine allgemeine Fehlermeldung mehr erzeugen. Aktives Starter-Abo nicht kündigen. Tarifwechsel weiterhin erst zum nächsten Abrechnungstermin; keine sofortige Nachzahlung oder Rückerstattung.
 
