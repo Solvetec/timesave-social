@@ -1,0 +1,255 @@
+# Solvetec TimeSave Social V17.15 · Meta Unified Login auf Render
+
+## Was wurde implementiert?
+- Neues **Meta Unified Login** mit `config_id` und isoliertem OAuth-State.
+- Server tauscht Authorization Code gegen Meta-Token und sucht freigegebene Instagram-Konten.
+- **Instagram ohne obligatorische Facebook-Seite**, aber mit Business-Portfolio und Meta Business Login-Konfiguration.
+- Verbindung verschlüsselt und als `instagram`-Zielkonto gespeichert (bestehende Beitragsplanung kann Konto auswählen).
+- Facebook-Login, altes Instagram-Login, TikTok, YouTube, Telegram, Kreativstudio und Videoeditor bleiben erhalten.
+- Alte Facebook-Kontosynchronisierung überschreibt die neue Unified-Instagram-Verbindung nicht.
+- Bei leerer Kontenliste bricht die Verbindung mit Erklärung ab, statt irgendetwas zu speichern.
+
+## 1. GitHub aktualisieren
+Lade den **INHALT** dieser ZIP (nicht `data`, keine `.env`) in das PRIVATE GitHub-Repository hoch: `app/main.py`, `static` (inkl. neuer `v1715.js`) und vorhandene Deployment-Dateien. Commit → Render Deploy latest commit.
+
+## 2. Meta Weiterleitungsadresse
+Nach dem Deploy: TimeSave Social → Einstellungen → Meta Unified Login. Die **exakt angezeigte Callback-URL** bei Meta → `API setup with Unified login` als OAuth Redirect URI registrieren.
+Das Format ist: `https://<dein-render-service>.onrender.com/oauth/instagram_unified/callback`.
+Verwende nicht den alten `/oauth/instagram/callback` und nicht die Shopify-URL.
+
+## 3. Konfiguration
+In Render → Webservice → Environment (bevorzugt für Demo, weil Daten auf Free flüchtig):
+- `META_APP_ID`: Meta App-ID deiner App
+- `META_APP_SECRET`: Meta App Secret (geheim)
+- `INSTAGRAM_UNIFIED_CONFIG_ID`: die bereits erstellte `config_id`
+WICHTIG: `ADMIN_TOKEN` bleibt unverändert. Keine Secrets auf GitHub hochladen.
+Alternativ kannst du die drei Werte innerhalb TimeSave Social unter Einstellungen speichern. Auf Render Free gehen diese lokalen Einstellungen bei Neustarts verloren.
+
+## 4. Test
+TimeSave Social → Konten & Plattformen → „Instagram mit Unified Login verbinden“. Bei Meta Instagram-Unternehmensressourcen freigeben. Nach Callback wird eine Erfolgsmeldung angezeigt. Danach Verbindungen aktualisieren und Instagram API prüfen.
+Wenn Meta bei `GET /me/assigned_instagram_accounts` keine Konten liefert: Meta-Business-Portfolio, Unternehmensressourcen und Berechtigungen prüfen. Eine freigegebene IG-Ressource in der UI ist nicht automatisch API-seitig abrufbar; Metas Verhalten kann variieren.
+
+## Wichtige Sicherheit
+Render Free: flüchtiges Dateisystem und Sleep. **Nicht für produktive Konten und automatische Veröffentlichungen verwenden.** Nur Testaccount/App-Rolle verwenden. Der Scheduler bleibt dort gesperrt. Zunächst die Testanmeldung prüfen, danach kostenpflichtigen Persistent Disk und zuverlässige Backups für Produktivbetrieb einrichten.
+
+Weder OAuth-Token noch Meta App Secret an ChatGPT schicken. Ein erfolgreicher Offline-Test ersetzt keinen echten Meta-Login. Dieser muss mit deinem Meta-Testkonto erfolgen.
+
+
+# Versionsbezogene Einrichtungsnotizen
+
+
+---
+
+## V21_1_EINRICHTUNG_ABO_HINWEISE.md
+
+# TimeSave Social by Solvetec – Version 21.1
+
+## Neu: Video-Schnellstart nach der ersten Anmeldung
+
+- Die Einführungsansicht öffnet sich nach dem erfolgreichen Login, wenn das Benutzerkonto die Anleitung noch nicht abgeschlossen hat. Das funktioniert auch nach PWA-Installation auf dem Handy.
+- Der Nutzer kann zunächst die Anleitung schließen („Später fortfahren“) oder über drei Navigationseinträge Plattformen, Mediathek und Beitragsplanung öffnen.
+- Mit „Einrichtung abschließen“ wird die Einführung pro Benutzerkonto verschlüsselt in der vorhandenen Datenbank als erledigt gespeichert; danach erscheint sie nicht mehr automatisch.
+- Unter **Einstellungen > Erste Schritte & Video-Anleitung** kann der Benutzer sie erneut öffnen und die automatische Begrüßung zurücksetzen.
+- Für die spätere Produktion einer Video-Anleitung: öffentliche MP4-Datei als `static/onboarding/einrichtung.mp4` hinzufügen und neu deployen. Die App zeigt dann einen Player und einen Downloadlink. **Die Datei fehlt absichtlich im Paket**, weil noch kein Erklärvideo aufgenommen/mitgeliefert wurde.
+- Video nur mit fiktiven Accounts, anonymisierten Screenshots und **ohne echte Zugangsdaten, Tokens oder Kundendaten** aufnehmen; die MP4 ist öffentlich erreichbar. Auf Dauer großen Video-Content per Cloud-Storage/CDN ausliefern.
+
+## Neu: Abomodell-Vorbereitung
+
+- Unter Einstellungen erscheint „Tarife & Mitgliedschaft“ mit **ausdrücklich unverbindlichen** Vorschlagspreisen: Starter 12,90 €, Pro 24,90 €, Team 49,90 € pro Monat.
+- Backend liefert einen schreibgeschützten Entwurf über `GET /api/billing/overview`; eine Tabelle `billing_subscriptions` reserviert den Platz für die spätere Zuordnung von bezahlten Abos und verifizierten Statusänderungen.
+- **Kein Checkout, keine Zahlung, keine automatische Abbuchung, keine Paywall und keine Tariflimits in Version 21.1.** Deshalb darf Version 21.1 nicht als fertige Bezahl-App vermarktet werden.
+- Später: Authentifizierte Stripe-Checkout-Sessions für direkte PWA-/Website-Käufe, verifizierte Stripe-Webhooks und Kundenportal. Für Store-Distribution: die für den jeweiligen Store/Region geltenden In-App-Payment-Vorschriften separat erfüllen. Keine Kaufberechtigungen anhand von Frontend-Angaben setzen.
+- Zahlungs- und Rechnungssystem erst aktivieren, wenn Speicher, Backups, Datenschutz, Widerruf/Kündigung, Steuern und Live-Kosten geklärt sind.
+
+## Veröffentlichen
+
+1. Das ZIP vollständig über den bestehenden Quellcode der Anwendung übernehmen (neu insbesondere `static/v211.js`, `static/v211.css`, `static/onboarding/ANLEITUNG.txt`, Änderungen in `static/index.html`, `app/main.py`, `static/sw.js`).
+2. Private Zugangsdaten, `data/`, `.env`, lokale Datenbanken oder laufende Schlüsseldateien nicht hochladen oder überschreiben.
+3. Vor Installation auf echten Konten einmal mit einem Testbenutzer anmelden und kontrollieren: Video-Platzhalter erscheint; „Später“ schließt das Dialogfenster; nach „Einrichtung abschließen“ erscheint es nach erneutem Login nicht automatisch; unter Einstellungen lässt es sich öffnen.
+4. Wichtig: Render-Free-Daten sind nicht dauerhaft. Die Erledigt-Markierung kann dort nach Deploy/Neustart wieder verloren gehen. Für echte Kunden PostgreSQL oder anderen persistenten Speicher und verlässliche Backups verwenden.
+
+## Lokale Funktionsprüfung
+
+- Python `py_compile` für `app/main.py` und `app/db.py`: erfolgreich.
+- Node.js `--check` für `static/v211.js`: erfolgreich.
+- FastAPI-Testclient: Unauthentifizierte Zugriffe auf Onboarding gesperrt, Status lesen/speichern/zurücksetzen, Billing-Entwurf abrufen und statische Dateien erreichbar: erfolgreich.
+- Reale Interaktion auf Render und im mobilen Browser noch zu prüfen; kein echter Zahlungsprovider eingebunden.
+
+
+---
+
+## V21_2_PAYPAL_SANDBOX.md
+
+# V21.2 – PayPal Sandbox
+1. https://developer.paypal.com/dashboard/ öffnen, Sandbox REST-App erstellen. Client ID und Secret in Render Environment hinterlegen, niemals in GitHub.
+2. Sandbox Produkt und aktive monatliche EUR-Pläne ohne Testphase, Steuern oder Einrichtungsgebühren erstellen (Starter 19,99; Pro 24,99; Team 49,99). Unbegrenzte reguläre Monatszyklen. Plan-IDs in PAYPAL_PLAN_STARTER/PRO/TEAM speichern.
+3. PAYPAL_RETURN_BASE auf die HTTPS-Origin der App setzen (ohne Pfad). Webhook in derselben Sandbox-App auf https://DEINE-APP/api/billing/paypal/webhook registrieren. BILLING.SUBSCRIPTION.* Ereignisse und PAYMENT.SALE.COMPLETED, PAYMENT.SALE.REFUNDED, PAYMENT.SALE.REVERSED abonnieren. Webhook-ID in PAYPAL_WEBHOOK_ID speichern.
+4. PAYPAL_MODE=sandbox, BILLING_ENABLED=true setzen und deployen. Einstellungen → Tarife & Mitgliedschaft → Mit PayPal testen. Mit Sandbox-Käuferkonto anmelden, zurückkehren, Status aktualisieren. Kündigung im Sandbox-PayPal-Konto testen.
+
+Kein Live-Modus, keine Freischaltung, keine echten Zahlungen. Status ist nicht gleich Zahlungsnachweis. SQLite auf Render Free kann beim Deploy verloren gehen; vor Livebetrieb dauerhafte Datenbank, Zahlungsledger, Abgleich, Schutz gegen Doppelabos, Kündigung, Rückerstattungen, Inhaberrechte und Zugriffskontrolle implementieren. Keine automatische Tarifmigration. Nur Syntax geprüft; reale Sandbox-Integration noch nicht getestet.
+
+
+---
+
+## V21_3_STARTER_CHECKOUT.md
+
+# Starter-Checkout (Sandbox)
+In Render PAYPAL_PLAN_STARTER auf die im PayPal-Dashboard erzeugte Starter-Plan-ID setzen. Keine Zugangsdaten in den Quellcode übernehmen. PAYPAL_MODE=sandbox und BILLING_ENABLED=true nur für Sandbox-Tests; PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, PAYPAL_WEBHOOK_ID und PAYPAL_RETURN_BASE müssen ebenfalls vorhanden sein. Pro und Team können leer bleiben. Starter muss bei PayPal aktiv sein und 19,99 EUR monatlich ohne Zusatzgebühren oder Testphase berechnen. Die App prüft den Tarif serverseitig vor dem Checkout. Unter Einstellungen → Tarife & Mitgliedschaft den PayPal-Test starten und ein Sandbox-Käuferkonto verwenden. Rückkehr aktualisiert den gespeicherten Status, bestätigt aber keine Zahlung oder Premium-Freischaltung. Bei Bedarf manuell aktualisieren. Live-Zahlungen sind gesperrt; dauerhafte Datenbank, vollständiger Doppelabo-Schutz und Zahlungsprüfung vor Produktivbetrieb notwendig.
+
+
+---
+
+## V21_4_PAYPAL_DIAGNOSE.md
+
+# V21.4 – PayPal-Diagnose
+Sandbox only. Render-Variablen unverändert lassen. Im Abo-Menü zuerst PayPal-Verbindung testen. Der Test meldet OAuth-, Plan- oder Netzwerkfehler mit HTTP-Code und ggf. PayPal-Debug-ID; keine Zugangsdaten oder Rohantworten. Er erstellt kein Abo. Danach Mit PayPal testen. Fehler bleiben im Tarif sichtbar. Der goldene Button ist ein eigener Weiterleitungsbutton, nicht das PayPal JS SDK. Keine Premium-Freischaltung oder Live-Zahlungen. Echte Sandbox-Verbindung noch zu testen.
+
+
+---
+
+## V21_5_MEMBERSHIP.md
+
+# V21.5 – Mitgliedschaft (Sandbox)
+- Business nutzt intern weiterhin `team`; `PAYPAL_PLAN_BUSINESS` hat Vorrang vor `PAYPAL_PLAN_TEAM`.
+- Starter 19,99 €, Pro 24,99 €, Business 49,99 €. Keine echten Zahlungen oder Rechtebeschränkungen.
+- Aktive Mitgliedschaft wird priorisiert, ältere offene Versuche zusammengefasst. Status und nächste Abbuchung stammen aus der lokalen, mit PayPal synchronisierten Historie.
+- Neue Käufe sind bei offenen/aktiven Abos gesperrt. Offene Abos können nur über einen von PayPal gelieferten Fortsetzungslink fortgesetzt werden. Alte offene Abos müssen ggf. im PayPal-Konto geklärt werden; kein automatisches Löschen.
+- Bei unklarem Ausgang einer Checkout-Erstellung bleibt die DB-Sperre bewusst bestehen. Betreiber muss zunächst PayPal und die lokale Historie abgleichen; erst dann kann die entsprechende Zeile in billing_checkout_guard manuell entfernt werden. Kein automatischer Ablauf, um Doppelkäufe zu vermeiden.
+- Schutz gilt nur bei intakter gemeinsamer Datenbank und für neue Checkouts in dieser App; bereits erzeugte externe Links können nicht automatisch widerrufen werden. Render Free kann lokale Daten verlieren. Kein Live-Betrieb.
+- Kündigung betrifft ausschließlich das eigene Sandbox-Abo; kein Anspruch auf eine automatische Erstattung. Tarifwechsel und bezahlte Zugangsperioden sind noch nicht implementiert.
+- Automatische Rechtevergabe, Inhaberzugang, Business-Mitarbeiter, dauerhafte Datenbank und echte PayPal-Tests folgen.
+- Tests: python -m unittest discover -s tests -v (simulierte PayPal-Antworten, SQLite); node --check static/v211.js; python -m compileall -q app. Kein PostgreSQL-/Browser-/Live-Sandbox-End-to-End-Test.
+
+
+---
+
+## V21_6_DATENBANK.md
+
+# V21.6 – Datenbank und Wiederzuordnung (Sandbox)
+
+## Vor dem Deployment
+- Bestehende Daten und Medien über die Backup-Funktion exportieren, sofern noch vorhanden. Das ZIP enthält Geheimnisse: privat und verschlüsselt aufbewahren. Nicht auf GitHub hochladen.
+- Ein Wechsel von SQLite zu PostgreSQL erzeugt eine neue Datenbank; er überträgt keine bestehenden Datensätze automatisch. Die vorliegende Version enthält keine allgemeine SQLite-zu-PostgreSQL-Migration. Falls alte Konten/Beiträge erhalten werden müssen, zunächst nicht umschalten; Backup für eine gesonderte Migration sichern.
+- Render Free: lokale Dateien sind flüchtig. PostgreSQL speichert relationale Daten, nicht die hochgeladenen Bild-/Videodateien. Für diese ist später ein dauerhafter Datenträger oder Objektspeicher nötig.
+
+## Render
+1. New > Postgres. Name `timesave-social-db`, Region identisch mit dem Webservice. Für Tests optional Free (läuft nach 30 Tagen ab, keine verwalteten Backups). Für echte Kunden nicht Free verwenden.
+2. In der DB-Ansicht Connect > Internal Database URL kopieren. Webservice > Environment: `DATABASE_URL` = diese URL. Geheim halten.
+3. `TIMESAVE_ENCRYPTION_KEY`: bisherigen festen Schlüssel unverändert übernehmen. Bei einer neuen leeren Datenbank ohne frühere verschlüsselte Daten kann ein neuer Schlüssel lokal mit `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` erzeugt werden. Bei einem vorhandenen Backup den ursprünglichen Schlüssel aus `data/.secret.key` verwenden. Nicht teilen. PostgreSQL ohne festen Schlüssel oder mit geändertem erkanntem Schlüssel startet absichtlich nicht.
+4. PayPal-Variablen unverändert lassen. `PAYPAL_MODE=sandbox`, `BILLING_ENABLED=true` für Testbetrieb. Keine echten Zahlungen.
+5. V21.6 deployen. `/api/health` sollte `status: ok`, `db_backend: postgres` liefern; im Abo-Menü wird das konfigurierte Datenbank-Backend angezeigt.
+
+## Verlorenes eigenes Starter-Testabo
+Nur im Systeminhaber-Modus (Anmeldung mit Admin-Token, nicht gewöhnlicher E-Mail-Account): Im Abo-Menü `Eigenes aktives Testabo wieder zuordnen`. In PayPal Sandbox Business > Subscriptions die ID des eigenen aktiven Abos (`I-...`) kopieren. Keine neue Zahlung. Der Server prüft ID, aktiven Status, eindeutigen Plan und vorhandene Zuordnungen. Die tatsächliche Eigentümerschaft muss der Betreiber vorab anhand des Verkäuferkontos prüfen; PayPal kann die frühere lokale Kontozuordnung ohne deren Daten nicht bestätigen. Kein Selbstzuordnen durch normale Nutzer. Keine allgemeine Wiederherstellung fremder Kundenkonten.
+
+Danach erneut deployen, Status erneut prüfen. Der Diagnoseknopf selbst erzeugt bewusst kein Abo; die bisherige Meldung war kein Fehlerhinweis. Ein aktives Abo ist kein Zahlungsnachweis; Zahlung und Webhook separat in PayPal prüfen.
+
+## Testgrenzen
+Lokale SQLite-Initialisierung, Wiederöffnung, simulierte PayPal-Antworten, Rechteprüfung und Doppelkaufsperre geprüft. Keine echte PostgreSQL-Instanz/PayPal-Verbindung in der Entwicklungsumgebung. Kein vollständiges Zahlungsjournal, keine automatischen Kundenrechte, keine Migration alter Dateien, keine Live-Freigabe. Datenbank und Render-Deployment müssen praktisch getestet werden.
+
+
+---
+
+## V21_7_TARIFRECHTE.md
+
+# V21.7 – Sandbox-Tarifrechte
+Die neue Rechteprüfung ist zunächst optional (`TIMESAVE_SANDBOX_ENTITLEMENTS=true` in Render). Ohne Variable bleibt die bisherige Nutzung erhalten. Inhaber: ausschließlich das bestehende Admin-Token-Konto (`owner`), keine gewöhnliche Admin-Rolle. Test der Kundentarife mit getrennten Benutzerkonten. Starter: Basisoperationen; Pro/Business zusätzlich erweiterte Videooperationen. Mitarbeiterverwaltung und Statistiken sind noch nicht implementiert. Die Prüfung umfasst ausgewählte Schreib-/Video-Endpunkte und den Versand geplanter Jobs; Datenzugriff, Löschen, Aboverwaltung bleiben verfügbar. Bei Sperre eines fälligen Jobs wird dieser zur Prüfung markiert und muss später manuell erneut eingereiht werden. Aktive Sandbox-Abos brauchen eine eindeutige Zuordnung, zukünftigen nächsten Zahlungstermin und Statusabgleich innerhalb der letzten 24 Stunden; bei Bedarf PayPal-Status im Abo-Menü aktualisieren. Dies ist keine verifizierte Zahlungsbuchhaltung; Kündigung sperrt die getesteten Rechte sofort. Keine Live-Zahlungen. Kein vollständiger Audit aller API-Pfade, keine visuelle Sperre aller Studio-Bedienelemente. Vor Produktion: Zahlungsjournal, automatische Statusaktualisierung, bezahlte Restlaufzeit, vollständiger Zugriffsaudit und Mandantentrennung.
+
+
+---
+
+## V21_8_2_CHECKOUT.md
+
+# V21.8.2 – Sandbox Checkout
+
+- Bestehender Redirect bleibt verfügbar. Zusätzlich SDK v6 (Sandbox) mit serverseitig erzeugter bzw. bestehender Abo-ID; keine neuen Client-Secrets im Browser.
+- Bei Rückkehr/Fokus und SDK-Rückmeldungen wird der Status serverseitig geprüft. Kein Erfolg allein aufgrund eines Browser-Callbacks.
+- Offene Kaufversuche können bei PayPal zum Abbruch angefragt werden. Wenn PayPal den Abbruch eines unbestätigten Abos ablehnt, bleibt die Sperre erhalten. Inhaberprüfung für fehlende Einträge bleibt verfügbar.
+- Keine neuen Environment-Variablen oder Datenbankmigrationen. Keine Live-Zahlungen, keine tatsächlichen Tarifwechsel.
+- Test: alten Checkout im SDK-Fenster fortsetzen; nur bei bestätigtem Abbruch erneut kaufen. Sandbox-Händlerkonto und Zahlungsstatus prüfen.
+- SDK-Dokumentation: https://developer.paypal.com/sdk/js/reference und https://developer.paypal.com/sdk/js/set-up
+- Lokale Syntax- und simulierte Backendtests; echte SDK-Browserintegration und PayPal-Anmeldeschleife auf Render noch nicht überprüft.
+
+
+---
+
+## V21_8_3_NATIVE_CHECKOUT.md
+
+# V21.8.3 – Originale PayPal-Abonnementbuttons (Sandbox)
+
+- Offizielles JavaScript SDK v5 (`paypal.Buttons`, `actions.subscription.create`) mit einem SDK-Script und je einem Button pro Tarif. Client-ID und Plan-IDs kommen weiterhin aus Render. Kein Client Secret im Browser.
+- Serverseitige Preisprüfung, dauerhafte Checkout-Reservierung, zufällige custom_id und serverseitige Zuordnung per PayPal REST. onApprove sowie verifizierte Webhooks aktualisieren den Status. Kein Vertrauen in einen Browser-Status allein.
+- Alte Weiterleitungs-/V6-Buttons nicht mehr in der Oberfläche. Alte Endpunkte bleiben kompatibel. Bereits offene alte Kaufversuche werden nicht automatisch freigegeben. Wenn PayPal diese nicht mehr findet, kann der Inhaber nach Prüfung die bestehende Funktion zur Archivierung nutzen. Wenn PayPal den Eintrag findet, aber Kündigung ablehnt, bleibt die Sperre bestehen; im Händlerkonto/mit PayPal klären. Keine automatische Löschung.
+- Wenn ein neuer SDK-Aufruf fehlschlägt, bevor eine Abo-ID bekannt ist, bleibt die Reservierung aus Sicherheitsgründen bestehen. Wenn die ID bekannt ist, kann der Nutzer sie über „PayPal-Kauf anhand Abo-ID prüfen“ verifizieren. Eine sichere Freigabe ohne ID ist noch nicht implementiert.
+- Neon erhält beim App-Start die zusätzliche Tabelle billing_native_intents. Keine neuen Environment-Variablen. Preise unverändert. Live-Zahlungen bleiben gesperrt.
+- Browser-/PayPal-Sandbox- und Neon-Integrationstests stehen aus. Die aktuelle Version ist kein produktionsreifes Abrechnungssystem. Anteiliges Billing bleibt Vorschau.
+
+Dokumentation: https://developer.paypal.com/subscriptions/multiple-buttons/ und https://developer.paypal.com/platforms/subscriptions/integrate/
+
+
+---
+
+## V21_8_4_SANDBOX_RESET.md
+
+# V21.8.4 — Sandbox Checkout Reset
+Nur für Solvetec-Inhaber mit Admin-Token und aktivierter Sandbox. Vor Verwendung alle alten Checkout-Fenster schließen und im richtigen Verkäuferkonto Zahlungseingänge prüfen. Der Server prüft den Status, versucht eine Kündigung und fragt erneut ab. Bei 404/422 beim Kündigen und weiterhin eindeutig unbestätigtem, unbezahltem Status kann der Versuch lokal archiviert werden. Das ist keine PayPal-Kündigung: alte Links nicht erneut bestätigen. Archivierte IDs bleiben gespeichert; Webhooks, manuelle Aktualisierung und der nächste native Checkout prüfen sie erneut. Eine spätere Aktivierung sperrt weitere Käufe, kann aber bereits entstandene parallele Sandbox-Abos nicht rückgängig machen. Unklare Zahlungen, sonstige Fehler und unbekannte Checkout-Reservierungen bleiben gesperrt. Keine Änderungen an Render-Variablen oder Datenbankschema. Keine Live-Zahlungen. Tests mit simuliertem PayPal, kein echter Browser-Checkout-Test.
+
+
+---
+
+## V21_8_TARIFWECHSEL.md
+
+# Tarifwechsel-Vorschau
+Nach dem Deployment im Abo-Menü beim gewünschten anderen Tarif auf „Tarifwechsel berechnen“ klicken. Die vorhandenen PayPal- und Neon-Variablen bleiben unverändert. Die Vorschau liest PayPal-Daten und aktualisiert den Status des bestehenden Abos. Sie löst keine Zahlung, Kündigung, Erstattung oder Tarifänderung aus. Der letzte Zahlungszeitpunkt ist nur eine Näherung für den Periodenbeginn; verspätete Zahlungen oder abweichende Abrechnungsperioden müssen vor der echten Abrechnung anhand eines Zahlungsjournals geprüft werden. PayPal muss beide Pläne demselben Produkt zuordnen. Live-Modus bleibt gesperrt. Tests: Python-Syntax, JS-Syntax und fünf lokale Unit-Tests; kein echter Sandbox-Aufruf.
+
+
+# V21.9: Upgrade und GitHub-Bereinigung
+
+Nur Sandbox: Der Inhaber mit PostgreSQL kann einen echten PayPal-Planwechsel zum nächsten Abrechnungszeitpunkt anfordern. Keine sofortigen Nachzahlungen oder Rückerstattungen; deren Berechnung bleibt Vorschau. Die bisherige Abo-ID bleibt erhalten. Bei PayPal zustimmen und danach Status aktualisieren. Bis zur bestätigten Folgezahlung gilt kein neuer bezahlter Tarif; bei Ablauf des alten Zeitraums ohne bestätigte Folgezahlung werden Rechte gesperrt. Offene/unklare Revisionen werden nicht automatisch freigegeben. Das Zahlungsjournal enthält nur neu empfangene, signaturgeprüfte und zuordenbare Ereignisse, keine vollständige historische Buchhaltung. Kündigungsrechte bis zum Periodenende sind noch nicht umgesetzt.
+
+## Entfernte Pfade
+
+Beim GitHub-Webupload werden alte Dateien nicht automatisch gelöscht. Die folgenden Pfade sind zusammengeführt und können im Repository entfernt werden (nicht die Neon-Datenbank oder `.git` löschen):
+
+- `V21_1_EINRICHTUNG_ABO_HINWEISE.md`
+- `V21_2_PAYPAL_SANDBOX.md`
+- `V21_3_STARTER_CHECKOUT.md`
+- `V21_4_PAYPAL_DIAGNOSE.md`
+- `V21_5_MEMBERSHIP.md`
+- `V21_6_DATENBANK.md`
+- `V21_7_TARIFRECHTE.md`
+- `V21_8_2_CHECKOUT.md`
+- `V21_8_3_NATIVE_CHECKOUT.md`
+- `V21_8_4_SANDBOX_RESET.md`
+- `V21_8_TARIFWECHSEL.md`
+- `RENDER_UNIFIED_SETUP.md`
+- `static/v5.css`
+- `static/v7.css`
+- `static/v8.css`
+- `static/v9.css`
+- `static/v10.css`
+- `static/v12.css`
+- `static/v13.css`
+- `static/v15.css`
+- `static/v16.css`
+- `static/v17.css`
+- `static/v175.css`
+- `static/v176.css`
+- `static/v177.css`
+- `static/v178.css`
+- `static/v179.css`
+- `static/v1713.css`
+- `static/v1712.css`
+- `static/v1714.css`
+- `static/v1723.css`
+- `static/v1724.css`
+- `static/v1725.css`
+- `static/v18.css`
+- `static/v182.css`
+- `static/v189.css`
+- `static/v19.css`
+- `static/v192.css`
+- `static/v195.css`
+- `static/v197.css`
+- `static/v203.css`
+- `static/v211.css`

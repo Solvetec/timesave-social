@@ -52,3 +52,10 @@
 ## V21.8.4
 - Inhaber-Sandbox-Reset für bestätigtermaßen offene unbezahlte Testversuche; archivierte IDs bleiben erhalten und werden erneut geprüft.
 - Cache-Version aktualisiert.
+
+
+## V21.9
+- Inhaber-Sandbox: echter PayPal-Planwechsel ab nächstem Abrechnungszyklus mit dauerhaftem Wechseljournal und Schutz vor mehrfachen Anfragen.
+- Signaturgeprüfte, zuordenbare Zahlungsereignisse werden dedupliziert gespeichert.
+- Anteilsbeträge bleiben Vorschau; keine Zusatzabbuchung oder Erstattung.
+- Stylesheets und Einrichtungsdokumente zusammengeführt.

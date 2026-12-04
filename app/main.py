@@ -373,6 +373,19 @@ def init_db():
             current_period_end TEXT,
             updated_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS billing_payment_events (
+            event_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, subscription_id TEXT NOT NULL,
+            event_type TEXT NOT NULL, amount TEXT, currency TEXT, event_time TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_billing_payment_owner ON billing_payment_events(owner_id,event_time);
+        CREATE TABLE IF NOT EXISTS billing_plan_changes (
+            id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, subscription_id TEXT NOT NULL,
+            old_code TEXT NOT NULL, new_code TEXT NOT NULL, target_plan_id TEXT NOT NULL,
+            effective_at TEXT NOT NULL, state TEXT NOT NULL, approval_url TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_billing_change_open ON billing_plan_changes(subscription_id)
+            WHERE state IN ('REQUESTED','AWAITING','UNCERTAIN','CONFIRMED');
         CREATE UNIQUE INDEX IF NOT EXISTS idx_billing_external
           ON billing_subscriptions(provider, external_subscription_id);
         CREATE INDEX IF NOT EXISTS idx_billing_owner ON billing_subscriptions(owner_id, updated_at);
@@ -2616,7 +2629,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V21.7',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V21.9',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -3815,7 +3828,7 @@ def _export_postgres_to_sqlite(snapshot: Path) -> None:
         'media', 'jobs', 'designs', 'settings', 'connections', 'oauth_states',
         'storykit_done', 'meta_sessions', 'meta_detached', 'cloud_media',
         'cloud_control', 'drafts', 'draft_media', 'users', 'user_sessions',
-        'invites', 'user_prefs', 'billing_subscriptions', 'billing_checkout_guard', 'billing_native_intents',
+        'invites', 'user_prefs', 'billing_subscriptions', 'billing_checkout_guard', 'billing_native_intents', 'billing_plan_changes', 'billing_payment_events',
     )
     with sqlite3.connect(snapshot) as dst:
         dst.execute('PRAGMA journal_mode=DELETE')
@@ -5379,7 +5392,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '21.7',
+        'version': '21.9',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,

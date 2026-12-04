@@ -16,7 +16,7 @@ class StorageTest(unittest.TestCase):
                     with db: yield db
                 finally: db.close()
             with dbconn() as db:
-                db.executescript('CREATE TABLE billing_checkout_guard(owner_id TEXT PRIMARY KEY, created_at TEXT); CREATE TABLE billing_subscriptions(id TEXT PRIMARY KEY, owner_id TEXT, provider TEXT, external_subscription_id TEXT, plan_code TEXT, status TEXT, current_period_end TEXT, updated_at TEXT, UNIQUE(provider,external_subscription_id));')
+                db.executescript('CREATE TABLE billing_plan_changes(id TEXT,subscription_id TEXT,state TEXT); CREATE TABLE billing_checkout_guard(owner_id TEXT PRIMARY KEY, created_at TEXT); CREATE TABLE billing_subscriptions(id TEXT PRIMARY KEY, owner_id TEXT, provider TEXT, external_subscription_id TEXT, plan_code TEXT, status TEXT, current_period_end TEXT, updated_at TEXT, UNIQUE(provider,external_subscription_id));')
             def build():
                 app=FastAPI(); install(app,lambda:{'id':'owner'},dbconn,[{'code':'starter','name':'Starter','monthly_eur':19.99}],storage_backend='postgres',storage_persistent=True); return app
             app=build(); route=next(r for r in app.routes if r.path=='/api/billing/paypal/recover-owner'); req=route.endpoint.__annotations__['req'](subscription_id='I-TEST')
