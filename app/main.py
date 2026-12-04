@@ -357,6 +357,12 @@ def init_db():
             owner_id TEXT PRIMARY KEY,
             created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS billing_native_intents (
+            owner_id TEXT PRIMARY KEY,
+            nonce TEXT NOT NULL UNIQUE,
+            plan_code TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS billing_subscriptions (
             id TEXT PRIMARY KEY,
             owner_id TEXT NOT NULL,
@@ -3809,7 +3815,7 @@ def _export_postgres_to_sqlite(snapshot: Path) -> None:
         'media', 'jobs', 'designs', 'settings', 'connections', 'oauth_states',
         'storykit_done', 'meta_sessions', 'meta_detached', 'cloud_media',
         'cloud_control', 'drafts', 'draft_media', 'users', 'user_sessions',
-        'invites', 'user_prefs', 'billing_subscriptions', 'billing_checkout_guard',
+        'invites', 'user_prefs', 'billing_subscriptions', 'billing_checkout_guard', 'billing_native_intents',
     )
     with sqlite3.connect(snapshot) as dst:
         dst.execute('PRAGMA journal_mode=DELETE')

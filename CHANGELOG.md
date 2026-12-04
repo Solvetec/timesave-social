@@ -45,3 +45,6 @@
 
 ## V21.8.2
 - Alternative PayPal-Sandbox-SDK-v6-Sitzung, Statusabgleich bei Rückkehr, kontrollierter Abbruch offener Checkouts.
+
+## V21.8.3 – Originale PayPal-Abonnementbuttons
+- SDK v5 mit direkter Subscription-Erstellung, serverseitiger Zuordnung über custom_id und Checkout-Reservierung. Alte Kaufversuche bleiben geschützt. Siehe V21_8_3_NATIVE_CHECKOUT.md.

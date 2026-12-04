@@ -69,7 +69,7 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
                 token = client.post(BASE + '/v1/oauth2/token', auth=(os.environ['PAYPAL_CLIENT_ID'].strip(), os.environ['PAYPAL_CLIENT_SECRET'].strip()), data={'grant_type':'client_credentials'})
                 if not token.is_success: provider_error(token, stage)
                 access_token = token.json()['access_token']
-                stage = 'Tarif abrufen' if path.startswith('/v1/billing/plans/') else ('Abonnement erstellen' if method == 'POST' and path == '/v1/billing/subscriptions' else ('Abonnement abrufen' if method == 'GET' and path.startswith('/v1/billing/subscriptions/') else 'PayPal-Status oder Webhook prüfen'))
+                stage = 'Tarif abrufen' if path.startswith('/v1/billing/plans/') else ('Abonnement erstellen' if method == 'POST' and path == '/v1/billing/subscriptions' else ('Abonnement abrufen' if method == 'GET' and path.startswith('/v1/billing/subscriptions/') else ('Abonnement kündigen' if path.endswith('/cancel') else 'PayPal-Status oder Webhook prüfen')))
                 response = client.request(method, BASE + path, json=body, headers={'Authorization':'Bearer '+access_token})
                 if not response.is_success: provider_error(response, stage)
                 return response.json() if response.content else {}
@@ -284,6 +284,58 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
             raise HTTPException(503,'Sandbox nicht aktiviert.')
         return {'client_id':os.environ['PAYPAL_CLIENT_ID'].strip(), 'mode':'sandbox'}
 
+    @app.post('/api/billing/paypal/native-start')
+    def native_start(req: Checkout, user: dict = Depends(current_user)):
+        if not config():
+            raise HTTPException(503,'Sandbox nicht aktiviert.')
+        plan = next((p for p in plans if p['code']==req.plan_code),None)
+        pid = plan_id(req.plan_code)
+        if not plan or not re.fullmatch(r'P-[A-Za-z0-9-]+',pid):
+            raise HTTPException(400,'Tarif nicht eingerichtet.')
+        validate_plan(call('GET','/v1/billing/plans/'+pid),plan)
+        nonce = uuid.uuid4().hex
+        now = datetime.now(timezone.utc).isoformat()
+        with dbconn() as db:
+            acquired = db.execute('INSERT INTO billing_checkout_guard(owner_id,created_at) VALUES(?,?) ON CONFLICT(owner_id) DO NOTHING RETURNING owner_id',(user['id'],now)).fetchone()
+            if not acquired:
+                raise HTTPException(409,'Ein Checkout läuft bereits oder muss geprüft werden.')
+            if db.execute("SELECT 1 FROM billing_subscriptions WHERE owner_id=? AND provider=? AND status NOT IN ('CANCELLED','EXPIRED','MISSING_REVIEWED')",(user['id'],'paypal_sandbox')).fetchone():
+                raise HTTPException(409,'Ein Abonnement ist bereits aktiv oder offen.')
+            db.execute('INSERT INTO billing_native_intents(owner_id,nonce,plan_code,created_at) VALUES(?,?,?,?)',(user['id'],nonce,req.plan_code,now))
+        return {'plan_id':pid,'custom_id':nonce}
+
+    def native_register(ident, expected_owner=None):
+        if not re.fullmatch(r'I-[A-Za-z0-9-]+',ident or ''):
+            raise HTTPException(400,'Ungültige Abo-ID.')
+        data = call('GET','/v1/billing/subscriptions/'+ident)
+        with dbconn() as db:
+            existing = db.execute('SELECT owner_id,plan_code FROM billing_subscriptions WHERE provider=? AND external_subscription_id=?',('paypal_sandbox',ident)).fetchone()
+            if existing:
+                if expected_owner is not None and existing['owner_id']!=expected_owner:
+                    raise HTTPException(403,'Abo gehört einem anderen Konto.')
+                code=existing['plan_code']
+            else:
+                intent=db.execute('SELECT owner_id,plan_code,nonce FROM billing_native_intents WHERE nonce=?',(data.get('custom_id',''),)).fetchone()
+                if not intent or (expected_owner is not None and intent['owner_id']!=expected_owner):
+                    raise HTTPException(409,'Keine passende Checkout-Zuordnung gefunden.')
+                code=intent['plan_code']
+            if data.get('id')!=ident or data.get('plan_id')!=plan_id(code) or data.get('plan_overridden') is True or str(data.get('quantity','1'))!='1':
+                raise HTTPException(409,'PayPal Tarif stimmt nicht überein.')
+            if not existing:
+                # Consume the reservation exactly once, in the same transaction.
+                consumed=db.execute('DELETE FROM billing_native_intents WHERE owner_id=? AND nonce=? RETURNING owner_id',(intent['owner_id'],intent['nonce'])).fetchone()
+                if not consumed:
+                    raise HTTPException(409,'Checkout wird bereits verarbeitet. Bitte Status aktualisieren.')
+                db.execute('INSERT INTO billing_subscriptions(id,owner_id,provider,external_subscription_id,plan_code,status,current_period_end,updated_at) VALUES(?,?,?,?,?,?,?,?)',(uuid.uuid4().hex,intent['owner_id'],'paypal_sandbox',ident,code,data.get('status','UNKNOWN'),data.get('billing_info',{}).get('next_billing_time'),datetime.now(timezone.utc).isoformat()))
+                db.execute('DELETE FROM billing_checkout_guard WHERE owner_id=?',(intent['owner_id'],))
+        # Re-read provider state rather than trusting browser approval.
+        return sync({'external_subscription_id':ident,'plan_code':code})
+
+    @app.post('/api/billing/paypal/native-register')
+    def register_native(req: SubscriptionAction, user: dict = Depends(current_user)):
+        data=native_register(req.subscription_id,user['id'])
+        return {'status':data.get('status'),'subscription_id':req.subscription_id}
+
     @app.post('/api/billing/paypal/abandon')
     def abandon(req: SubscriptionAction, user: dict = Depends(current_user)):
         row = owned_subscription(req,user)
@@ -367,4 +419,11 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
             row = db.execute('SELECT external_subscription_id,plan_code FROM billing_subscriptions WHERE provider=? AND external_subscription_id=?',('paypal_sandbox',ident)).fetchone()
         if row:
             await run_in_threadpool(sync,dict(row))
+        elif ident and kind.startswith('BILLING.SUBSCRIPTION.'):
+            # Recover a native checkout even if the browser closed before registration.
+            try:
+                await run_in_threadpool(native_register,ident)
+            except HTTPException as exc:
+                if exc.status_code != 409:
+                    raise
         return {'ok':True}
