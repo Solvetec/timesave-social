@@ -121,6 +121,24 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
             db.execute('UPDATE billing_subscriptions SET status=CASE WHEN status=\'SANDBOX_RESET\' AND ?=\'APPROVAL_PENDING\' THEN status ELSE ? END,current_period_end=?,updated_at=? WHERE provider=? AND external_subscription_id=?',(status,status,end,datetime.now(timezone.utc).isoformat(),'paypal_sandbox',ident))
         return data
 
+    def sync_archived(row):
+        """Keep archived sandbox attempts for late activation checks.
+
+        Only a missing subscription on the subscription GET is expected here.
+        Authentication, plan mismatches and other failures remain visible.
+        """
+        try:
+            return sync(row)
+        except PayPalError as exc:
+            if row['status'] != 'SANDBOX_RESET' or (exc.provider_status, exc.stage, exc.code) != (404, 'Abonnement abrufen', 'RESOURCE_NOT_FOUND'):
+                raise
+            # Re-read to avoid swallowing an error for a concurrently activated row.
+            with dbconn() as db:
+                current = db.execute('SELECT status FROM billing_subscriptions WHERE provider=? AND external_subscription_id=?', ('paypal_sandbox', row['external_subscription_id'])).fetchone()
+            if not current or current['status'] != 'SANDBOX_RESET':
+                raise
+            return None
+
     def validate_plan(remote, plan):
         cycles = remote.get('billing_cycles',[])
         cycle = cycles[0] if len(cycles)==1 else {}
@@ -369,7 +387,7 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
         # Reconcile locally archived checkouts before starting another test.
         for row in rows(user['id']):
             if row['status']=='SANDBOX_RESET':
-                sync(row)
+                sync_archived(row)
         nonce = uuid.uuid4().hex
         now = datetime.now(timezone.utc).isoformat()
         with dbconn() as db:
@@ -441,7 +459,7 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
                 raise HTTPException(409,'Ungeklärter Checkout ohne sichere Zuordnung. Keine Freigabe.')
         for other in rows(user['id']):
             if other['status'] not in TERMINAL or other['status']=='SANDBOX_RESET':
-                sync(other)
+                sync_archived(other)
         data = sync(row)
         def unpaid_pending(value):
             info = value.get('billing_info') or {}
@@ -489,7 +507,7 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
             if row['status'] in TERMINAL and row['status'] != 'SANDBOX_RESET':
                 continue
             try:
-                sync(row)
+                sync_archived(row)
             except HTTPException as exc:
                 errors.append({'subscription_id':row['external_subscription_id'], 'status':row['status'], 'message':str(exc.detail)})
         return {'subscriptions':rows(user['id']), 'errors':errors}

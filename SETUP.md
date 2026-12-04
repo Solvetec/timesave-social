@@ -1,3 +1,6 @@
+## V21.9.1 – Sandbox-Statusfix
+Keine neuen Environment-Variablen. Nach Deployment Abo-Menü öffnen und PayPal-Status aktualisieren. Ein archivierter, bei PayPal fehlender Testkauf soll keine allgemeine Fehlermeldung mehr erzeugen. Aktives Starter-Abo nicht kündigen. Tarifwechsel weiterhin erst zum nächsten Abrechnungstermin; keine sofortige Nachzahlung oder Rückerstattung.
+
 # Solvetec TimeSave Social V17.15 · Meta Unified Login auf Render
 
 ## Was wurde implementiert?

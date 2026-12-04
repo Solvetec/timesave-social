@@ -1,3 +1,6 @@
+## V21.9.1 – Sandbox-Statusfix
+- Archivierte SANDBOX_RESET-Abos: ausschließlich RESOURCE_NOT_FOUND (404 beim Abo-Abruf) wird beim Statusabgleich, nativen Checkout und Reset anderer Kaufversuche toleriert. Datensatz bleibt erhalten; spätere Aktivierung wird weiterhin erkannt. Andere Fehler und aktive Abos bleiben strikt geprüft. Webhooks bleiben unverändert streng.
+
 # V21.3 – Starter Checkout
 - Starter 19,99 EUR; Sandbox-Konfigurationsdiagnose, PayPal-Schaltfläche und Rückkehr mit serverseitiger Statusaktualisierung.
 - Kein Live-Modus oder Premium-Zugriff. Plan-ID bleibt in Render.
