@@ -67,4 +67,33 @@ class BillingTest(unittest.TestCase):
                 self.assertTrue(review(req('I-OLD'),user)['ok'])
                 self.assertFalse(overview(user)['checkout_blocked'])
                 self.assertEqual(refresh(user)['errors'],[])
+    def test_sdk_resume_and_abandon(self):
+        import httpx
+        from fastapi import HTTPException
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {'BILLING_ENABLED':'true','PAYPAL_MODE':'sandbox','PAYPAL_CLIENT_ID':'public','PAYPAL_CLIENT_SECRET':'private','PAYPAL_WEBHOOK_ID':'test','PAYPAL_RETURN_BASE':'https://example.com','PAYPAL_PLAN_STARTER':'P-TEST'}):
+            @contextmanager
+            def dbconn():
+                db=sqlite3.connect(tmp+'/db'); db.row_factory=sqlite3.Row
+                try:
+                    with db: yield db
+                finally: db.close()
+            with dbconn() as db:
+                db.executescript("CREATE TABLE billing_checkout_guard(owner_id TEXT PRIMARY KEY, created_at TEXT); CREATE TABLE billing_subscriptions(id TEXT PRIMARY KEY, owner_id TEXT, provider TEXT, external_subscription_id TEXT, plan_code TEXT, status TEXT, current_period_end TEXT, updated_at TEXT); INSERT INTO billing_subscriptions VALUES('1','u','paypal_sandbox','I-OLD','starter','APPROVAL_PENDING',NULL,'2026-02-01');")
+            user={'id':'u'}; app=FastAPI(); install(app,lambda:user,dbconn,[{'code':'starter','name':'Starter','monthly_eur':19.99}])
+            def endpoint(name): return next(r.endpoint for r in app.routes if r.path=='/api/billing/paypal/'+name)
+            self.assertEqual(endpoint('sdk-config')(user),{'client_id':'public','mode':'sandbox'})
+            abandon=endpoint('abandon'); req=abandon.__annotations__['req'](subscription_id='I-OLD'); state=['APPROVAL_PENDING']; reject=[True]
+            def fake_post(self,url,**kw): return httpx.Response(200,json={'access_token':'test'})
+            def fake_request(self,method,url,**kw):
+                if method=='POST':
+                    if reject[0]: return httpx.Response(422,json={'name':'UNPROCESSABLE_ENTITY'})
+                    state[0]='CANCELLED'; return httpx.Response(204)
+                return httpx.Response(200,json={'id':'I-OLD','plan_id':'P-TEST','status':state[0],'links':[{'rel':'approve','href':'https://www.sandbox.paypal.com/checkout'}]})
+            with patch.object(httpx.Client,'post',fake_post),patch.object(httpx.Client,'request',fake_request):
+                self.assertEqual(endpoint('resume')(req,user)['subscription_id'],'I-OLD')
+                with self.assertRaises(HTTPException): abandon(req,{'id':'other'})
+                with self.assertRaises(HTTPException): abandon(req,user)
+                with dbconn() as db: self.assertEqual(db.execute('SELECT status FROM billing_subscriptions').fetchone()[0],'APPROVAL_PENDING')
+                reject[0]=False; self.assertTrue(abandon(req,user)['ok'])
+                with dbconn() as db: self.assertEqual(db.execute('SELECT status FROM billing_subscriptions').fetchone()[0],'CANCELLED')
 if __name__=='__main__': unittest.main()

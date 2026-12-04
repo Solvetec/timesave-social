@@ -180,7 +180,7 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
             with dbconn() as db:
                 db.execute('INSERT INTO billing_subscriptions(id,owner_id,provider,external_subscription_id,plan_code,status,updated_at) VALUES(?,?,?,?,?,?,?)',(uuid.uuid4().hex,user['id'],'paypal_sandbox',ident,req.plan_code,'APPROVAL_PENDING',datetime.now(timezone.utc).isoformat()))
             uncertain = False
-            return {'approval_url':approval}
+            return {'approval_url':approval, 'subscription_id':ident}
         finally:
             if not uncertain:
                 with dbconn() as db:
@@ -276,7 +276,27 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
         url = urlsplit(approval)
         if url.scheme!='https' or url.hostname!='www.sandbox.paypal.com' or url.username or url.password:
             raise HTTPException(409,'PayPal liefert keinen gültigen Fortsetzungslink. Bitte im Sandbox-Konto prüfen.')
-        return {'approval_url':approval}
+        return {'approval_url':approval, 'subscription_id':row['external_subscription_id']}
+
+    @app.get('/api/billing/paypal/sdk-config')
+    def sdk_config(user: dict = Depends(current_user)):
+        if not config():
+            raise HTTPException(503,'Sandbox nicht aktiviert.')
+        return {'client_id':os.environ['PAYPAL_CLIENT_ID'].strip(), 'mode':'sandbox'}
+
+    @app.post('/api/billing/paypal/abandon')
+    def abandon(req: SubscriptionAction, user: dict = Depends(current_user)):
+        row = owned_subscription(req,user)
+        if row['status'] != 'APPROVAL_PENDING':
+            raise HTTPException(409,'Nur offene Kaufversuche können abgebrochen werden.')
+        data = sync(row)
+        if data.get('status') != 'APPROVAL_PENDING':
+            raise HTTPException(409,'Status geändert; bitte Mitgliedschaft prüfen.')
+        call('POST','/v1/billing/subscriptions/'+row['external_subscription_id']+'/cancel',{'reason':'Offener Sandbox-Checkout auf Kundenwunsch abgebrochen'})
+        result = sync(row)
+        if result.get('status') not in ('CANCELLED','EXPIRED'):
+            raise HTTPException(409,'PayPal hat den Abbruch noch nicht bestätigt. Kaufsperre bleibt bestehen.')
+        return {'ok':True}
 
     @app.post('/api/billing/paypal/cancel')
     def cancel(req: SubscriptionAction, user: dict = Depends(current_user)):

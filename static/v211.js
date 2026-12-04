@@ -68,7 +68,7 @@
         if (result === 'approved') {
           try {
             await api('/api/billing/paypal/refresh', {method:'POST'});
-            toast('PayPal-Abostatus aktualisiert. Dies ist nur ein Test, keine Premium-Freischaltung.');
+            toast('PayPal-Status geprüft. Ob das Testabo aktiv ist, steht in der Mitgliedschaftsanzeige.');
           } catch (e) { toast('Status bitte manuell aktualisieren: ' + e.message, true); }
         } else { toast('PayPal-Checkout abgebrochen.'); }
         for (const key of ['paypal_return','subscription_id','ba_token','token']) url.searchParams.delete(key);
@@ -77,6 +77,56 @@
       await loadBilling();
     } catch {}
   }
+  let sdkPromise, checkoutBusy=false, refreshBusy=false, lastRefresh=0;
+  async function refreshCheckout(force=false) {
+    if (!auth || refreshBusy || (!force && Date.now()-lastRefresh<15000)) return;
+    refreshBusy=true; lastRefresh=Date.now();
+    const token=auth;
+    try {
+      const current=await api('/api/billing/overview');
+      if (!current.billing_enabled || (!force && !current.pending_count)) return;
+      const result=await api('/api/billing/paypal/refresh',{method:'POST'});
+      if(token!==auth) return;
+      await loadBilling();
+      if(result.errors?.length) toast('PayPal: '+result.errors.map(e=>e.message).join(' | '),true);
+      else if(force) toast(result.subscriptions.some(s=>s.status==='ACTIVE')?'Testmitgliedschaft aktiv. Zahlungsdetails bei PayPal prüfen.':'PayPal-Status geprüft; noch keine aktive Bestätigung.');
+    } catch(e) { if(force) toast(e.message,true); } finally {refreshBusy=false;}
+  }
+  function getSDK() {
+    if(!sdkPromise) sdkPromise=(async()=>{
+      const cfg=await api('/api/billing/paypal/sdk-config');
+      if(cfg.mode!=='sandbox') throw Error('Nur Sandbox erlaubt.');
+      if(!window.paypal?.createInstance) await new Promise((resolve,reject)=>{
+        const script=document.createElement('script'); script.src='https://www.sandbox.paypal.com/web-sdk/v6/core';
+        script.onload=resolve; script.onerror=()=>{script.remove();reject(Error('PayPal SDK konnte nicht geladen werden.'));}; document.head.append(script);
+      });
+      const sdk=await window.paypal.createInstance({clientId:cfg.client_id,components:['paypal-payments'],pageType:'checkout',locale:'de-DE'});
+      if(typeof sdk.createPayPalSubscriptionSession!=='function') throw Error('PayPal SDK unterstützt diese Sitzung nicht.');
+      return sdk;
+    })().catch(e=>{sdkPromise=null;throw e;});
+    return sdkPromise;
+  }
+  function sdkButton(parent,route,body) {
+    const btn=document.createElement('button'); btn.type='button'; btn.className='v213-paypal'; btn.textContent='PayPal SDK laden …'; btn.disabled=true; parent.append(btn);
+    const token=auth;
+    getSDK().then(sdk=>{
+      if(!btn.isConnected || auth!==token) return;
+      btn.textContent='Mit PayPal im Checkout-Fenster testen'; btn.disabled=false;
+      btn.onclick=()=>{
+        if(checkoutBusy || auth!==token) return;
+        checkoutBusy=true; btn.disabled=true;
+        const finish=()=>{checkoutBusy=false;btn.disabled=false; if(auth===token) refreshCheckout(true);};
+        try {
+          const session=sdk.createPayPalSubscriptionSession({onApprove:finish,onCancel:finish,onError:()=>{toast('PayPal SDK meldet einen Fehler. Bitte Status prüfen; keinen zweiten Kauf starten.',true);finish();}});
+          const promise=api('/api/billing/paypal/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>({subscriptionId:r.subscription_id}));
+          Promise.resolve(session.start({presentationMode:'auto'},promise)).catch(e=>{toast(e.message||'Checkout fehlgeschlagen.',true);finish();});
+        } catch(e){toast(e.message,true);finish();}
+      };
+    }).catch(()=>{btn.textContent='SDK nicht verfügbar – bisherigen Checkout verwenden';});
+  }
+  window.addEventListener('focus',()=>refreshCheckout());
+  window.addEventListener('pageshow',()=>refreshCheckout());
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden) refreshCheckout();});
   async function loadBilling() {
     if (!auth) return;
     const root = $o('v211Plans');
@@ -127,7 +177,7 @@
         } catch(e){toast(e.message,true);} finally{btn.disabled=false;}}; card.append(btn);
       };
       if(data.billing_enabled && ['ACTIVE','APPROVED','SUSPENDED'].includes(sub.status)) action('Testabo kündigen','cancel','Dieses PayPal-Testabo wirklich kündigen?');
-      if(data.billing_enabled && sub.status==='APPROVAL_PENDING' && !data.active_count) action('Offenen Checkout fortsetzen','resume');
+      if(data.billing_enabled && sub.status==='APPROVAL_PENDING' && !data.active_count) { action('Offenen Checkout fortsetzen','resume'); sdkButton(card,'resume',{subscription_id:sub.external_subscription_id}); action('Offenen Checkout abbrechen','abandon','Offenen Kaufversuch bei PayPal abbrechen? Die Sperre wird nur nach bestätigtem Abbruch aufgehoben.'); }
       root.append(card);
     }
     if(data.active_count>1 || data.pending_count>1 || data.checkout_guard){
@@ -163,7 +213,7 @@
         const diagnostic = document.createElement('button'); diagnostic.type = 'button'; diagnostic.textContent = 'PayPal-Verbindung testen'; diagnostic.className = 'outline';
         const resultLine = document.createElement('p'); resultLine.setAttribute('role','status'); resultLine.style.overflowWrap = 'anywhere';
         diagnostic.onclick = async () => { diagnostic.disabled = true; resultLine.textContent = 'Sandbox und Tarif werden geprüft …'; try { const result = await api('/api/billing/paypal/diagnose',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plan_code:plan.code})}); resultLine.textContent = result.message; } catch(e) { resultLine.textContent = e.message; } finally { diagnostic.disabled = false; } };
-        if (!data.checkout_blocked) box.append(btn);
+        if (!data.checkout_blocked) { box.append(btn); sdkButton(box,'checkout',{plan_code:plan.code}); }
         else {const lock=document.createElement('p'); lock.textContent='Neuer Kauf gesperrt: bestehendes oder offenes Testabo.'; box.append(lock);}
         if (data.active_count === 1 && sub?.status === 'ACTIVE' && sub.plan_code !== plan.code) {
           const change=document.createElement('button'); change.type='button'; change.className='outline'; change.textContent='Tarifwechsel berechnen';

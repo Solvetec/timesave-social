@@ -42,3 +42,6 @@
 - Bestätigte Kündigungen und abgelaufene Abos werden beim normalen Statusabgleich übersprungen.
 - Systeminhaber kann fehlende unbestätigte Sandbox-Kaufversuche nach manueller Prüfung im Händlerkonto und erneutem RESOURCE_NOT_FOUND archivieren. Keine Löschung, keine automatische Freigabe aktiver oder unklarer Abos; ein bestehender Checkout-Guard bleibt erhalten.
 - Kein Live-Zahlungsbetrieb, keine automatische Rückerstattung. Sechs lokale Tests mit simulierten Antworten bestanden.
+
+## V21.8.2
+- Alternative PayPal-Sandbox-SDK-v6-Sitzung, Statusabgleich bei Rückkehr, kontrollierter Abbruch offener Checkouts.
