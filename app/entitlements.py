@@ -29,13 +29,13 @@ def access(dbconn, user):
     code = 'owner' if owner else 'none'
     if not owner and user.get('id') != 'owner' and os.getenv('PAYPAL_MODE','sandbox') == 'sandbox' and os.getenv('BILLING_ENABLED','').lower() == 'true':
         with dbconn() as db:
-            rows = db.execute("SELECT plan_code,current_period_end,updated_at FROM billing_subscriptions WHERE owner_id=? AND provider=? AND status='ACTIVE'",(user['id'],'paypal_sandbox')).fetchall()
+            rows = db.execute("SELECT plan_code,current_period_end,updated_at,status FROM billing_subscriptions WHERE owner_id=? AND provider=? AND (status='ACTIVE' OR (status IN ('CANCELLED_PAID','DOWNGRADE_PAID','DOWNGRADE_CANCELLED') AND ?=1))",(user['id'],'paypal_sandbox',1 if customer_billing_enabled() else 0)).fetchall()
         if len(rows) == 1:
             row = rows[0]; now = datetime.now(timezone.utc)
             end, checked = _date(row['current_period_end']), _date(row['updated_at'])
             if row['plan_code'] in ('starter','pro','team') and end and end > now and checked and now-timedelta(hours=24) <= checked <= now+timedelta(minutes=5):
                 code = row['plan_code']
-                if customer_billing_enabled():
+                if customer_billing_enabled() and row['status']=='ACTIVE':
                     with dbconn() as db:
                         grants=db.execute("""SELECT c.new_code,c.effective_at,a.checked_at FROM billing_upgrade_access a
                             JOIN billing_plan_changes c ON c.id=a.change_id AND c.subscription_id=a.subscription_id

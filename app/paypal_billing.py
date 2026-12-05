@@ -1,4 +1,4 @@
-"""Sandbox-only PayPal subscription checkout. Never grants paid entitlements."""
+"""Sandbox-only PayPal checkout, verified access and bounded proration experiments."""
 import os
 import re
 import uuid
@@ -11,6 +11,8 @@ from pydantic import BaseModel
 
 BASE = 'https://api-m.sandbox.paypal.com'
 TERMINAL = ('CANCELLED', 'EXPIRED', 'MISSING_REVIEWED','SANDBOX_RESET')
+CANCEL_REST = ('CANCELLED_PAID', 'CANCELLED_REVIEW')
+REGULAR_REFUND_STATES = ('REFUND_REVIEW', 'DOWNGRADE_PAID', 'DOWNGRADE_CANCELLED')
 
 class PayPalError(HTTPException):
     def __init__(self, message, provider_status, stage, code):
@@ -57,7 +59,9 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
         if code: message += ' · ' + code
         if any(issues): message += ' · ' + ', '.join(x for x in issues if x)
         if debug: message += ' · Debug-ID: ' + debug
-        if response.status_code in hints: message += ' · ' + hints[response.status_code]
+        if response.status_code==404 and stage in ('Monatszahlung prüfen','Monatszahlung erstatten','Monatserstattung prüfen'):
+            message += ' · Reguläre Zahlung oder Erstattung im Sandbox-Verkäuferkonto prüfen. Keine Wiederholung einer ungeklärten Auszahlung.'
+        elif response.status_code in hints: message += ' · ' + hints[response.status_code]
         raise PayPalError(message, response.status_code, stage, code)
 
     def call(method, path, body=None, request_id=None):
@@ -70,6 +74,12 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
                 if not token.is_success: provider_error(token, stage)
                 access_token = token.json()['access_token']
                 stage = 'Tarif abrufen' if path.startswith('/v1/billing/plans/') else ('Abonnement erstellen' if method == 'POST' and path == '/v1/billing/subscriptions' else ('Abonnement abrufen' if method == 'GET' and path.startswith('/v1/billing/subscriptions/') else ('Abonnement kündigen' if path.endswith('/cancel') else ('Tarifwechsel anfordern' if path.endswith('/revise') else 'PayPal-Status oder Webhook prüfen'))))
+                if path.startswith('/v1/payments/sale/'):
+                    stage='Monatszahlung erstatten' if method=='POST' else 'Monatszahlung prüfen'
+                elif path.startswith('/v1/payments/refund/'):
+                    stage='Monatserstattung prüfen'
+                elif '/transactions?' in path:
+                    stage='Abo-Zahlungen prüfen'
                 response = client.request(method, BASE + path, json=body, headers={'Authorization':'Bearer '+access_token, **({'PayPal-Request-Id':request_id,'Prefer':'return=representation'} if request_id else {})})
                 if not response.is_success: provider_error(response, stage)
                 return response.json() if response.content else {}
@@ -105,6 +115,67 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
         with dbconn() as db:
             db.execute("INSERT INTO billing_upgrade_access(subscription_id,change_id,checked_at) VALUES(?,?,?) ON CONFLICT(subscription_id) DO UPDATE SET change_id=excluded.change_id,checked_at=excluded.checked_at",(ident,p['id'],datetime.now(timezone.utc).isoformat()))
 
+    def paid_period(data, code, period_end=None):
+        """Verify a regular, fully paid month using PayPal's transaction list.
+
+        The browser supplies neither the period nor the amount or sale ID.
+        Returns the exact transaction, or raises when evidence is ambiguous.
+        """
+        from app.proration import parse_date
+        from datetime import timedelta
+        from decimal import Decimal
+        from urllib.parse import urlencode
+        try:
+            ident=data['id']; info=data['billing_info']; last=info['last_payment']
+            plan=next(p for p in plans if p['code']==code)
+            if not re.fullmatch(r'I-[A-Za-z0-9-]+',ident): raise ValueError()
+            start=parse_date(last['time']); end=parse_date(period_end or info['next_billing_time']); now=datetime.now(timezone.utc)
+            if not (start<=now<end and timedelta(days=27)<=end-start<=timedelta(days=32)):
+                raise ValueError()
+            if (data.get('status')=='ACTIVE' and not info.get('next_billing_time')) or (info.get('next_billing_time') and parse_date(info['next_billing_time'])!=end):
+                raise ValueError()
+            if data.get('plan_overridden') is True or str(data.get('quantity','1'))!='1': raise ValueError()
+            if last['amount']['currency_code']!='EUR' or Decimal(last['amount']['value'])!=Decimal(str(plan['monthly_eur'])): raise ValueError()
+            if Decimal(info.get('outstanding_balance',{}).get('value','0'))!=0: raise ValueError()
+            params=urlencode({'start_time':(start-timedelta(minutes=2)).strftime('%Y-%m-%dT%H:%M:%SZ'),'end_time':now.strftime('%Y-%m-%dT%H:%M:%SZ')})
+            result=call('GET','/v1/billing/subscriptions/'+ident+'/transactions?'+params)
+            if any(x.get('rel')=='next' for x in result.get('links',[])): raise ValueError()
+            tx=result['transactions']
+            candidates=[t for t in tx if abs((parse_date(t['time'])-start).total_seconds())<=120]
+            if len(candidates)!=1: raise ValueError()
+            t=candidates[0]; gross=t['amount_with_breakdown']['gross_amount']
+            if t['status']!='COMPLETED' or gross['currency_code']!='EUR' or Decimal(gross['value'])!=Decimal(str(plan['monthly_eur'])) or not re.fullmatch(r'[A-Za-z0-9-]{3,50}',t['id']): raise ValueError()
+            return start,end,t['id']
+        except (KeyError,ValueError,TypeError,AttributeError,ArithmeticError,StopIteration):
+            raise HTTPException(409,'Reguläre Monatszahlung oder Zeitraum nicht eindeutig bestätigt. Keine Verrechnung.')
+
+    def cancel_rest(ident,data):
+        """Keep a verified, unmodified paid month after cancellation (sandbox).
+
+        A failed lookup preserves the checkout lock but grants no access.
+        Prior unknown or altered periods never receive a new paid grant.
+        """
+        from app.proration import parse_date
+        now=datetime.now(timezone.utc)
+        with dbconn() as db:
+            row=db.execute("SELECT plan_code,status,current_period_end FROM billing_subscriptions WHERE provider=? AND external_subscription_id=?",('paypal_sandbox',ident)).fetchone()
+            if not row or row['status'] not in ('ACTIVE',*CANCEL_REST): return None
+            end=row['current_period_end']
+            try:
+                if parse_date(end)<=now: return ('CANCELLED',None)
+            except (ValueError,TypeError,AttributeError): return ('CANCELLED',None)
+            # Invalidate first; no stale paid grant survives a failed provider check.
+            db.execute("UPDATE billing_subscriptions SET status='CANCELLED_REVIEW',updated_at=? WHERE provider=? AND external_subscription_id=?",(now.isoformat(),'paypal_sandbox',ident))
+            changes=db.execute("SELECT effective_at,state FROM billing_plan_changes WHERE subscription_id=?",(ident,)).fetchall()
+        try:
+            if data.get('plan_id')!=plan_id(row['plan_code']): raise ValueError()
+            if any(parse_date(c['effective_at'])>=parse_date(end) and c['state']!='REVERSED' for c in changes): raise ValueError()
+            validate_plan(call('GET','/v1/billing/plans/'+plan_id(row['plan_code'])),next(p for p in plans if p['code']==row['plan_code']))
+            paid_period(data,row['plan_code'],end)
+        except (HTTPException,ValueError,TypeError,AttributeError,StopIteration):
+            return ('CANCELLED_REVIEW',end)
+        return ('CANCELLED_PAID',end)
+
     def sync(row):
         ident = row['external_subscription_id']
         if not re.fullmatch(r'I-[A-Za-z0-9-]+', ident):
@@ -112,9 +183,23 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
         if customer_billing_enabled() and storage_backend == 'postgres' and storage_persistent:
             with dbconn() as db:
                 db.execute('DELETE FROM billing_upgrade_access WHERE subscription_id=?',(ident,))
+                db.execute("UPDATE billing_subscriptions SET status='CANCELLED_REVIEW' WHERE provider=? AND external_subscription_id=? AND status='CANCELLED_PAID'",('paypal_sandbox',ident))
+                db.execute("UPDATE billing_subscriptions SET status='REFUND_REVIEW' WHERE provider=? AND external_subscription_id=? AND status IN ('DOWNGRADE_PAID','DOWNGRADE_CANCELLED')",('paypal_sandbox',ident))
         data = call('GET','/v1/billing/subscriptions/'+ident)
         if data.get('id') != ident:
             raise HTTPException(409, 'PayPal Abo-ID stimmt nicht überein.')
+        if storage_backend=='postgres' and storage_persistent:
+            with dbconn() as db:
+                current=db.execute('SELECT status FROM billing_subscriptions WHERE provider=? AND external_subscription_id=?',('paypal_sandbox',ident)).fetchone()
+            if current and current['status'] in REGULAR_REFUND_STATES:
+                reconcile_regular_refund(ident,data)
+                return data
+        if data.get('status')=='CANCELLED' and customer_billing_enabled() and storage_backend=='postgres' and storage_persistent:
+            result=cancel_rest(ident,data)
+            if result:
+                with dbconn() as db:
+                    db.execute('UPDATE billing_subscriptions SET status=?,current_period_end=?,updated_at=? WHERE provider=? AND external_subscription_id=? AND status NOT IN (\'REFUND_REVIEW\',\'DOWNGRADE_PAID\',\'DOWNGRADE_CANCELLED\')',(result[0],result[1],datetime.now(timezone.utc).isoformat(),'paypal_sandbox',ident))
+                return data
         verify_upgrade_access(ident, data)
         if data.get('plan_id') != plan_id(row['plan_code']):
             # Only a previously journaled revision may change a subscription's plan.
@@ -134,16 +219,18 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
                 except (KeyError,ValueError,TypeError,ArithmeticError):
                     paid=False
                 if paid:
-                    db.execute('UPDATE billing_subscriptions SET plan_code=?,status=?,current_period_end=?,updated_at=? WHERE provider=? AND external_subscription_id=?',(change['new_code'],'ACTIVE',info['next_billing_time'],datetime.now(timezone.utc).isoformat(),'paypal_sandbox',ident))
+                    updated=db.execute("UPDATE billing_subscriptions SET plan_code=?,status=?,current_period_end=?,updated_at=? WHERE provider=? AND external_subscription_id=? AND status NOT IN ('REFUND_REVIEW','DOWNGRADE_PAID','DOWNGRADE_CANCELLED') RETURNING id",(change['new_code'],'ACTIVE',info['next_billing_time'],datetime.now(timezone.utc).isoformat(),'paypal_sandbox',ident)).fetchone()
+                    if not updated: raise HTTPException(409,'Erstattung wird geprüft. Status erneut aktualisieren.')
                     db.execute("UPDATE billing_plan_changes SET state='APPLIED' WHERE id=?",(change['id'],))
                     return data
                 db.execute("UPDATE billing_plan_changes SET state='CONFIRMED' WHERE id=?",(change['id'],))
-                db.execute('UPDATE billing_subscriptions SET status=?,current_period_end=?,updated_at=? WHERE provider=? AND external_subscription_id=?',(data.get('status','UNKNOWN'),change['effective_at'],datetime.now(timezone.utc).isoformat(),'paypal_sandbox',ident))
+                updated=db.execute("UPDATE billing_subscriptions SET status=?,current_period_end=?,updated_at=? WHERE provider=? AND external_subscription_id=? AND status NOT IN ('REFUND_REVIEW','DOWNGRADE_PAID','DOWNGRADE_CANCELLED') RETURNING id",(data.get('status','UNKNOWN'),change['effective_at'],datetime.now(timezone.utc).isoformat(),'paypal_sandbox',ident)).fetchone()
+                if not updated: raise HTTPException(409,'Erstattung wird geprüft. Status erneut aktualisieren.')
                 return data
         status = data.get('status','UNKNOWN')
         end = data.get('billing_info',{}).get('next_billing_time')
         with dbconn() as db:
-            db.execute('UPDATE billing_subscriptions SET status=CASE WHEN status=\'SANDBOX_RESET\' AND ?=\'APPROVAL_PENDING\' THEN status ELSE ? END,current_period_end=?,updated_at=? WHERE provider=? AND external_subscription_id=?',(status,status,end,datetime.now(timezone.utc).isoformat(),'paypal_sandbox',ident))
+            db.execute('UPDATE billing_subscriptions SET status=CASE WHEN status=\'SANDBOX_RESET\' AND ?=\'APPROVAL_PENDING\' THEN status ELSE ? END,current_period_end=?,updated_at=? WHERE provider=? AND external_subscription_id=? AND status NOT IN (\'REFUND_REVIEW\',\'DOWNGRADE_PAID\',\'DOWNGRADE_CANCELLED\')',(status,status,end,datetime.now(timezone.utc).isoformat(),'paypal_sandbox',ident))
         return data
 
     def sync_archived(row):
@@ -201,6 +288,7 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
                 'storage_backend':storage_backend, 'storage_persistent':storage_persistent,
                 'missing_review_allowed':user.get('auth_type')=='admin_token' and user['id']=='owner',
                 'revision_allowed':revision_allowed(user),
+                'customer_billing':customer_billing_enabled() and storage_backend=='postgres' and storage_persistent,
                 'owner_recovery_allowed':storage_persistent and user.get('auth_type')=='admin_token' and user['id']=='owner',
                 'current_plan':plan['name'] if plan else 'Kein Testabo', 'subscription_status':selected['status'] if selected else 'NONE',
                 'membership':selected, 'checkout_blocked':bool(blocking or guard), 'checkout_guard':bool(guard),
@@ -578,6 +666,149 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
             db.execute("UPDATE billing_plan_changes SET state='REVERSED' WHERE id=? AND state='CONFIRMED'",(change['id'],))
         return {'ok':True,'amount':refund['amount']}
 
+    def regular_refund_context(req,user):
+        """Only a single downgrade of an unmodified regular payment per cycle.
+
+        The old/new plan, original sale and refund amount are server-owned.
+        Existing partially-refunded sales are deliberately not eligible.
+        """
+        from decimal import Decimal
+        from datetime import timedelta
+        from app.proration import parse_date, estimate
+        revision_owner(user)
+        if not customer_billing_enabled(): raise HTTPException(403,'Kundenabrechnung in der Sandbox nicht aktiviert.')
+        with dbconn() as db:
+            change=db.execute('SELECT * FROM billing_plan_changes WHERE id=? AND owner_id=?',(req.change_id,user['id'])).fetchone()
+            saved=db.execute('SELECT * FROM billing_regular_refunds WHERE change_id=? AND owner_id=?',(req.change_id,user['id'])).fetchone()
+        if not change: raise HTTPException(404,'Tarifwechsel nicht gefunden.')
+        if saved: return change,saved,None,None
+        if change['state']!='CONFIRMED': raise HTTPException(409,'PayPal muss den Tarifwechsel zunächst bestätigen.')
+        row=owned_subscription(SubscriptionAction(subscription_id=change['subscription_id']),user)
+        old=next((p for p in plans if p['code']==change['old_code']),None)
+        new=next((p for p in plans if p['code']==change['new_code']),None)
+        if not old or not new or Decimal(str(old['monthly_eur']))<=Decimal(str(new['monthly_eur'])): raise HTTPException(409,'Kein Downgrade einer regulären Monatszahlung.')
+        if row['status']!='ACTIVE' or row['plan_code']!=old['code'] or len([r for r in rows(user['id']) if r['status'] not in TERMINAL])!=1:
+            raise HTTPException(409,'Kein eindeutiges aktives Testabo.')
+        ident=change['subscription_id']; data=call('GET','/v1/billing/subscriptions/'+ident)
+        if data.get('id')!=ident or data.get('status')!='ACTIVE' or data.get('plan_id')!=change['target_plan_id'] or plan_id(new['code'])!=change['target_plan_id']:
+            raise HTTPException(409,'PayPal-Tarif noch nicht bestätigt.')
+        source=call('GET','/v1/billing/plans/'+plan_id(old['code'])); target=call('GET','/v1/billing/plans/'+plan_id(new['code']))
+        validate_plan(source,old); validate_plan(target,new)
+        if not source.get('product_id') or source['product_id']!=target.get('product_id'): raise HTTPException(409,'Tarife gehören nicht zum selben Produkt.')
+        start,end,sale_id=paid_period(data,old['code'],change['effective_at'])
+        now=datetime.now(timezone.utc)
+        if now+timedelta(minutes=30)>=end: raise HTTPException(409,'Abrechnungszeitraum endet zu bald. Keine Erstattung ausgelöst.')
+        # A sale lookup must independently bind the transaction to this subscription.
+        sale=call('GET','/v1/payments/sale/'+sale_id)
+        try:
+            if not (sale['id']==sale_id and sale['billing_agreement_id']==ident and sale['state']=='completed' and sale['amount']['currency']=='EUR' and Decimal(sale['amount']['total'])==Decimal(str(old['monthly_eur'])) and abs((parse_date(sale['create_time'])-start).total_seconds())<=120 and not sale.get('payment_hold_status')): raise ValueError()
+        except (KeyError,ValueError,TypeError,AttributeError,ArithmeticError): raise HTTPException(409,'Ursprüngliche PayPal-Monatszahlung nicht eindeutig oder bereits erstattet.')
+        with dbconn() as db:
+            previous=db.execute('SELECT 1 FROM billing_regular_refunds WHERE sale_id=?',(sale_id,)).fetchone()
+            other=db.execute("SELECT 1 FROM billing_upgrade_orders WHERE subscription_id=? AND period_end=? AND state NOT IN ('PAID')",(ident,change['effective_at'])).fetchone()
+            previous_upgrades=db.execute("SELECT 1 FROM billing_upgrade_orders o JOIN billing_plan_changes c ON c.id=o.change_id WHERE o.subscription_id=? AND o.period_end=? AND c.state<>'REVERSED'",(ident,change['effective_at'])).fetchone()
+        if previous or other or previous_upgrades: raise HTTPException(409,'Abrechnungszeitraum bereits verändert oder ungeklärt. Keine weitere Erstattung.')
+        amount=-estimate(old['monthly_eur'],new['monthly_eur'],start,end,now)
+        if not 0<amount<Decimal(str(old['monthly_eur'])): raise HTTPException(409,'Keine positive anteilige Erstattung verfügbar.')
+        return change,None,sale_id,str(amount)
+
+    def read_regular_refund(saved):
+        from decimal import Decimal
+        if not saved['refund_id'] or not re.fullmatch(r'[A-Za-z0-9-]{3,50}',saved['refund_id']):
+            raise HTTPException(409,'Erstattungsantwort ungeklärt. Keine zweite Auszahlung auslösen; PayPal prüfen.')
+        result=call('GET','/v1/payments/refund/'+saved['refund_id'])
+        try:
+            if not (result['id']==saved['refund_id'] and result['sale_id']==saved['sale_id'] and result['amount']['currency']=='EUR' and Decimal(result['amount']['total'])==Decimal(saved['amount'])): raise ValueError()
+            if result['state']!='completed': return False
+            total=result.get('total_refunded_amount')
+            if total and (total['currency']!='EUR' or Decimal(total.get('total',total.get('value')))!=Decimal(saved['amount'])): raise ValueError()
+            # A fully refunded or otherwise invalid sale cannot fund the lower tariff.
+            sale=call('GET','/v1/payments/sale/'+saved['sale_id'])
+            if not (sale['id']==saved['sale_id'] and sale['billing_agreement_id']==saved['subscription_id'] and sale['state']=='partially_refunded' and sale['amount']['currency']=='EUR' and Decimal(sale['amount']['total'])==Decimal(saved['original_amount'])): raise ValueError()
+            return True
+        except (KeyError,ValueError,TypeError,ArithmeticError): raise HTTPException(409,'Erstattung oder ursprüngliche Zahlung nicht eindeutig bestätigt. Manuelle Prüfung erforderlich.')
+
+    def reconcile_regular_refund(ident,data):
+        """Re-read the known refund; never issue a payment from a status refresh."""
+        from app.proration import parse_date
+        with dbconn() as db:
+            row=db.execute('SELECT * FROM billing_subscriptions WHERE provider=? AND external_subscription_id=?',('paypal_sandbox',ident)).fetchone()
+            saved=db.execute("SELECT r.*,c.new_code,c.target_plan_id FROM billing_regular_refunds r JOIN billing_plan_changes c ON c.id=r.change_id AND c.owner_id=r.owner_id AND c.subscription_id=r.subscription_id WHERE r.subscription_id=? AND r.owner_id=? ORDER BY r.created_at DESC LIMIT 1",(ident,row['owner_id'])).fetchone()
+        if not saved: raise HTTPException(409,'Erstattungszuordnung fehlt. Keine erneute Zahlung.')
+        if not customer_billing_enabled(): raise HTTPException(409,'Sandbox-Kundenabrechnung deaktiviert. Erstattung nicht erneut auslösen.')
+        if saved['state']=='DISPUTED': raise HTTPException(409,'Weitere Rückbuchung oder Erstattung gemeldet. Manuelle Prüfung erforderlich.')
+        if not read_regular_refund(saved): return False
+        now=datetime.now(timezone.utc); end=parse_date(saved['period_end'])
+        if data.get('id')!=ident or data.get('plan_id')!=saved['target_plan_id'] or plan_id(saved['new_code'])!=saved['target_plan_id'] or data.get('status') not in ('ACTIVE','CANCELLED'):
+            raise HTTPException(409,'PayPal-Tarif oder Abostatus nicht eindeutig. Erstattung nicht wiederholen.')
+        if now<end:
+            if data.get('status')=='ACTIVE':
+                try:
+                    if parse_date(data['billing_info']['next_billing_time'])!=end: raise ValueError()
+                except (KeyError,ValueError,TypeError,AttributeError):
+                    raise HTTPException(409,'Abrechnungszeitraum verändert. Manuelle Prüfung erforderlich.')
+            status='DOWNGRADE_PAID' if data['status']=='ACTIVE' else 'DOWNGRADE_CANCELLED'
+            until=saved['period_end']
+        elif data['status']=='CANCELLED':
+            # A missed renewal followed by cancellation needs a separate paid-period reconciliation.
+            try:
+                if parse_date(data['billing_info']['last_payment']['time'])>=end: raise ValueError()
+            except (KeyError,ValueError,TypeError,AttributeError):
+                raise HTTPException(409,'Kündigung nach möglicher Folgezahlung: Laufzeit manuell prüfen.')
+            status='CANCELLED'; until=None
+        else:
+            start,next_end,_=paid_period(data,saved['new_code'])
+            if start<end: raise HTTPException(409,'Folgezahlung noch nicht bestätigt.')
+            status='ACTIVE'; until=next_end.isoformat()
+        with dbconn() as db:
+            # State and subscription update are atomic. Never restore an externally disputed grant.
+            acquired=db.execute("UPDATE billing_regular_refunds SET state='COMPLETED' WHERE change_id=? AND state IN ('PENDING','COMPLETED') RETURNING change_id",(saved['change_id'],)).fetchone()
+            if not acquired: raise HTTPException(409,'Erstattungsstatus hat sich geändert. Bitte erneut prüfen.')
+            db.execute("UPDATE billing_plan_changes SET state='APPLIED' WHERE id=? AND state='CONFIRMED'",(saved['change_id'],))
+            updated=db.execute("UPDATE billing_subscriptions SET plan_code=?,status=?,current_period_end=?,updated_at=? WHERE provider=? AND external_subscription_id=? AND owner_id=? AND status IN ('REFUND_REVIEW','DOWNGRADE_PAID','DOWNGRADE_CANCELLED') AND current_period_end=? RETURNING id",(saved['new_code'],status,until,now.isoformat(),'paypal_sandbox',ident,saved['owner_id'],saved['period_end'])).fetchone()
+            if not updated: raise HTTPException(409,'Abrechnungsstand wurde zwischenzeitlich geändert. Bitte Status erneut prüfen.')
+        return True
+
+    @app.get('/api/billing/paypal/regular-refund-history')
+    def regular_refund_history(user:dict=Depends(current_user)):
+        revision_owner(user)
+        if not customer_billing_enabled(): return {'entries':[]}
+        with dbconn() as db:
+            entries=db.execute("SELECT c.old_code,c.new_code,r.amount,r.state,r.created_at,r.period_end FROM billing_regular_refunds r JOIN billing_plan_changes c ON c.id=r.change_id AND c.owner_id=r.owner_id AND c.subscription_id=r.subscription_id WHERE r.owner_id=? ORDER BY r.created_at DESC LIMIT 50",(user['id'],)).fetchall()
+        return {'entries':[dict(e) for e in entries]}
+
+    @app.post('/api/billing/paypal/regular-refund-quote')
+    def regular_refund_quote(req: InstantUpgrade,user:dict=Depends(current_user)):
+        change,saved,sale_id,amount=regular_refund_context(req,user)
+        return {'amount':saved['amount'] if saved else amount,'state':saved['state'] if saved else 'NEW','target_code':change['new_code'],'period_end':change['effective_at']}
+
+    @app.post('/api/billing/paypal/regular-refund-execute')
+    def regular_refund_execute(req: InstantUpgrade,user:dict=Depends(current_user)):
+        from decimal import Decimal
+        change,saved,sale_id,amount=regular_refund_context(req,user)
+        ident=change['subscription_id']
+        if not saved:
+            original=next(p for p in plans if p['code']==change['old_code'])
+            with dbconn() as db:
+                acquired=db.execute("INSERT INTO billing_regular_refunds(change_id,owner_id,subscription_id,sale_id,amount,original_amount,period_end,state,request_id,created_at) VALUES(?,?,?,?,?,?,?,'SUBMITTING',?,?) ON CONFLICT DO NOTHING RETURNING change_id",(change['id'],user['id'],ident,sale_id,amount,str(original['monthly_eur']),change['effective_at'],uuid.uuid4().hex,datetime.now(timezone.utc).isoformat())).fetchone()
+                if not acquired: raise HTTPException(409,'Erstattung bereits begonnen. Keine zweite Auszahlung.')
+                locked=db.execute("UPDATE billing_subscriptions SET status='REFUND_REVIEW' WHERE provider=? AND external_subscription_id=? AND owner_id=? AND status='ACTIVE' AND plan_code=? AND current_period_end=? RETURNING id",('paypal_sandbox',ident,user['id'],change['old_code'],change['effective_at'])).fetchone()
+                if not locked: raise HTTPException(409,'Abonnement hat sich verändert. Kein Geld ausgezahlt.')
+                saved=db.execute('SELECT * FROM billing_regular_refunds WHERE change_id=?',(change['id'],)).fetchone()
+            # The sale is a recurring PayPal transaction, not an Orders-v2 capture.
+            # Never fall back to another POST after an uncertain response.
+            result=call('POST','/v1/payments/sale/'+saved['sale_id']+'/refund',{'amount':{'currency':'EUR','total':saved['amount']}},request_id=saved['request_id'])
+            rid=result.get('id','')
+            if not re.fullmatch(r'[A-Za-z0-9-]{3,50}',rid): raise HTTPException(502,'Erstattungs-ID fehlt. PayPal prüfen; nicht wiederholen.')
+            with dbconn() as db:
+                db.execute("UPDATE billing_regular_refunds SET refund_id=?,state='PENDING' WHERE change_id=? AND state='SUBMITTING'",(rid,change['id']))
+        if saved['state']=='DISPUTED': raise HTTPException(409,'Erstattung ungeklärt. PayPal prüfen.')
+        if saved['state']=='COMPLETED' and change['state']=='APPLIED':
+            return {'ok':True,'amount':saved['amount']}
+        remote=call('GET','/v1/billing/subscriptions/'+ident)
+        ok=reconcile_regular_refund(ident,remote)
+        return {'ok':ok,'state':'COMPLETED' if ok else 'PENDING','amount':saved['amount']}
+
     @app.post('/api/billing/paypal/recover-owner')
     def recover_owner(req: SubscriptionAction, user: dict = Depends(current_user)):
         # Explicit recovery by the software operator only; never allow customer self-claims.
@@ -628,7 +859,7 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
         validate_plan(call('GET','/v1/billing/plans/'+pid),plan)
         # Reconcile locally archived checkouts before starting another test.
         for row in rows(user['id']):
-            if row['status']=='SANDBOX_RESET':
+            if row['status']=='SANDBOX_RESET' or row['status'] in (*CANCEL_REST,*REGULAR_REFUND_STATES):
                 sync_archived(row)
         nonce = uuid.uuid4().hex
         now = datetime.now(timezone.utc).isoformat()
@@ -730,6 +961,8 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
     @app.post('/api/billing/paypal/cancel')
     def cancel(req: SubscriptionAction, user: dict = Depends(current_user)):
         row = owned_subscription(req,user)
+        if row['status'] in ('REFUND_REVIEW','CANCELLED_REVIEW','CANCELLED_PAID','DOWNGRADE_CANCELLED'):
+            raise HTTPException(409,'Zahlung oder Kündigung bereits in Prüfung. Bitte Status aktualisieren.')
         if storage_backend=='postgres' and storage_persistent:
             with dbconn() as db:
                 pending=db.execute("SELECT id FROM billing_plan_changes WHERE subscription_id=? AND state IN ('REQUESTED','AWAITING','UNCERTAIN','CONFIRMED')",(row['external_subscription_id'],)).fetchone()
@@ -739,7 +972,12 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
         if data.get('status') not in ('ACTIVE','SUSPENDED','APPROVED'):
             raise HTTPException(409,'Dieses Abonnement kann hier nicht gekündigt werden.')
         call('POST','/v1/billing/subscriptions/'+row['external_subscription_id']+'/cancel',{'reason':'Kündigung durch Kontoinhaber in TimeSave Social Sandbox'})
-        sync(row)
+        if customer_billing_enabled() and storage_backend=='postgres' and storage_persistent:
+            with dbconn() as db:
+                db.execute("UPDATE billing_subscriptions SET status='CANCELLED_REVIEW' WHERE provider=? AND external_subscription_id=? AND status='ACTIVE'",('paypal_sandbox',row['external_subscription_id']))
+        result=sync(row)
+        if result.get('status')!='CANCELLED':
+            raise HTTPException(409,'PayPal-Kündigung noch nicht bestätigt. Bitte Status aktualisieren.')
         return {'ok':True}
 
     @app.post('/api/billing/paypal/refresh')
@@ -801,6 +1039,27 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
             with dbconn() as db:
                 db.execute('DELETE FROM billing_upgrade_access')
         ident = resource.get('id') if kind.startswith('BILLING.SUBSCRIPTION.') else resource.get('billing_agreement_id')
+        if customer_billing_enabled() and storage_backend=='postgres' and storage_persistent and kind in ('PAYMENT.SALE.REFUNDED','PAYMENT.SALE.REVERSED'):
+            # External reversals can invalidate rest-period grants. A known internal
+            # refund is still reconciled by GET; unknown events fail closed.
+            with dbconn() as db:
+                sale_id=resource.get('sale_id') or (resource.get('id') if kind=='PAYMENT.SALE.REVERSED' else None)
+                rid=resource.get('id') if kind=='PAYMENT.SALE.REFUNDED' else None
+                if sale_id:
+                    r=db.execute('SELECT * FROM billing_regular_refunds WHERE sale_id=?',(sale_id,)).fetchone()
+                    if r and r['refund_id'] and (kind=='PAYMENT.SALE.REVERSED' or r['refund_id']!=rid):
+                        db.execute("UPDATE billing_regular_refunds SET state='DISPUTED' WHERE change_id=?",(r['change_id'],))
+                        db.execute("UPDATE billing_subscriptions SET status='REFUND_REVIEW' WHERE provider=? AND external_subscription_id=? AND current_period_end=? AND status IN ('DOWNGRADE_PAID','DOWNGRADE_CANCELLED')",('paypal_sandbox',r['subscription_id'],r['period_end']))
+                    if r and not ident: ident=r['subscription_id']
+                elif ident:
+                    r=db.execute("SELECT r.* FROM billing_regular_refunds r JOIN billing_subscriptions s ON s.external_subscription_id=r.subscription_id AND s.owner_id=r.owner_id AND s.current_period_end=r.period_end WHERE r.subscription_id=? AND s.provider='paypal_sandbox' AND s.status IN ('REFUND_REVIEW','DOWNGRADE_PAID','DOWNGRADE_CANCELLED')",(ident,)).fetchone()
+                    if r and r['refund_id'] and (kind=='PAYMENT.SALE.REVERSED' or r['refund_id']!=rid):
+                        db.execute("UPDATE billing_regular_refunds SET state='DISPUTED' WHERE change_id=?",(r['change_id'],))
+                        db.execute("UPDATE billing_subscriptions SET status='REFUND_REVIEW' WHERE provider=? AND external_subscription_id=? AND current_period_end=? AND status IN ('DOWNGRADE_PAID','DOWNGRADE_CANCELLED')",('paypal_sandbox',ident,r['period_end']))
+                if ident:
+                    db.execute("UPDATE billing_subscriptions SET status='CANCELLED_REVIEW' WHERE provider=? AND external_subscription_id=? AND status='CANCELLED_PAID'",('paypal_sandbox',ident))
+                else:
+                    db.execute("UPDATE billing_subscriptions SET status='CANCELLED_REVIEW' WHERE provider=? AND status='CANCELLED_PAID'",('paypal_sandbox',))
         with dbconn() as db:
             row = db.execute('SELECT external_subscription_id,plan_code,owner_id FROM billing_subscriptions WHERE provider=? AND external_subscription_id=?',('paypal_sandbox',ident)).fetchone()
         if row:

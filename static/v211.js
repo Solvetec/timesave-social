@@ -90,7 +90,7 @@
       if(token!==auth) return;
       await loadBilling();
       if(result.errors?.length) toast('PayPal: '+result.errors.map(e=>e.message).join(' | '),true);
-      else if(force) toast(result.subscriptions.some(s=>s.status==='ACTIVE')?'Testmitgliedschaft aktiv. Zahlungsdetails bei PayPal prüfen.':'PayPal-Status geprüft; noch keine aktive Bestätigung.');
+      else if(force) toast(result.subscriptions.some(s=>['ACTIVE','CANCELLED_PAID','DOWNGRADE_PAID','DOWNGRADE_CANCELLED'].includes(s.status))?'Testmitgliedschaft aktiv. Zahlungsdetails bei PayPal prüfen.':'PayPal-Status geprüft; noch keine aktive Bestätigung.');
     } catch(e) { if(force) toast(e.message,true); } finally {refreshBusy=false;}
   }
   function getSDK() {
@@ -180,6 +180,28 @@
       });
       if(buttons.isEligible())await buttons.render(host);
     }catch(e){note.textContent='Sofortiges Upgrade: '+e.message;}
+  }
+  async function regularRefund(panel,revision){
+    const token=auth;
+    const note=document.createElement('p'); note.setAttribute('role','status'); panel.append(note);
+    const post=route=>api('/api/billing/paypal/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({change_id:revision.id})});
+    try{
+      const q=await post('regular-refund-quote');
+      if(auth!==token||!panel.isConnected)return;
+      if(q.state==='COMPLETED'){note.textContent='Monatserstattung bestätigt: '+euro(Number(q.amount));return;}
+      if(q.state==='DISPUTED'){note.textContent='Erstattung muss im Verkäuferkonto geprüft werden. Keine weitere Auszahlung.';return;}
+      const target=({starter:'Starter',pro:'Pro',team:'Business'})[q.target_code]||q.target_code;
+      note.textContent='Sofortiger Wechsel zu '+target+' · anteilige Rückerstattung bis zu '+euro(Number(q.amount))+' · nur Sandbox. Alternativ bis zur nächsten regulären Abbuchung warten, ohne diese Erstattung auszulösen.';
+      const btn=document.createElement('button');btn.type='button';btn.className='outline';btn.textContent=q.state==='NEW'?'Jetzt anteilige Rückerstattung bestätigen':'Rückerstattung prüfen';panel.append(btn);
+      btn.onclick=async()=>{
+        if(checkoutBusy||auth!==token)return;
+        if(q.state==='NEW'&&!confirm('Jetzt zu '+target+' wechseln und bis zu '+euro(Number(q.amount))+' auf die ursprüngliche Monatszahlung erstatten? Der Server prüft den Betrag erneut. Weitere Sofortwechsel erst im nächsten Abrechnungszeitraum.'))return;
+        checkoutBusy=true;btn.disabled=true;
+        try{const result=await post('regular-refund-execute');if(result.ok){toast('Erstattung bestätigt: '+euro(Number(result.amount)));await loadBilling();}else{note.textContent='Erstattung noch in Prüfung. Keine zweite Auszahlung starten.';}}
+        catch(e){note.textContent=e.message;}
+        finally{checkoutBusy=false;btn.disabled=false;}
+      };
+    }catch(e){if(auth===token&&panel.isConnected)note.textContent='Sofortiges Downgrade: '+e.message;}
   }
   async function refundUpgrade(panel,revision){
     const token=auth;
@@ -294,11 +316,11 @@
           const check=document.createElement('button'); check.type='button'; check.className='outline'; check.textContent='Tarifwechselstatus prüfen';
           check.onclick=async()=>{try{await api('/api/billing/paypal/revision-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription_id:revision.subscription_id})});await loadBilling();}catch(e){toast(e.message,true);}};
           panel.append(check);
-          if(revision.state==='CONFIRMED') refundUpgrade(panel,revision);
+          if(revision.state==='CONFIRMED'){const rank={starter:0,pro:1,team:2};if(rank[revision.new_code]<rank[revision.old_code]){if(data.customer_billing)regularRefund(panel,revision);else{const line=document.createElement('p');line.textContent='Sofortige Monatserstattung ist noch nicht freigegeben. Der reguläre Wechsel bleibt bestehen.';panel.append(line);}}else refundUpgrade(panel,revision);}
           if(['AWAITING','UNCERTAIN'].includes(revision.state)) nativeRevision(panel,{code:revision.new_code},true);
           root.append(panel);
         }
-        if(history.changes?.length){const details=document.createElement('details'); details.className='v215-wide'; const summary=document.createElement('summary'); summary.textContent='Tarifwechsel-Verlauf'; details.append(summary); const states={REQUESTED:'Angefordert',AWAITING:'Zustimmung offen',UNCERTAIN:'Prüfung erforderlich',CONFIRMED:'Tarif bei PayPal bestätigt',APPLIED:'Folgezahlung bestätigt',REVERSED:'Rückwechsel und Erstattung bestätigt'}; for(const item of history.changes){const line=document.createElement('p'); line.textContent=(labels[item.old_code]||item.old_code)+' → '+(labels[item.new_code]||item.new_code)+' · '+(states[item.state]||item.state)+' · '+new Date(item.created_at).toLocaleString('de-DE'); details.append(line);} root.append(details);}
+        if(history.changes?.length){const details=document.createElement('details'); details.className='v215-wide'; const summary=document.createElement('summary'); summary.textContent='Tarifwechsel-Verlauf'; details.append(summary); const states={REQUESTED:'Angefordert',AWAITING:'Zustimmung offen',UNCERTAIN:'Prüfung erforderlich',CONFIRMED:'Tarif bei PayPal bestätigt',APPLIED:'Tarif wirksam',REVERSED:'Rückwechsel und Erstattung bestätigt'}; for(const item of history.changes){const line=document.createElement('p'); line.textContent=(labels[item.old_code]||item.old_code)+' → '+(labels[item.new_code]||item.new_code)+' · '+(states[item.state]||item.state)+' · '+new Date(item.created_at).toLocaleString('de-DE'); details.append(line);} root.append(details);}
       } catch(e){const line=document.createElement('p'); line.textContent='Tarifwechsel-Diagnose: '+e.message; root.append(line);}
       try {
         const journal=await api('/api/billing/paypal/instant-history');
@@ -316,18 +338,24 @@
           root.append(details);
         }
       }catch(e){const line=document.createElement('p');line.textContent='Nachzahlungsjournal nicht verfügbar: '+e.message;root.append(line);}
+      if(data.customer_billing){try{
+        const journal=await api('/api/billing/paypal/regular-refund-history');
+        if(journal.entries?.length){const details=document.createElement('details');details.className='v215-wide';const summary=document.createElement('summary');summary.textContent='Erstattungen regulärer Monatszahlungen (Sandbox)';details.append(summary);
+          const states={COMPLETED:'Erstattet',PENDING:'Ausstehend',SUBMITTING:'Antwort in Prüfung',DISPUTED:'Manuelle Prüfung'};
+          for(const e of journal.entries){const line=document.createElement('p');line.textContent=(labels[e.old_code]||e.old_code)+' → '+(labels[e.new_code]||e.new_code)+' · '+euro(Number(e.amount))+' · '+(states[e.state]||e.state)+' · '+new Date(e.created_at).toLocaleString('de-DE');details.append(line);}root.append(details);}
+      }catch(e){const line=document.createElement('p');line.textContent='Monatserstattungen: '+e.message;root.append(line);}}
       try {const journal=await api('/api/billing/paypal/payment-events'); const details=document.createElement('details'); details.className='v215-wide'; const summary=document.createElement('summary'); summary.textContent='PayPal-Zahlungsereignisse (Sandbox)'; details.append(summary); const types={'PAYMENT.SALE.COMPLETED':'Zahlung abgeschlossen','PAYMENT.SALE.REFUNDED':'Erstattung','PAYMENT.SALE.REVERSED':'Zahlung zurückgebucht','BILLING.SUBSCRIPTION.PAYMENT.FAILED':'Zahlung fehlgeschlagen'}; if(!journal.events?.length){const line=document.createElement('p'); line.textContent='Noch keine zugeordneten Zahlungsereignisse seit diesem Update empfangen.'; details.append(line);} for(const event of journal.events||[]){const line=document.createElement('p'); line.textContent=(types[event.event_type]||event.event_type)+' · '+(event.amount===null?'Betrag nicht gemeldet':event.amount+' '+(event.currency||''))+' · '+event.event_time; details.append(line);} root.append(details);} catch(e){const line=document.createElement('p'); line.textContent='Zahlungsjournal nicht verfügbar: '+e.message; root.append(line);}
     }
     if (sub) {
       const card = document.createElement('section'); card.className = 'v215-membership';
-      const states = {ACTIVE:'Aktiv',APPROVAL_PENDING:'Bestätigung offen',APPROVED:'Bestätigt',SUSPENDED:'Ausgesetzt',CANCELLED:'Gekündigt',EXPIRED:'Abgelaufen'};
+      const states = {ACTIVE:'Aktiv',APPROVAL_PENDING:'Bestätigung offen',APPROVED:'Bestätigt',SUSPENDED:'Ausgesetzt',CANCELLED:'Gekündigt',CANCELLED_PAID:'Gekündigt · Restlaufzeit aktiv',CANCELLED_REVIEW:'Gekündigt · Zahlung prüfen',REFUND_REVIEW:'Rückerstattung in Prüfung',DOWNGRADE_PAID:'Downgrade bestätigt',DOWNGRADE_CANCELLED:'Gekündigt · Restlaufzeit aktiv',EXPIRED:'Abgelaufen'};
       const heading = document.createElement('strong'); heading.textContent = data.current_plan + ' · ' + (states[sub.status] || sub.status); card.append(heading);
-      if (sub.status === 'ACTIVE') card.classList.add('v215-active');
-      if (sub.current_period_end && sub.status === 'ACTIVE') {
+      if (['ACTIVE','CANCELLED_PAID','DOWNGRADE_PAID','DOWNGRADE_CANCELLED'].includes(sub.status)) card.classList.add('v215-active');
+      if (sub.current_period_end && ['ACTIVE','CANCELLED_PAID','CANCELLED_REVIEW','DOWNGRADE_PAID','DOWNGRADE_CANCELLED','REFUND_REVIEW'].includes(sub.status)) {
         const date = new Date(sub.current_period_end); const p = document.createElement('p');
-        if (!isNaN(date.getTime())) {p.textContent = 'Nächste Abbuchung laut PayPal: ' + date.toLocaleString('de-DE'); card.append(p);}
+        if (!isNaN(date.getTime())) {p.textContent = (['ACTIVE','DOWNGRADE_PAID'].includes(sub.status)?'Nächste Abbuchung laut PayPal: ':['CANCELLED_PAID','DOWNGRADE_CANCELLED'].includes(sub.status)?'Bezahlt bis: ':'Bisheriges Laufzeitende (noch zu prüfen): ') + date.toLocaleString('de-DE'); card.append(p);}
       }
-      const note = document.createElement('p'); note.textContent = 'Sandbox-Mitgliedschaft · kein echtes Geld.'; card.append(note);
+      const note = document.createElement('p'); note.textContent = ['CANCELLED_PAID','DOWNGRADE_CANCELLED'].includes(sub.status)?'Keine reguläre Verlängerung. Der bestätigte Tarif bleibt bis zum Laufzeitende verfügbar. Danach PayPal-Status aktualisieren.':sub.status==='CANCELLED_REVIEW'?'Restlaufzeit nicht bestätigt. Bitte PayPal-Status aktualisieren; keine erneute Buchung auslösen.':sub.status==='DOWNGRADE_PAID'?'Erstattung bestätigt, günstigerer Tarif für die Restlaufzeit freigeschaltet. Weitere Wechsel nach bestätigter regulärer Folgezahlung.':sub.status==='REFUND_REVIEW'?'Zahlungsstatus ungeklärt. Keine erneute Buchung oder Auszahlung starten; Status aktualisieren.':'Sandbox-Mitgliedschaft · kein echtes Geld.'; card.append(note);
       const action = (label, route, confirmText) => {
         const btn = document.createElement('button'); btn.type='button'; btn.className='outline'; btn.textContent=label;
         btn.onclick=async()=>{if(confirmText && !confirm(confirmText)) return; btn.disabled=true; try {
@@ -335,7 +363,7 @@
           await loadBilling();
         } catch(e){toast(e.message,true);} finally{btn.disabled=false;}}; card.append(btn);
       };
-      if(data.billing_enabled && !revision && ['ACTIVE','APPROVED','SUSPENDED'].includes(sub.status)) action('Testabo kündigen','cancel','Dieses PayPal-Testabo wirklich kündigen?');
+      if(data.billing_enabled && !revision && ['ACTIVE','APPROVED','SUSPENDED','DOWNGRADE_PAID'].includes(sub.status)) action('Testabo kündigen','cancel','Dieses PayPal-Testabo wirklich kündigen?');
       if(data.billing_enabled && sub.status==='APPROVAL_PENDING' && !data.active_count) { action('Offenen Checkout abbrechen','abandon','Offenen Kaufversuch bei PayPal abbrechen? Die Sperre wird nur nach bestätigtem Abbruch aufgehoben.'); }
       root.append(card);
     }

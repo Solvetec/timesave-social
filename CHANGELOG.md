@@ -1,3 +1,12 @@
+## V21.15 – Reguläre Monatserstattungen und bezahlte Restlaufzeit (Sandbox)
+
+- Alle drei direkten Downgrades aus einem unveränderten, regulär bezahlten Monat: Business → Pro, Business → Starter, Pro → Starter. Bestehende Upgrade- und Rückwechsel-Routinen bleiben erhalten. Nach PayPal-SDK-Tarifbestätigung kann eine anteilige Teilrückzahlung der zugeordneten regulären Sale-Zahlung ausdrücklich bestätigt werden.
+- Neue Tabelle `billing_regular_refunds` (automatische additive Migration, eindeutige Sale-/Erstattungs-ID, Backup). Vor Auszahlung werden Abo, Plan, Preis, laufende Periode, Transaktionsliste und Sale-Zuordnung serverseitig geprüft. Unklare POST-Antworten werden nicht erneut ausgelöst; bekannte Erstattungs-IDs werden gelesen und abgeglichen. Der Zahlungsstatus blockiert weitere Käufe.
+- Nach bestätigter Teilrückzahlung wird der günstigere Tarif sofort als `DOWNGRADE_PAID` wirksam. Weitere direkte Wechsel nach einer Monatserstattung werden erst nach bestätigter regulärer Folgezahlung freigegeben. Keine beliebigen Wechselketten innerhalb desselben Monats.
+- Bei einer bestätigten Kündigung eines unveränderten bezahlten Monats bleibt der Tarif nach Transaktionsprüfung bis zum bekannten Laufzeitende nutzbar (`CANCELLED_PAID`); danach erneut buchen. Auch ein bestätigtes reguläres Downgrade kann gekündigt werden (`DOWNGRADE_CANCELLED`). Unklare Restlaufzeiten, externe Rückbuchungen und bereits offene Upgrade-/Tarifwechsel brauchen weiterhin Prüfung. Keine rückwirkende Freischaltung alter Kündigungen ohne belegte Laufzeit.
+- Originaler PayPal-SDK-Checkout, Orders-v2-Upgradezahlung, Neon, Preise und bestehende Umgebungsvariablen unverändert. Neue Funktionen nur mit `TIMESAVE_SANDBOX_CUSTOMER_BILLING=true` und persistentem PostgreSQL, kein Live-Betrieb. Für reguläre Sale-Erstattungen wird die dokumentierte, aber von PayPal als veraltet markierte Payments-v1-Schnittstelle verwendet; wenn PayPal die Sale-ID nicht eindeutig lesen kann, wird keine Erstattung gestartet. Echte Sandbox-, Browser- und Neon-Tests offen.
+- Keine zusätzliche CSS-/JS-Aufteilung; neue Tests für alle drei direkten Downgrades, Kündigung, Rechte, Rückbuchungen, ausstehende/ungeklärte Erstattungen. 59 Dateien, ZIP-Level 9, kein Cache.
+
 ## V21.13 – Sandbox-Folgewechsel und Abrechnungsübersicht (Teilausbau)
 
 - Nach vollständig verifiziertem Rückwechsel zum ursprünglichen Tarif ist ein weiterer Wechsel im gleichen Zeitraum möglich. PayPal-Erstattung und ursprüngliche Capture werden vor dem neuen Wechsel abgeglichen; offene/unklare Erstattungen blockieren weiterhin.
