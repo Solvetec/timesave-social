@@ -1,3 +1,16 @@
+## V21.13 – Sandbox-Folgewechsel und Abrechnungsübersicht (Teilausbau)
+
+- Nach vollständig verifiziertem Rückwechsel zum ursprünglichen Tarif ist ein weiterer Wechsel im gleichen Zeitraum möglich. PayPal-Erstattung und ursprüngliche Capture werden vor dem neuen Wechsel abgeglichen; offene/unklare Erstattungen blockieren weiterhin.
+- Neue Übersicht der Upgrade-Zahlungen und Rückerstattungen mit Status im Abo-Menü (Inhaber, Sandbox).
+- PostgreSQL-Backup enthält nun auch die Tabelle billing_upgrade_refunds.
+- Keine neue Environment-Variable. Originaler PayPal-SDK-Checkout bleibt erhalten.
+- Erweiterten Test für Wiederwechsel, ungeklärte Erstattung, Historie und Sperre ausgeführt. Echter Sandbox-Test offen.
+- Grenzen: keine allgemeinen sofortigen Downgrades, keine direkte Kette ohne Rückwechsel zum ursprünglichen Monatstarif, keine sofortige Rechtevergabe für normale Kunden. Keine Live-Zahlungen.
+
+## V21.12 – Sandbox-Rückerstattung
+
+Inhaber kann ein separat bezahltes Upgrade im selben Abrechnungszeitraum auf den ursprünglichen Tarif zurückwechseln. Nach PayPal-Bestätigung ist eine anteilige Erstattung der ursprünglichen Orders-v2-Capture möglich. Unklare POST-Antworten werden nicht wiederholt; offene Rückwechsel ohne Bestätigung benötigen manuelle Prüfung. Keine allgemeinen Downgrades, keine Live-Zahlungen, keine neue Kundenrechtefreigabe.
+
 ## V21.11.1 – Anzeige der Upgrade-Nachzahlung
 
 - Gemeinsamer EUR-Formatierer für Tarifvorschau und Sofort-Upgrade; behebt `euro is not defined` vor dem Rendern des PayPal-Buttons und bei bereits bezahlten Upgrades.

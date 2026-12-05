@@ -74,7 +74,8 @@ class RevisionTest(unittest.TestCase):
             with dbconn() as db:
                 db.executescript('''CREATE TABLE billing_subscriptions(id TEXT PRIMARY KEY, owner_id TEXT, provider TEXT, external_subscription_id TEXT, plan_code TEXT, status TEXT, current_period_end TEXT, updated_at TEXT);
                 CREATE TABLE billing_plan_changes(id TEXT PRIMARY KEY, owner_id TEXT, subscription_id TEXT, old_code TEXT, new_code TEXT, target_plan_id TEXT, effective_at TEXT, state TEXT, approval_url TEXT, created_at TEXT);
-                CREATE TABLE billing_upgrade_orders(change_id TEXT PRIMARY KEY, owner_id TEXT, subscription_id TEXT, amount TEXT, period_end TEXT, created_at TEXT, payer_id TEXT, order_id TEXT UNIQUE, capture_id TEXT UNIQUE, state TEXT);''')
+                CREATE TABLE billing_upgrade_orders(change_id TEXT PRIMARY KEY, owner_id TEXT, subscription_id TEXT, amount TEXT, period_end TEXT, created_at TEXT, payer_id TEXT, order_id TEXT UNIQUE, capture_id TEXT UNIQUE, state TEXT);
+                CREATE TABLE billing_upgrade_refunds(change_id TEXT PRIMARY KEY,owner_id TEXT,capture_id TEXT UNIQUE,amount TEXT,state TEXT,refund_id TEXT UNIQUE,created_at TEXT,request_id TEXT UNIQUE);''')
                 db.execute('INSERT INTO billing_subscriptions VALUES(?,?,?,?,?,?,?,?)',('1','owner','paypal_sandbox','I-TEST','starter','ACTIVE',end.isoformat(),now.isoformat()))
                 db.execute('INSERT INTO billing_plan_changes VALUES(?,?,?,?,?,?,?,?,?,?)',('change','owner','I-TEST','starter','pro','P-PRO',end.isoformat(),'CONFIRMED',None,now.isoformat()))
             user={'id':'owner','auth_type':'admin_token'}; app=FastAPI()
@@ -83,11 +84,18 @@ class RevisionTest(unittest.TestCase):
             def ep(name):return next(r.endpoint for r in app.routes if r.path=='/api/billing/paypal/'+name)
             req=ep('instant-quote').__annotations__['req'](change_id='change')
             remote={'id':'I-TEST','plan_id':'P-PRO','status':'ACTIVE','subscriber':{'payer_id':'BUYER'},'billing_info':{'last_payment':{'amount':{'currency_code':'EUR','value':'19.99'},'time':start.isoformat()},'next_billing_time':end.isoformat()}}
-            order={}; posts=[]
+            order={}; posts=[]; refunds=[]; refund_status=['COMPLETED']
             def fake_request(self,method,url,**kw):
                 if '/plans/' in url:
-                    return httpx.Response(200,json={'status':'ACTIVE','billing_cycles':[{'tenure_type':'REGULAR','total_cycles':0,'frequency':{'interval_unit':'MONTH','interval_count':1},'pricing_scheme':{'fixed_price':{'currency_code':'EUR','value':'19.99' if url.endswith('P-START') else '24.99'}}}]})
+                    return httpx.Response(200,json={'product_id':'PROD-ONE','status':'ACTIVE','billing_cycles':[{'tenure_type':'REGULAR','total_cycles':0,'frequency':{'interval_unit':'MONTH','interval_count':1},'pricing_scheme':{'fixed_price':{'currency_code':'EUR','value':'19.99' if url.endswith('P-START') else '24.99'}}}]})
                 if '/transactions?' in url:return httpx.Response(200,json={'transactions':[{'status':'COMPLETED','time':start.isoformat(),'amount_with_breakdown':{'gross_amount':{'currency_code':'EUR','value':'19.99'}}}]})
+                if url.endswith('/CAPTURE1/refund'):
+                    refunds.append(kw['json']['amount']['value'])
+                    return httpx.Response(201,json={'id':'REFUND1','status':'COMPLETED','amount':kw['json']['amount']})
+                if url.endswith('/REFUND1'):
+                    return httpx.Response(200,json={'id':'REFUND1','status':refund_status[0],'amount':{'currency_code':'EUR','value':'2.50'},'links':[{'rel':'up','href':'https://api-m.sandbox.paypal.com/v2/payments/captures/CAPTURE1'}]})
+                if url.endswith('/CAPTURE1'):
+                    return httpx.Response(200,json={'id':'CAPTURE1','status':'REFUNDED' if refunds else 'COMPLETED','amount':{'currency_code':'EUR','value':'2.50'}})
                 if '/v2/checkout/orders' not in url:return httpx.Response(200,json=remote)
                 if method=='POST':
                     posts.append(kw['headers']['PayPal-Request-Id'])
@@ -108,3 +116,33 @@ class RevisionTest(unittest.TestCase):
                 self.assertEqual(ep('instant-quote')(req,user)['effective_plan'],'pro')
                 self.assertEqual(posts,['u-change','c-change'])
                 with self.assertRaises(HTTPException):ep('instant-order')(req,user)
+
+                with self.assertRaises(HTTPException):ep('refund-revise')(req,{'id':'other','auth_type':'session'})
+                self.assertEqual(ep('refund-quote')(req,user)['amount'],'2.50')
+                self.assertEqual(ep('refund-revise')(req,user)['plan_id'],'P-START')
+                with self.assertRaises(HTTPException):ep('refund-revise')(req,user)
+                with self.assertRaises(HTTPException):ep('refund-execute')(req,user)
+                self.assertEqual(refunds,[])
+                remote['plan_id']='P-START'
+                self.assertTrue(ep('refund-execute')(req,user)['ok'])
+                self.assertTrue(ep('refund-execute')(req,user)['ok'])
+                self.assertEqual(refunds,['2.50'])
+                self.assertEqual(ep('refund-quote')(req,user)['state'],'COMPLETED')
+                self.assertEqual(ep('revisions')(user)['changes'][0]['state'],'REVERSED')
+                # No new charge or revision while a previously recorded refund is unconfirmed.
+                journal=ep('instant-history')(user)['entries']
+                self.assertEqual((journal[0]['paid_amount'],journal[0]['refund_amount'],journal[0]['refund_state']),('2.50','2.50','COMPLETED'))
+                with self.assertRaises(HTTPException): ep('instant-history')({'id':'other','auth_type':'session'})
+                next_revision=ep('revision-native-start')
+                next_req=next_revision.__annotations__['req'](plan_code='pro')
+                refund_status[0]='PENDING'
+                with self.assertRaises(HTTPException): next_revision(next_req,user)
+                self.assertEqual(len(ep('revisions')(user)['changes']),1)
+                refund_status[0]='COMPLETED'
+                attempt=next_revision(next_req,user)
+                self.assertEqual(attempt['plan_id'],'P-PRO')
+                self.assertEqual(len(ep('revisions')(user)['changes']),2)
+                self.assertEqual(posts,['u-change','c-change'])
+                self.assertEqual(refunds,['2.50'])
+                with self.assertRaises(HTTPException): next_revision(next_req,user)
+

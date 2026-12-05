@@ -1,3 +1,7 @@
+## V21.12 – Sandbox-Rückerstattung
+
+Inhaber kann ein separat bezahltes Upgrade im selben Abrechnungszeitraum auf den ursprünglichen Tarif zurückwechseln. Nach PayPal-Bestätigung ist eine anteilige Erstattung der ursprünglichen Orders-v2-Capture möglich. Unklare POST-Antworten werden nicht wiederholt; offene Rückwechsel ohne Bestätigung benötigen manuelle Prüfung. Keine allgemeinen Downgrades, keine Live-Zahlungen, keine neue Kundenrechtefreigabe.
+
 ## V21.11.1 – Anzeige der Upgrade-Nachzahlung
 
 - Gemeinsamer EUR-Formatierer für Tarifvorschau und Sofort-Upgrade; behebt `euro is not defined` vor dem Rendern des PayPal-Buttons und bei bereits bezahlten Upgrades.
@@ -278,3 +282,8 @@ Beim GitHub-Webupload werden alte Dateien nicht automatisch gelöscht. Die folge
 
 ### V21.11 – Inhaber-Sandbox: anteilige Upgrade-Nachzahlung
 Keine neuen Umgebungsvariablen. Bestehenden bestätigten Tarifwechsel beibehalten. Im Abo-Menü bei bestätigtem Wechsel den goldenen Nachzahlungsbutton verwenden. PayPal muss die ursprüngliche Monatszahlung als abgeschlossene Transaktion melden; bei nicht eindeutigem Zeitraum bleibt die Zahlung gesperrt. Die einmalige Order wird in PostgreSQL festgehalten. Bei unterbrochenem Capture „Nachzahlung prüfen / abschließen“ verwenden; nach Ablauf des Angebots oder bei unklarer Order nicht erneut bezahlen, sondern im Sandbox-Verkäuferkonto prüfen. Die Anzeige dokumentiert den anteilig bezahlten Zieltarif; normale Kundenrechte, Rückerstattungen, Rückbuchungsabgleich und mehrere Wechsel pro Zeitraum sind nicht Teil dieser Teststufe. Keine echten Zahlungen.
+
+
+## V21.13 – Test des Folgewechsels (Sandbox)
+
+Nach einem bereits bezahlten Upgrade im selben Monat zunächst über den vorhandenen PayPal-Button zum ursprünglichen Tarif zurückwechseln und die anteilige Erstattung bestätigen. Im neuen Bereich „Nachzahlungen und Rückerstattungen (Sandbox)“ muss die Erstattung als abgeschlossen angezeigt werden. Danach kann ein weiterer Tarifwechsel gestartet werden, sofern PayPal den früheren Zahlungsvorgang und die Rückerstattung eindeutig bestätigt. Bei unklarer Rückerstattung keinen weiteren Kauf starten. Alle Environment-Variablen unverändert lassen. Dieser Teilausbau bleibt auf den Systeminhaber beschränkt.

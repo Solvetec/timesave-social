@@ -181,6 +181,43 @@
       if(buttons.isEligible())await buttons.render(host);
     }catch(e){note.textContent='Sofortiges Upgrade: '+e.message;}
   }
+  async function refundUpgrade(panel,revision){
+    const token=auth;
+    const post=route=>api('/api/billing/paypal/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({change_id:revision.id})});
+    let q;
+    try {q=await post('refund-quote');} catch(e){
+      if(auth===token && panel.isConnected){const msg=document.createElement('p');msg.textContent='Erstattungsprüfung: '+e.message;panel.append(msg);}
+      return;
+    }
+    if(auth!==token || !panel.isConnected)return;
+    if(!q.eligible){await instantUpgrade(panel,revision);return;}
+    const section=document.createElement('section'); panel.append(section);
+    const note=document.createElement('p'); note.setAttribute('role','status'); section.append(note);
+    const label=({starter:'Starter',pro:'Pro',team:'Business'})[q.target_code]||q.target_code;
+    note.textContent='Bezahltes Upgrade · zurück zu '+label+' · '+(q.state==='NEW'?'geschätzte Rückerstattung bis zu ': 'Rückerstattung bis zu ')+euro(Number(q.amount))+' · nur Sandbox. Der ursprüngliche monatliche Preis gilt nach PayPal-Bestätigung wieder.';
+    if(q.state==='COMPLETED'){note.textContent='Rückerstattung bestätigt: '+euro(Number(q.amount));return;}
+    const check=document.createElement('button');check.type='button';check.className='outline';check.textContent=q.ready?'Anteilige Rückerstattung bestätigen / prüfen':'Rückwechselstatus prüfen';section.append(check);
+    check.onclick=async()=>{if(checkoutBusy)return;check.disabled=true;checkoutBusy=true;try{
+      const status=await post('refund-quote');
+      if(!status.ready){note.textContent='PayPal hat den Rückwechsel noch nicht bestätigt. Keine Rückerstattung ausgelöst.';return;}
+      if(!confirm('Rückerstattung von maximal '+euro(Number(status.amount))+' bestätigen? Der Betrag wird anhand der verbleibenden Laufzeit nochmals geprüft.'))return;
+      const result=await post('refund-execute');
+      if(result.ok){toast('Sandbox-Rückerstattung bestätigt: '+euro(Number(result.amount)));await loadBilling();}
+      else note.textContent='Rückerstattungsstatus: '+result.state+'. Keine zweite Erstattung starten.';
+    }catch(e){note.textContent=e.message;}finally{checkoutBusy=false;check.disabled=false;}};
+    if(q.state!=='NEW')return;
+    const host=document.createElement('div');section.append(host);
+    try{
+      const sdk=await getSDK();if(auth!==token||!host.isConnected)return;
+      async function finish(){checkoutBusy=false;if(auth===token)await loadBilling();}
+      const buttons=sdk.Buttons({fundingSource:sdk.FUNDING.PAYPAL,style:{shape:'pill',color:'gold',label:'paypal'},
+        onClick:(d,a)=>checkoutBusy||!confirm('Jetzt zu '+label+' zurückwechseln? Anschließend kann die anteilige Sandbox-Rückerstattung bestätigt werden.')?a.reject():a.resolve(),
+        createSubscription:async(d,a)=>{if(checkoutBusy||auth!==token)throw Error('Rückwechsel läuft bereits.');checkoutBusy=true;const r=await post('refund-revise');return a.subscription.revise(r.subscription_id,{plan_id:r.plan_id});},
+        onApprove:finish,onCancel:finish,onError:async e=>{checkoutBusy=false;note.textContent=e.message||'Rückwechsel nicht bestätigt. Status prüfen.';}
+      });
+      if(buttons.isEligible())await buttons.render(host);
+    }catch(e){note.textContent=e.message;}
+  }
   function nativeRevision(parent,plan,retry=false) {
     const host=document.createElement('div'); parent.append(host);
     const note=document.createElement('p'); note.setAttribute('role','status');
@@ -245,24 +282,40 @@
     const sub = data.membership;
     let revision=null, revisionAvailable=false;
     if(data.billing_enabled && data.owner_recovery_allowed && data.storage_backend==='postgres') {
+      const labels={starter:'Starter',pro:'Pro',team:'Business'};
       try {
         const history=await api('/api/billing/paypal/revisions');
         revisionAvailable=true;
         revision=(history.changes||[]).find(x=>x.subscription_id===sub?.external_subscription_id && ['REQUESTED','AWAITING','UNCERTAIN','CONFIRMED'].includes(x.state));
-        const labels={starter:'Starter',pro:'Pro',team:'Business'};
         if(revision){
           const panel=document.createElement('section'); panel.className='v215-membership v215-wide';
           const title=document.createElement('strong'); title.textContent='Tarifwechsel: '+labels[revision.old_code]+' → '+labels[revision.new_code]; panel.append(title);
-          const note=document.createElement('p'); note.textContent=(revision.state==='CONFIRMED'?'PayPal meldet den neuen Tarif. Sofortige Nachzahlung kann unten getestet werden.':revision.state==='AWAITING'?'Zustimmung bei PayPal steht aus.':'Tarifwechsel muss überprüft werden. Nicht erneut starten.')+' · Frühestens '+new Date(revision.effective_at).toLocaleString('de-DE')+' · Reguläre Folgezahlung.'; panel.append(note);
+          const note=document.createElement('p'); note.textContent=(revision.state==='CONFIRMED'?'PayPal meldet den neuen Tarif. Nachzahlung oder Rückwechsel unten prüfen.':revision.state==='AWAITING'?'Zustimmung bei PayPal steht aus.':'Tarifwechsel muss überprüft werden. Nicht erneut starten.')+' · Frühestens '+new Date(revision.effective_at).toLocaleString('de-DE')+' · Reguläre Folgezahlung.'; panel.append(note);
           const check=document.createElement('button'); check.type='button'; check.className='outline'; check.textContent='Tarifwechselstatus prüfen';
           check.onclick=async()=>{try{await api('/api/billing/paypal/revision-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription_id:revision.subscription_id})});await loadBilling();}catch(e){toast(e.message,true);}};
           panel.append(check);
-          if(revision.state==='CONFIRMED') instantUpgrade(panel,revision);
+          if(revision.state==='CONFIRMED') refundUpgrade(panel,revision);
           if(['AWAITING','UNCERTAIN'].includes(revision.state)) nativeRevision(panel,{code:revision.new_code},true);
           root.append(panel);
         }
-        if(history.changes?.length){const details=document.createElement('details'); details.className='v215-wide'; const summary=document.createElement('summary'); summary.textContent='Tarifwechsel-Verlauf'; details.append(summary); const states={REQUESTED:'Angefordert',AWAITING:'Zustimmung offen',UNCERTAIN:'Prüfung erforderlich',CONFIRMED:'Tarif bei PayPal bestätigt',APPLIED:'Folgezahlung bestätigt'}; for(const item of history.changes){const line=document.createElement('p'); line.textContent=(labels[item.old_code]||item.old_code)+' → '+(labels[item.new_code]||item.new_code)+' · '+(states[item.state]||item.state)+' · '+new Date(item.created_at).toLocaleString('de-DE'); details.append(line);} root.append(details);}
+        if(history.changes?.length){const details=document.createElement('details'); details.className='v215-wide'; const summary=document.createElement('summary'); summary.textContent='Tarifwechsel-Verlauf'; details.append(summary); const states={REQUESTED:'Angefordert',AWAITING:'Zustimmung offen',UNCERTAIN:'Prüfung erforderlich',CONFIRMED:'Tarif bei PayPal bestätigt',APPLIED:'Folgezahlung bestätigt',REVERSED:'Rückwechsel und Erstattung bestätigt'}; for(const item of history.changes){const line=document.createElement('p'); line.textContent=(labels[item.old_code]||item.old_code)+' → '+(labels[item.new_code]||item.new_code)+' · '+(states[item.state]||item.state)+' · '+new Date(item.created_at).toLocaleString('de-DE'); details.append(line);} root.append(details);}
       } catch(e){const line=document.createElement('p'); line.textContent='Tarifwechsel-Diagnose: '+e.message; root.append(line);}
+      try {
+        const journal=await api('/api/billing/paypal/instant-history');
+        if(journal.entries?.length){
+          const details=document.createElement('details'); details.className='v215-wide';
+          const summary=document.createElement('summary'); summary.textContent='Nachzahlungen und Rückerstattungen (Sandbox)'; details.append(summary);
+          const states={PAID:'Bezahlt',CREATING:'In Erstellung',OPEN:'Zahlung offen',COMPLETED:'Erstattet',REVISING:'Rückwechsel offen',SUBMITTING:'Erstattung wird geprüft',PENDING:'Erstattung ausstehend'};
+          for(const e of journal.entries){
+            const line=document.createElement('p');
+            const payment=(states[e.payment_state]||e.payment_state)+': '+euro(Number(e.paid_amount));
+            const refund=e.refund_state?' · '+(states[e.refund_state]||e.refund_state)+': '+euro(Number(e.refund_amount)):'';
+            line.textContent=(labels[e.old_code]||e.old_code)+' → '+(labels[e.new_code]||e.new_code)+' · '+payment+refund+' · '+new Date(e.payment_created_at).toLocaleString('de-DE');
+            details.append(line);
+          }
+          root.append(details);
+        }
+      }catch(e){const line=document.createElement('p');line.textContent='Nachzahlungsjournal nicht verfügbar: '+e.message;root.append(line);}
       try {const journal=await api('/api/billing/paypal/payment-events'); const details=document.createElement('details'); details.className='v215-wide'; const summary=document.createElement('summary'); summary.textContent='PayPal-Zahlungsereignisse (Sandbox)'; details.append(summary); const types={'PAYMENT.SALE.COMPLETED':'Zahlung abgeschlossen','PAYMENT.SALE.REFUNDED':'Erstattung','PAYMENT.SALE.REVERSED':'Zahlung zurückgebucht','BILLING.SUBSCRIPTION.PAYMENT.FAILED':'Zahlung fehlgeschlagen'}; if(!journal.events?.length){const line=document.createElement('p'); line.textContent='Noch keine zugeordneten Zahlungsereignisse seit diesem Update empfangen.'; details.append(line);} for(const event of journal.events||[]){const line=document.createElement('p'); line.textContent=(types[event.event_type]||event.event_type)+' · '+(event.amount===null?'Betrag nicht gemeldet':event.amount+' '+(event.currency||''))+' · '+event.event_time; details.append(line);} root.append(details);} catch(e){const line=document.createElement('p'); line.textContent='Zahlungsjournal nicht verfügbar: '+e.message; root.append(line);}
     }
     if (sub) {

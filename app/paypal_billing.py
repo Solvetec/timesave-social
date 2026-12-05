@@ -258,6 +258,56 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
     class RevisionFinish(SubscriptionAction):
         attempt: str
 
+    def verify_reversed_period(row, user, period_end):
+        """A settled return to the original paid plan can start another cycle.
+
+        Only the existing single-upgrade/reversal workflow is supported here.
+        Never treat an unconfirmed refund as a credit or issue a refund twice.
+        """
+        from decimal import Decimal
+        from app.proration import parse_date
+        with dbconn() as db:
+            history = db.execute("SELECT id,owner_id,old_code,effective_at FROM billing_plan_changes WHERE subscription_id=? AND state='REVERSED'", (row['external_subscription_id'],)).fetchall()
+            try:
+                history = [h for h in history if parse_date(h['effective_at']) == parse_date(period_end)]
+            except (ValueError,TypeError,AttributeError):
+                raise HTTPException(409,'Historischer Abrechnungszeitraum unklar. Kein neuer Wechsel.')
+            settled=[]
+            for h in history:
+                paid=db.execute("SELECT * FROM billing_upgrade_orders WHERE change_id=? AND owner_id=? AND state='PAID'",(h['id'],user['id'])).fetchone()
+                refund=db.execute("SELECT * FROM billing_upgrade_refunds WHERE change_id=? AND owner_id=? AND state='COMPLETED'",(h['id'],user['id'])).fetchone()
+                if h['owner_id']!=user['id'] or h['old_code']!=row['plan_code'] or not paid or not refund:
+                    raise HTTPException(409,'Vorheriger Rückwechsel nicht vollständig abgerechnet. Kein neuer Wechsel.')
+                settled.append((dict(paid),dict(refund)))
+        for paid,refund in settled:
+            try:
+                if not (paid['subscription_id']==row['external_subscription_id'] and parse_date(paid['period_end'])==parse_date(period_end) and paid['capture_id']==refund['capture_id'] and re.fullmatch('[A-Z0-9]{1,40}',paid['capture_id'] or '') and re.fullmatch('[A-Z0-9]{1,40}',refund['refund_id'] or '') and Decimal('0')<Decimal(refund['amount'])<=Decimal(paid['amount'])):
+                    raise ValueError()
+                remote=call('GET','/v2/payments/refunds/'+refund['refund_id'])
+                capture=call('GET','/v2/payments/captures/'+paid['capture_id'])
+                expected='REFUNDED' if Decimal(refund['amount'])==Decimal(paid['amount']) else 'PARTIALLY_REFUNDED'
+                if not (remote['id']==refund['refund_id'] and remote['status']=='COMPLETED' and remote['amount']['currency_code']=='EUR' and Decimal(remote['amount']['value'])==Decimal(refund['amount']) and capture['id']==paid['capture_id'] and capture['status']==expected and capture['amount']['currency_code']=='EUR' and Decimal(capture['amount']['value'])==Decimal(paid['amount'])):
+                    raise ValueError()
+                # Where PayPal returns the parent link, verify the original capture too.
+                parents=[x.get('href','') for x in remote.get('links',[]) if x.get('rel')=='up']
+                if parents and not any(urlsplit(x).path=='/v2/payments/captures/'+paid['capture_id'] for x in parents):
+                    raise ValueError()
+            except (KeyError,ValueError,TypeError,AttributeError,ArithmeticError):
+                raise HTTPException(409,'Vorherige Erstattung bei PayPal nicht eindeutig bestätigt. Kein neuer Wechsel.')
+        return {h['id'] for h in history}
+
+    @app.get('/api/billing/paypal/instant-history')
+    def instant_history(user: dict = Depends(current_user)):
+        revision_owner(user)
+        with dbconn() as db:
+            entries=db.execute("""SELECT c.id,c.old_code,c.new_code,c.state AS change_state,c.effective_at,
+                o.amount AS paid_amount,o.state AS payment_state,o.created_at AS payment_created_at,
+                r.amount AS refund_amount,r.state AS refund_state,r.created_at AS refund_created_at
+                FROM billing_plan_changes c JOIN billing_upgrade_orders o ON o.change_id=c.id AND o.owner_id=c.owner_id
+                LEFT JOIN billing_upgrade_refunds r ON r.change_id=c.id AND r.owner_id=c.owner_id
+                WHERE c.owner_id=? ORDER BY o.created_at DESC LIMIT 50""",(user['id'],)).fetchall()
+        return {'entries':[dict(e) for e in entries]}
+
     @app.post('/api/billing/paypal/revision-native-start')
     def revision_native_start(req: RevisionStart, user: dict = Depends(current_user)):
         revision_owner(user)
@@ -267,7 +317,12 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
         row=active[0]; ident=row['external_subscription_id']
         preview=switch_preview(req,user)
         nonce=uuid.uuid4().hex; pid=plan_id(req.plan_code)
+        verified=verify_reversed_period(row, user, preview['next_billing_time'])
         with dbconn() as db:
+            from app.proration import parse_date
+            history=db.execute("SELECT id,effective_at FROM billing_plan_changes WHERE subscription_id=? AND state='REVERSED'",(ident,)).fetchall()
+            if {h['id'] for h in history if parse_date(h['effective_at'])==parse_date(preview['next_billing_time'])}!=verified:
+                raise HTTPException(409,'Abrechnung hat sich geändert. Bitte erneut prüfen.')
             existing=db.execute("SELECT * FROM billing_plan_changes WHERE subscription_id=? AND state IN ('REQUESTED','AWAITING','UNCERTAIN','CONFIRMED')",(ident,)).fetchone()
             if existing:
                 if not req.retry or existing['state'] not in ('AWAITING','UNCERTAIN') or existing['owner_id']!=user['id'] or existing['old_code']!=row['plan_code'] or existing['new_code']!=req.plan_code or existing['target_plan_id']!=pid:
@@ -395,6 +450,100 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
             db.execute("UPDATE billing_upgrade_orders SET state='PAID',capture_id=? WHERE change_id=? AND owner_id=?",(cap['id'],req.change_id,user['id']))
         return {'ok':True,'amount':saved['amount']}
 
+
+    # Sandbox reversal of a single paid upgrade, back to its original plan.
+    # Never refund a recurring sale or accept a capture/amount from the browser.
+    def refund_context(req, user):
+        from decimal import Decimal
+        from datetime import timedelta
+        from app.proration import parse_date, estimate
+        revision_owner(user)
+        with dbconn() as db:
+            change=db.execute("SELECT * FROM billing_plan_changes WHERE id=? AND owner_id=?",(req.change_id,user['id'])).fetchone()
+            paid=db.execute("SELECT * FROM billing_upgrade_orders WHERE change_id=? AND owner_id=? AND state='PAID'",(req.change_id,user['id'])).fetchone()
+            refund=db.execute("SELECT * FROM billing_upgrade_refunds WHERE change_id=? AND owner_id=?",(req.change_id,user['id'])).fetchone()
+        if not change or not paid or change['state'] not in ('CONFIRMED','REVERSED') or not paid['capture_id'] or not paid['order_id']:
+            raise HTTPException(409,'Keine eindeutig bezahlte Upgrade-Differenz vorhanden.')
+        if refund and refund['state']=='COMPLETED': return change,paid,refund,None,None
+        ident=change['subscription_id']; row=owned_subscription(SubscriptionAction(subscription_id=ident),user)
+        remote=call('GET','/v1/billing/subscriptions/'+ident)
+        old=next(p for p in plans if p['code']==change['old_code']); new=next(p for p in plans if p['code']==change['new_code'])
+        try:
+            now=datetime.now(timezone.utc); end=parse_date(change['effective_at']); info=remote['billing_info']; last=info['last_payment']; start=parse_date(last['time'])
+            if not (row['status']=='ACTIVE' and row['plan_code']==change['old_code'] and remote['id']==ident and remote['status']=='ACTIVE' and remote['subscriber']['payer_id']==paid['payer_id'] and paid['subscription_id']==ident and paid['period_end']==change['effective_at'] and parse_date(info['next_billing_time'])==end and now+timedelta(minutes=30)<end and timedelta(days=27)<=end-start<=timedelta(days=32) and last['amount']['currency_code']=='EUR' and Decimal(last['amount']['value'])==Decimal(str(old['monthly_eur'])) and Decimal(info.get('outstanding_balance',{}).get('value','0'))==0): raise ValueError()
+            if remote['plan_id'] not in (plan_id(old['code']),change['target_plan_id']) or plan_id(new['code'])!=change['target_plan_id']: raise ValueError()
+            if not refund and remote['plan_id']!=change['target_plan_id']: raise ValueError()
+            amount=min(Decimal(paid['amount']),-estimate(new['monthly_eur'],old['monthly_eur'],start,end,now))
+            if amount<=0: raise ValueError()
+            for key in ('capture_id','order_id'):
+                if not re.fullmatch('[A-Z0-9]{1,40}',paid[key]): raise ValueError()
+        except (KeyError,ValueError,TypeError,ArithmeticError):
+            raise HTTPException(409,'Laufzeit, Zahlung oder Tarif nicht eindeutig. Keine Erstattung ausgelöst.')
+        # Verify the original captured order belongs to this buyer and this change.
+        order=call('GET','/v2/checkout/orders/'+paid['order_id'])
+        try:
+            unit,=order['purchase_units']; cap,=unit['payments']['captures']
+            payer=order.get('payer',{}).get('payer_id') or order.get('payment_source',{}).get('paypal',{}).get('account_id')
+            if not (order['id']==paid['order_id'] and order['status']=='COMPLETED' and payer==paid['payer_id'] and unit['reference_id']==change['id'] and unit['custom_id']==change['id'] and cap['id']==paid['capture_id'] and cap['amount']['currency_code']=='EUR' and Decimal(cap['amount']['value'])==Decimal(paid['amount'])): raise ValueError()
+        except (KeyError,ValueError,TypeError,ArithmeticError): raise HTTPException(409,'Ursprüngliche Upgrade-Zahlung nicht eindeutig zugeordnet.')
+        return change,paid,refund,remote,amount
+
+    @app.post('/api/billing/paypal/refund-quote')
+    def refund_quote(req: InstantUpgrade,user:dict=Depends(current_user)):
+        revision_owner(user)
+        with dbconn() as db:
+            available=db.execute("SELECT 1 FROM billing_upgrade_orders WHERE change_id=? AND owner_id=? AND state='PAID'",(req.change_id,user['id'])).fetchone()
+        if not available: return {'eligible':False}
+        change,paid,refund,remote,amount=refund_context(req,user)
+        return {'eligible':True,'amount':refund['amount'] if refund else str(amount),'state':refund['state'] if refund else 'NEW','target_code':change['old_code'],'ready':bool(remote and remote['plan_id']==plan_id(change['old_code']))}
+
+    @app.post('/api/billing/paypal/refund-revise')
+    def refund_revise(req: InstantUpgrade,user:dict=Depends(current_user)):
+        change,paid,refund,remote,amount=refund_context(req,user)
+        if refund: raise HTTPException(409,'Rückwechsel bereits begonnen. Status prüfen; keinen zweiten Wechsel starten.')
+        source=call('GET','/v1/billing/plans/'+change['target_plan_id']); target=call('GET','/v1/billing/plans/'+plan_id(change['old_code']))
+        validate_plan(source,next(p for p in plans if p['code']==change['new_code'])); validate_plan(target,next(p for p in plans if p['code']==change['old_code']))
+        if not source.get('product_id') or source['product_id']!=target.get('product_id'): raise HTTPException(409,'Tarife gehören nicht zum selben Produkt.')
+        capture=call('GET','/v2/payments/captures/'+paid['capture_id'])
+        if capture.get('id')!=paid['capture_id'] or capture.get('status')!='COMPLETED' or capture.get('amount')!={'currency_code':'EUR','value':paid['amount']}: raise HTTPException(409,'Upgrade-Zahlung nicht vollständig verfügbar.')
+        with dbconn() as db:
+            acquired=db.execute("INSERT INTO billing_upgrade_refunds(change_id,owner_id,capture_id,amount,state,created_at,request_id) VALUES(?,?,?,?,'REVISING',?,?) ON CONFLICT DO NOTHING RETURNING change_id",(change['id'],user['id'],paid['capture_id'],str(amount),datetime.now(timezone.utc).isoformat(),uuid.uuid4().hex)).fetchone()
+            if not acquired: raise HTTPException(409,'Rückwechsel läuft bereits.')
+        return {'subscription_id':change['subscription_id'],'plan_id':plan_id(change['old_code'])}
+
+    @app.post('/api/billing/paypal/refund-execute')
+    def refund_execute(req: InstantUpgrade,user:dict=Depends(current_user)):
+        from decimal import Decimal
+        change,paid,refund,remote,amount=refund_context(req,user)
+        if not refund: raise HTTPException(409,'Rückwechsel zuerst bestätigen.')
+        if refund['state']=='COMPLETED': return {'ok':True,'amount':refund['amount']}
+        if remote['plan_id']!=plan_id(change['old_code']): raise HTTPException(409,'PayPal hat den ursprünglichen Tarif noch nicht bestätigt.')
+        if refund['refund_id']:
+            result=call('GET','/v2/payments/refunds/'+refund['refund_id'])
+        else:
+            if refund['state']!='REVISING': raise HTTPException(409,'Erstattungsantwort ungeklärt. In PayPal prüfen; keine Wiederholung.')
+            capture=call('GET','/v2/payments/captures/'+paid['capture_id'])
+            if capture.get('id')!=paid['capture_id'] or capture.get('status')!='COMPLETED' or capture.get('amount')!={'currency_code':'EUR','value':paid['amount']}: raise HTTPException(409,'Upgrade-Zahlung bereits verändert. Keine weitere Erstattung.')
+            # Persist the exact amount before contacting PayPal. Never retry an unknown POST.
+            refund_amount=str(min(Decimal(refund['amount']),amount))
+            with dbconn() as db:
+                acquired=db.execute("UPDATE billing_upgrade_refunds SET state='SUBMITTING',amount=? WHERE change_id=? AND state='REVISING' RETURNING change_id",(refund_amount,change['id'])).fetchone()
+            if not acquired: raise HTTPException(409,'Erstattung läuft bereits.')
+            refund=dict(refund); refund['amount']=refund_amount
+            result=call('POST','/v2/payments/captures/'+paid['capture_id']+'/refund',{'amount':{'currency_code':'EUR','value':refund_amount},'invoice_id':'refund-'+change['id']},request_id=refund['request_id'])
+            rid=result.get('id','')
+            if not re.fullmatch('[A-Z0-9]{1,40}',rid): raise HTTPException(502,'Erstattungs-ID fehlt. PayPal manuell prüfen.')
+            with dbconn() as db:
+                db.execute("UPDATE billing_upgrade_refunds SET refund_id=?,state='PENDING' WHERE change_id=? AND state='SUBMITTING'",(rid,change['id']))
+            refund['refund_id']=rid
+        try:
+            if not (result['id']==refund['refund_id'] and result['amount']['currency_code']=='EUR' and Decimal(result['amount']['value'])==Decimal(refund['amount'])): raise ValueError()
+        except (KeyError,ValueError,TypeError,ArithmeticError): raise HTTPException(409,'Erstattungsbetrag nicht eindeutig. Manuelle Prüfung erforderlich.')
+        if result.get('status')!='COMPLETED': return {'ok':False,'state':result.get('status','UNKNOWN'),'amount':refund['amount']}
+        with dbconn() as db:
+            db.execute("UPDATE billing_upgrade_refunds SET state='COMPLETED' WHERE change_id=?",(change['id'],))
+            db.execute("UPDATE billing_plan_changes SET state='REVERSED' WHERE id=? AND state='CONFIRMED'",(change['id'],))
+        return {'ok':True,'amount':refund['amount']}
 
     @app.post('/api/billing/paypal/recover-owner')
     def recover_owner(req: SubscriptionAction, user: dict = Depends(current_user)):
