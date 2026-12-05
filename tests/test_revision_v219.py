@@ -39,6 +39,9 @@ class RevisionTest(unittest.TestCase):
                 return httpx.Response(200,json=remote)
             with patch.object(httpx.Client,'post',return_value=httpx.Response(200,json={'access_token':'test'})),patch.object(httpx.Client,'request',fake_request):
                 with self.assertRaises(HTTPException): revise(req,{'id':'other','auth_type':'session'})
+                with patch.dict(os.environ,{'TIMESAVE_SANDBOX_CUSTOMER_BILLING':'true'}):
+                    with self.assertRaises(HTTPException): revise(req,{'id':'other','auth_type':'session'})
+                    with self.assertRaises(HTTPException): revise(req,{'id':'owner','auth_type':'session'})
                 first=revise(req,user)
                 self.assertEqual(first['plan_id'],'P-PRO'); self.assertEqual(first['subscription_id'],'I-TEST')
                 with self.assertRaises(HTTPException): revise(req,user)

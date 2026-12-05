@@ -166,7 +166,7 @@
     try {
       const q=await post('instant-quote');
       if(auth!==token || !panel.isConnected)return;
-      if(q.state==='PAID'){note.textContent='Anteiliges Upgrade bezahlt: '+euro(Number(q.amount))+' · '+({pro:'Pro',team:'Business'}[q.effective_plan]||q.effective_plan)+' für die Restlaufzeit bezahlt. Keine weitere Nachzahlung. Inhaberrechte sind bereits vollständig aktiv.';return;}
+      if(q.state==='PAID'){note.textContent='Anteiliges Upgrade bezahlt: '+euro(Number(q.amount))+' · '+({pro:'Pro',team:'Business'}[q.effective_plan]||q.effective_plan)+' für die Restlaufzeit bezahlt. Keine weitere Nachzahlung. Berechtigungen im oberen Bereich prüfen.';return;}
       note.textContent='Sofortiges Test-Upgrade: ca. '+euro(Number(q.amount))+' · einmalige Differenz; verbindlicher Betrag im PayPal-Fenster.';
       const check=document.createElement('button');check.type='button';check.className='outline';check.textContent='Nachzahlung prüfen / abschließen';panel.append(check);
       async function finish(){if(auth!==token)return;try{await post('instant-capture');await loadBilling();}catch(e){note.textContent=e.message;}finally{checkoutBusy=false;}}
@@ -281,7 +281,7 @@
     }
     const sub = data.membership;
     let revision=null, revisionAvailable=false;
-    if(data.billing_enabled && data.owner_recovery_allowed && data.storage_backend==='postgres') {
+    if(data.billing_enabled && data.revision_allowed && data.storage_backend==='postgres') {
       const labels={starter:'Starter',pro:'Pro',team:'Business'};
       try {
         const history=await api('/api/billing/paypal/revisions');

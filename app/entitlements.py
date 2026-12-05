@@ -11,6 +11,9 @@ FEATURES = {
 }
 LABELS = {'starter':'Starter','pro':'Pro','team':'Business','owner':'Solvetec-Inhaber','none':'Kein aktives Testabo'}
 
+def customer_billing_enabled():
+    return os.getenv('TIMESAVE_SANDBOX_CUSTOMER_BILLING','false').lower() == 'true'
+
 def enabled():
     return os.getenv('TIMESAVE_SANDBOX_ENTITLEMENTS','false').lower() == 'true'
 
@@ -32,6 +35,19 @@ def access(dbconn, user):
             end, checked = _date(row['current_period_end']), _date(row['updated_at'])
             if row['plan_code'] in ('starter','pro','team') and end and end > now and checked and now-timedelta(hours=24) <= checked <= now+timedelta(minutes=5):
                 code = row['plan_code']
+                if customer_billing_enabled():
+                    with dbconn() as db:
+                        grants=db.execute("""SELECT c.new_code,c.effective_at,a.checked_at FROM billing_upgrade_access a
+                            JOIN billing_plan_changes c ON c.id=a.change_id AND c.subscription_id=a.subscription_id
+                            JOIN billing_subscriptions s ON s.external_subscription_id=c.subscription_id AND s.owner_id=c.owner_id
+                            JOIN billing_upgrade_orders o ON o.change_id=c.id AND o.owner_id=c.owner_id AND o.subscription_id=c.subscription_id
+                            WHERE c.owner_id=? AND s.provider='paypal_sandbox' AND s.status='ACTIVE' AND s.plan_code=c.old_code
+                            AND c.state='CONFIRMED' AND o.state='PAID' AND o.period_end=c.effective_at
+                            AND NOT EXISTS (SELECT 1 FROM billing_upgrade_refunds r WHERE r.change_id=c.id)""",(user['id'],)).fetchall()
+                    if len(grants)==1:
+                        grant=grants[0]; until=_date(grant['effective_at']); verified=_date(grant['checked_at'])
+                        if grant['new_code'] in ('pro','team') and until and until==end and verified and now-timedelta(hours=24)<=verified<=now+timedelta(minutes=5):
+                            code=grant['new_code']
     return {'enforced':enabled(), 'plan_code':code, 'label':LABELS[code], 'features':sorted(FEATURES.get(code,set())), 'sandbox_only':True}
 
 def require(dbconn, user, feature):

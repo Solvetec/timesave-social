@@ -99,3 +99,9 @@ Inhaber kann ein separat bezahltes Upgrade im selben Abrechnungszeitraum auf den
 - Nach bestätigter Tarifrevision: separate anteilige Upgrade-Zahlung über originales PayPal Orders-v2-SDK, eigener SDK-Namespace; altes Abonnement bleibt bestehen.
 - Prüfungen von bezahltem Zeitraum, Planpreis, Käufer, Order und Capture; dauerhafte Order-/Capture-Zuordnung und stabile PayPal-Request-IDs.
 - Nur Inhaber-Test mit PostgreSQL, ein Upgrade pro offenem Tarifwechsel. Keine automatischen Erstattungen, keine Mehrfachwechsel im Zeitraum, keine Kundenfreischaltung; Inhaber besitzt bereits alle vorhandenen Rechte. Kein Live-Betrieb.
+
+## V21.14 – Kundenrechte (optionaler Sandbox-Test)
+- Authentifizierte Kunden können bei expliziter Aktivierung die bestehenden Tarifwechsel- und Upgrade/Rückwechsel-Abläufe für das eigene Abo nutzen.
+- Bezahlte Upgrade-Rechte werden nach PayPal-Abfrage der Capture-ID, Betrag, Währung, Käufer und Abrechnungszeitraum zeitlich begrenzt anerkannt. Bei begonnener Erstattung oder fehlender Verifikation gelten keine zusätzlichen Rechte.
+- Abgeleitete Rechte werden nicht aus Backups übernommen; Status neu prüfen. Capture-Erstattungswebhooks invalidieren die abgeleiteten Rechte konservativ.
+- Kein Live-Betrieb. Allgemeine Downgrades, beliebige Wechselketten und bezahlte Kündigungsrestlaufzeit sind weiterhin nicht umgesetzt.

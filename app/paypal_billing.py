@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 import httpx
-from app.entitlements import access as tariff_access
+from app.entitlements import access as tariff_access, customer_billing_enabled
 from fastapi import HTTPException, Depends, Request
 from pydantic import BaseModel
 
@@ -84,13 +84,38 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
         with dbconn() as db:
             return [dict(r) for r in db.execute('SELECT external_subscription_id,plan_code,status,current_period_end FROM billing_subscriptions WHERE owner_id=? AND provider=? ORDER BY updated_at DESC',(owner,'paypal_sandbox')).fetchall()]
 
+    def verify_upgrade_access(ident, data):
+        if not customer_billing_enabled() or storage_backend != 'postgres' or not storage_persistent:
+            return
+        from decimal import Decimal
+        from app.proration import parse_date
+        with dbconn() as db:
+            db.execute('DELETE FROM billing_upgrade_access WHERE subscription_id=?',(ident,))
+            paid=db.execute("""SELECT c.id,c.owner_id,c.target_plan_id,c.effective_at,o.amount,o.capture_id,o.payer_id,o.order_id
+                FROM billing_plan_changes c JOIN billing_upgrade_orders o ON o.change_id=c.id AND o.owner_id=c.owner_id AND o.subscription_id=c.subscription_id
+                WHERE c.subscription_id=? AND c.state='CONFIRMED' AND o.state='PAID'
+                AND NOT EXISTS (SELECT 1 FROM billing_upgrade_refunds r WHERE r.change_id=c.id)""",(ident,)).fetchall()
+        if len(paid)!=1: return
+        p=paid[0]
+        try:
+            if not (data['id']==ident and data['status']=='ACTIVE' and data['plan_id']==p['target_plan_id'] and data['subscriber']['payer_id']==p['payer_id'] and parse_date(data['billing_info']['next_billing_time'])==parse_date(p['effective_at']) and parse_date(p['effective_at'])>datetime.now(timezone.utc) and re.fullmatch('[A-Z0-9]{1,40}',p['capture_id'] or '') and re.fullmatch('[A-Z0-9]{1,40}',p['order_id'] or '')): return
+            cap=call('GET','/v2/payments/captures/'+p['capture_id'])
+            if not (cap['id']==p['capture_id'] and cap['status']=='COMPLETED' and cap['amount']['currency_code']=='EUR' and Decimal(cap['amount']['value'])==Decimal(p['amount'])>0): return
+        except (KeyError,ValueError,TypeError,ArithmeticError): return
+        with dbconn() as db:
+            db.execute("INSERT INTO billing_upgrade_access(subscription_id,change_id,checked_at) VALUES(?,?,?) ON CONFLICT(subscription_id) DO UPDATE SET change_id=excluded.change_id,checked_at=excluded.checked_at",(ident,p['id'],datetime.now(timezone.utc).isoformat()))
+
     def sync(row):
         ident = row['external_subscription_id']
         if not re.fullmatch(r'I-[A-Za-z0-9-]+', ident):
             raise HTTPException(400, 'Ungültige Abo-ID.')
+        if customer_billing_enabled() and storage_backend == 'postgres' and storage_persistent:
+            with dbconn() as db:
+                db.execute('DELETE FROM billing_upgrade_access WHERE subscription_id=?',(ident,))
         data = call('GET','/v1/billing/subscriptions/'+ident)
         if data.get('id') != ident:
             raise HTTPException(409, 'PayPal Abo-ID stimmt nicht überein.')
+        verify_upgrade_access(ident, data)
         if data.get('plan_id') != plan_id(row['plan_code']):
             # Only a previously journaled revision may change a subscription's plan.
             if storage_backend != 'postgres' or not storage_persistent:
@@ -175,6 +200,7 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
         return {'billing_enabled':bool(config()), 'setup_issues':setup_issues(), 'mode':'sandbox',
                 'storage_backend':storage_backend, 'storage_persistent':storage_persistent,
                 'missing_review_allowed':user.get('auth_type')=='admin_token' and user['id']=='owner',
+                'revision_allowed':revision_allowed(user),
                 'owner_recovery_allowed':storage_persistent and user.get('auth_type')=='admin_token' and user['id']=='owner',
                 'current_plan':plan['name'] if plan else 'Kein Testabo', 'subscription_status':selected['status'] if selected else 'NONE',
                 'membership':selected, 'checkout_blocked':bool(blocking or guard), 'checkout_guard':bool(guard),
@@ -230,9 +256,14 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
                 'estimated_difference_eur':str(delta),'next_billing_time':end.isoformat(),
                 'estimate_only':True,'executed':False}
 
+    def revision_allowed(user):
+        owner = user.get('id') == 'owner' and user.get('auth_type') == 'admin_token'
+        customer = bool(user.get('id')) and user.get('id') != 'owner' and user.get('auth_type') == 'session' and customer_billing_enabled()
+        return (owner or customer) and storage_backend == 'postgres' and storage_persistent and config()
+
     def revision_owner(user):
-        if user.get('id')!='owner' or user.get('auth_type')!='admin_token' or storage_backend!='postgres' or not storage_persistent or not config():
-            raise HTTPException(403,'Tarifwechsel-Test nur für Solvetec-Inhaber mit PostgreSQL in der Sandbox.')
+        if not revision_allowed(user):
+            raise HTTPException(403,'Tarifwechsel in der Sandbox nicht freigegeben.')
 
     @app.get('/api/billing/paypal/revisions')
     def revisions(user: dict = Depends(current_user)):
@@ -448,6 +479,8 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
         except (AssertionError,KeyError,ValueError,TypeError,ArithmeticError): raise HTTPException(409,'Zahlung noch nicht eindeutig abgeschlossen. Status erneut prüfen.')
         with dbconn() as db:
             db.execute("UPDATE billing_upgrade_orders SET state='PAID',capture_id=? WHERE change_id=? AND owner_id=?",(cap['id'],req.change_id,user['id']))
+        if customer_billing_enabled():
+            sync(owned_subscription(SubscriptionAction(subscription_id=saved['subscription_id']),user))
         return {'ok':True,'amount':saved['amount']}
 
 
@@ -763,6 +796,10 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
             raise HTTPException(400,'PayPal Signatur ungültig.')
         resource = event.get('resource',{})
         kind = event.get('event_type','')
+        if customer_billing_enabled() and kind in ('PAYMENT.CAPTURE.REFUNDED','PAYMENT.CAPTURE.REVERSED','PAYMENT.REFUND.COMPLETED'):
+            # Conservative invalidation: refresh re-verifies captures before restoring access.
+            with dbconn() as db:
+                db.execute('DELETE FROM billing_upgrade_access')
         ident = resource.get('id') if kind.startswith('BILLING.SUBSCRIPTION.') else resource.get('billing_agreement_id')
         with dbconn() as db:
             row = db.execute('SELECT external_subscription_id,plan_code,owner_id FROM billing_subscriptions WHERE provider=? AND external_subscription_id=?',('paypal_sandbox',ident)).fetchone()

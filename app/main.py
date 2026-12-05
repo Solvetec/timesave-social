@@ -383,6 +383,9 @@ def init_db():
             amount TEXT NOT NULL, period_end TEXT NOT NULL, created_at TEXT NOT NULL,
             payer_id TEXT NOT NULL, order_id TEXT UNIQUE, capture_id TEXT UNIQUE, state TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS billing_upgrade_access (
+            subscription_id TEXT PRIMARY KEY, change_id TEXT NOT NULL, checked_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS billing_upgrade_refunds (
             change_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, capture_id TEXT NOT NULL UNIQUE,
             amount TEXT NOT NULL, state TEXT NOT NULL, refund_id TEXT UNIQUE,
@@ -2639,7 +2642,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V21.13',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V21.14',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -5402,7 +5405,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '21.13',
+        'version': '21.14',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
