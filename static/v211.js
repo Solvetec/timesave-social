@@ -322,30 +322,36 @@
         }
         if(history.changes?.length){const details=document.createElement('details'); details.className='v215-wide'; const summary=document.createElement('summary'); summary.textContent='Tarifwechsel-Verlauf'; details.append(summary); const states={REQUESTED:'Angefordert',AWAITING:'Zustimmung offen',UNCERTAIN:'Prüfung erforderlich',CONFIRMED:'Tarif bei PayPal bestätigt',APPLIED:'Tarif wirksam',REVERSED:'Rückwechsel und Erstattung bestätigt'}; for(const item of history.changes){const line=document.createElement('p'); line.textContent=(labels[item.old_code]||item.old_code)+' → '+(labels[item.new_code]||item.new_code)+' · '+(states[item.state]||item.state)+' · '+new Date(item.created_at).toLocaleString('de-DE'); details.append(line);} root.append(details);}
       } catch(e){const line=document.createElement('p'); line.textContent='Tarifwechsel-Diagnose: '+e.message; root.append(line);}
-      try {
-        const journal=await api('/api/billing/paypal/instant-history');
-        if(journal.entries?.length){
-          const details=document.createElement('details'); details.className='v215-wide';
-          const summary=document.createElement('summary'); summary.textContent='Nachzahlungen und Rückerstattungen (Sandbox)'; details.append(summary);
-          const states={PAID:'Bezahlt',CREATING:'In Erstellung',OPEN:'Zahlung offen',COMPLETED:'Erstattet',REVISING:'Rückwechsel offen',SUBMITTING:'Erstattung wird geprüft',PENDING:'Erstattung ausstehend'};
-          for(const e of journal.entries){
-            const line=document.createElement('p');
-            const payment=(states[e.payment_state]||e.payment_state)+': '+euro(Number(e.paid_amount));
-            const refund=e.refund_state?' · '+(states[e.refund_state]||e.refund_state)+': '+euro(Number(e.refund_amount)):'';
-            line.textContent=(labels[e.old_code]||e.old_code)+' → '+(labels[e.new_code]||e.new_code)+' · '+payment+refund+' · '+new Date(e.payment_created_at).toLocaleString('de-DE');
-            details.append(line);
-          }
-          root.append(details);
-        }
-      }catch(e){const line=document.createElement('p');line.textContent='Nachzahlungsjournal nicht verfügbar: '+e.message;root.append(line);}
-      if(data.customer_billing){try{
-        const journal=await api('/api/billing/paypal/regular-refund-history');
-        if(journal.entries?.length){const details=document.createElement('details');details.className='v215-wide';const summary=document.createElement('summary');summary.textContent='Erstattungen regulärer Monatszahlungen (Sandbox)';details.append(summary);
-          const states={COMPLETED:'Erstattet',PENDING:'Ausstehend',SUBMITTING:'Antwort in Prüfung',DISPUTED:'Manuelle Prüfung'};
-          for(const e of journal.entries){const line=document.createElement('p');line.textContent=(labels[e.old_code]||e.old_code)+' → '+(labels[e.new_code]||e.new_code)+' · '+euro(Number(e.amount))+' · '+(states[e.state]||e.state)+' · '+new Date(e.created_at).toLocaleString('de-DE');details.append(line);}root.append(details);}
-      }catch(e){const line=document.createElement('p');line.textContent='Monatserstattungen: '+e.message;root.append(line);}}
-      try {const journal=await api('/api/billing/paypal/payment-events'); const details=document.createElement('details'); details.className='v215-wide'; const summary=document.createElement('summary'); summary.textContent='PayPal-Zahlungsereignisse (Sandbox)'; details.append(summary); const types={'PAYMENT.SALE.COMPLETED':'Zahlung abgeschlossen','PAYMENT.SALE.REFUNDED':'Erstattung','PAYMENT.SALE.REVERSED':'Zahlung zurückgebucht','BILLING.SUBSCRIPTION.PAYMENT.FAILED':'Zahlung fehlgeschlagen'}; if(!journal.events?.length){const line=document.createElement('p'); line.textContent='Noch keine zugeordneten Zahlungsereignisse seit diesem Update empfangen.'; details.append(line);} for(const event of journal.events||[]){const line=document.createElement('p'); line.textContent=(types[event.event_type]||event.event_type)+' · '+(event.amount===null?'Betrag nicht gemeldet':event.amount+' '+(event.currency||''))+' · '+event.event_time; details.append(line);} root.append(details);} catch(e){const line=document.createElement('p'); line.textContent='Zahlungsjournal nicht verfügbar: '+e.message; root.append(line);}
+
     }
+    try {
+      const config = await api('/api/billing/providers');
+      const methods = document.createElement('section'); methods.className='v215-membership v215-wide';
+      const heading = document.createElement('strong'); heading.textContent='Zahlungsmöglichkeiten'; methods.append(heading);
+      for (const provider of config.providers || []) {
+        const line = document.createElement('p');
+        line.textContent=provider.name+' · '+(provider.implemented ? (data.billing_enabled ? 'Sandbox verfügbar' : 'Sandbox noch nicht eingerichtet') : 'In Vorbereitung – noch nicht verfügbar');
+        methods.append(line);
+      }
+      root.append(methods);
+      const journal = await api('/api/billing/history');
+      const details=document.createElement('details'); details.className='v215-wide';
+      const summary=document.createElement('summary'); summary.textContent='Zahlungsübersicht · eigene Vorgänge (Sandbox)'; details.append(summary);
+      const hint=document.createElement('p'); hint.className='hint'; hint.textContent='Letzte lokal erfasste Vorgänge, keine vollständige Kontoabrechnung. PayPal-Ereignisse können dieselbe Zahlung betreffen. Ausstehende Beträge sind keine bestätigten Zahlungen.'; details.append(hint);
+      const labels={starter:'Starter',pro:'Pro',team:'Business'};
+      const kinds={upgrade_payment:'Nachzahlung',upgrade_refund:'Upgrade-Erstattung',monthly_refund:'Monatserstattung',provider_event:'PayPal-Ereignis'};
+      const states={PAID:'Bezahlt',CREATING:'In Erstellung',OPEN:'Zahlung offen',COMPLETED:'Abgeschlossen',REVISING:'Rückwechsel offen',SUBMITTING:'Antwort in Prüfung',PENDING:'Ausstehend',DISPUTED:'Manuelle Prüfung','PAYMENT.SALE.COMPLETED':'Zahlung abgeschlossen','PAYMENT.SALE.REFUNDED':'Erstattung gemeldet','PAYMENT.SALE.REVERSED':'Rückbuchung gemeldet','BILLING.SUBSCRIPTION.PAYMENT.FAILED':'Zahlung fehlgeschlagen'};
+      for (const entry of journal.entries || []) {
+        const line=document.createElement('p');
+        const amount=Number.isSafeInteger(entry.amount_minor)&&entry.currency==='EUR' ? euro(entry.amount_minor/100) : 'Betrag nicht verfügbar';
+        const change=entry.old_code&&entry.new_code ? ' · '+(labels[entry.old_code]||entry.old_code)+' → '+(labels[entry.new_code]||entry.new_code) : '';
+        const date=new Date(entry.timestamp);
+        line.textContent=(kinds[entry.kind]||entry.kind)+change+' · '+(states[entry.state]||entry.state)+' · '+amount+' · '+(Number.isNaN(date.getTime())?'Zeitpunkt unbekannt':date.toLocaleString('de-DE'));
+        details.append(line);
+      }
+      if(!journal.entries?.length){const line=document.createElement('p');line.textContent='Noch keine eigenen Zahlungsvorgänge erfasst.';details.append(line);}
+      root.append(details);
+    } catch(e) {const line=document.createElement('p');line.textContent='Zahlungsübersicht nicht verfügbar: '+e.message;root.append(line);}
     if (sub) {
       const card = document.createElement('section'); card.className = 'v215-membership';
       const states = {ACTIVE:'Aktiv',APPROVAL_PENDING:'Bestätigung offen',APPROVED:'Bestätigt',SUSPENDED:'Ausgesetzt',CANCELLED:'Gekündigt',CANCELLED_PAID:'Gekündigt · Restlaufzeit aktiv',CANCELLED_REVIEW:'Gekündigt · Zahlung prüfen',REFUND_REVIEW:'Rückerstattung in Prüfung',DOWNGRADE_PAID:'Downgrade bestätigt',DOWNGRADE_CANCELLED:'Gekündigt · Restlaufzeit aktiv',EXPIRED:'Abgelaufen'};

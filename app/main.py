@@ -2648,7 +2648,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V21.15',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V21.16',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -5411,7 +5411,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '21.15',
+        'version': '21.16',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -5607,15 +5607,9 @@ def onboarding_update(req: OnboardingStatusUpdate, user: dict = Depends(current_
 
 
 # Draft offers, not for sale. Never infer paid access from these preview prices.
-BILLING_PREVIEW_PLANS = [
-    {'code': 'starter', 'name': 'Starter', 'monthly_eur': 19.99,
-     'description': 'Für Einzelpersonen mit wenigen Social-Media-Konten.'},
-    {'code': 'pro', 'name': 'Pro', 'monthly_eur': 24.99,
-     'description': 'Für regelmäßige Beiträge, Videos und Vorausplanung.'},
-    {'code': 'team', 'name': 'Business', 'monthly_eur': 49.99,
-     'description': 'Business-Tarif; Mitarbeiterbereiche sind in Vorbereitung.'},
-]
-
+from app.billing_common import plans as billing_catalog, install as install_billing_common
+BILLING_PREVIEW_PLANS = billing_catalog()
+install_billing_common(app, current_user, dbconn)
 
 from app.paypal_billing import install as install_paypal_billing
 install_paypal_billing(app, current_user, dbconn, BILLING_PREVIEW_PLANS, storage_backend=DB_BACKEND, storage_persistent=(DB_BACKEND == 'postgres' or not CLOUD_MODE or (_ts_env('PERSISTENT_STORAGE') == '1' and not FREE_PREVIEW)))

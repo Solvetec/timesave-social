@@ -1,3 +1,10 @@
+## V21.16 – Gemeinsame Abrechnungsübersicht (Sandbox)
+
+- Anbieterneutraler Tarifkatalog in Cent und gemeinsame Lese-Schnittstelle für Zahlungsanbieter; PayPal-Sandbox-Leseadapter integriert, Stripe ausdrücklich noch nicht verfügbar.
+- Neue authentifizierte GET-Routen `/api/billing/providers` und `/api/billing/history`. Die Historie zeigt ausschließlich dem angemeldeten Konto zugeordnete Vorgänge; Zahlungen, Erstattungen und Webhook-Beobachtungen werden getrennt gekennzeichnet. Maximal 100 Einträge, keine vollständige Buchhaltung oder Saldenberechnung. Keine historischen Daten werden verändert.
+- Gemeinsame Zahlungsübersicht und Anbieterstatus im Abo-Menü statt dreier getrennter Journale. Keine Änderung an PayPal-Checkout, Tarifwechsel, Erstattung, Berechtigungsprüfung, Neon-Schema oder Environment. Keine Live-Zahlungen.
+- Zahlungsanbieter-übergreifende Schreibschnittstelle, Stripe, beliebige Wechselketten sowie Kündigung während offener Upgrades bleiben offen. Echte Browser-, Neon- und PayPal-Tests stehen aus.
+
 ## V21.15 – Reguläre Monatserstattungen und bezahlte Restlaufzeit (Sandbox)
 
 - Alle drei direkten Downgrades aus einem unveränderten, regulär bezahlten Monat: Business → Pro, Business → Starter, Pro → Starter. Bestehende Upgrade- und Rückwechsel-Routinen bleiben erhalten. Nach PayPal-SDK-Tarifbestätigung kann eine anteilige Teilrückzahlung der zugeordneten regulären Sale-Zahlung ausdrücklich bestätigt werden.
