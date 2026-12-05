@@ -121,3 +121,9 @@ Inhaber kann ein separat bezahltes Upgrade im selben Abrechnungszeitraum auf den
 - Bezahlte Upgrade-Rechte werden nach PayPal-Abfrage der Capture-ID, Betrag, Währung, Käufer und Abrechnungszeitraum zeitlich begrenzt anerkannt. Bei begonnener Erstattung oder fehlender Verifikation gelten keine zusätzlichen Rechte.
 - Abgeleitete Rechte werden nicht aus Backups übernommen; Status neu prüfen. Capture-Erstattungswebhooks invalidieren die abgeleiteten Rechte konservativ.
 - Kein Live-Betrieb. Allgemeine Downgrades, beliebige Wechselketten und bezahlte Kündigungsrestlaufzeit sind weiterhin nicht umgesetzt.
+
+## V21.17 – Stripe Sandbox foundation
+- Disabled-by-default owner-only hosted Checkout endpoint; Studio fields, server-selected prices and persistent pilot reservation. No customer checkout or fulfillment yet. See STRIPE_INTEGRATION_TODO.md.
+
+## V21.18 – Stripe Sandbox Event Pilot
+Signaturprüfung, dedupliziertes Ereignisjournal, Inhaber-Testschaltflächen und persönliches Testportal. Keine automatische Rechtevergabe; direkte PayPal-Zahlungslogik unverändert.

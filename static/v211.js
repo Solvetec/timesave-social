@@ -282,6 +282,19 @@
     const storage = document.createElement('p'); storage.className='hint';
     storage.textContent = data.storage_persistent ? 'Datenbank: '+data.storage_backend.toUpperCase()+' · dauerhafte Speicherung konfiguriert.' : 'Achtung: lokale Datenbank kann bei Render-Neustart verloren gehen. Bestehende PayPal-Abos vor erneutem Kauf prüfen.';
     root.append(storage);
+    try {
+      const stripe=await api('/api/billing/stripe/pilot-status');
+      if(stripe.enabled){
+        const box=document.createElement('section'); box.className='v215-membership v215-wide';
+        const heading=document.createElement('strong'); heading.textContent='Stripe · Inhaber-Sandboxpilot'; box.append(heading);
+        const note=document.createElement('p'); note.textContent='Testzahlungen ohne Kundenrechte. Bestehende PayPal-Abos verhindern einen neuen Stripe-Testabschluss.'; box.append(note);
+        const button=(label,route,body)=>{const b=document.createElement('button');b.type='button';b.className='outline';b.textContent=label;b.onclick=async()=>{b.disabled=true;try{const r=await api('/api/billing/stripe/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});location.assign(r.url);}catch(e){toast(e.message,true);}finally{b.disabled=false;}};box.append(b);};
+        if(!stripe.reserved) for(const [code,label] of [['starter','Starter · 19,99 €'],['pro','Pro · 24,99 €'],['team','Business · 49,99 €']]) button('Stripe-Test: '+label,'checkout',{plan_code:code});
+        if(stripe.portal_available) button('Stripe-Kundenportal öffnen','portal',{});
+        for(const e of stripe.events){const line=document.createElement('p');line.textContent=e.type+' · '+(e.status||'–');box.append(line);}
+        root.append(box);
+      }
+    } catch(e) { /* PayPal remains independent. */ }
     const rights = data.entitlements;
     if (rights) {
       const panel = document.createElement('section'); panel.className='v215-membership v215-wide';

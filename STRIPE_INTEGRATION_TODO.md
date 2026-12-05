@@ -1,0 +1,24 @@
+# Stripe integration – V21.17 (Sandbox foundation)
+
+Scenario B: no existing Stripe Checkout call was found in V21.16. Minimal FastAPI endpoint in [app/stripe_checkout.py](app/stripe_checkout.py), registered in [app/main.py](app/main.py). Uses existing httpx dependency and authentication/database helpers, no SDK or API version override.
+
+## Values to replace
+No hardcoded sample prices or URLs: mode is `subscription`; price is resolved from the three STRIPE_PRICE_* environment variables; success/cancel URLs use STRIPE_RETURN_BASE (optional; defaults to existing PAYPAL_RETURN_BASE). HTTPS origin only. Success URL retains `{CHECKOUT_SESSION_ID}`. Use sandbox keys only. Keep STRIPE_ENABLED=false and STRIPE_CHECKOUT_PILOT=false until reviewed. The latter is a separate owner-only pilot gate, not required for normal deployment. No client-side secret.
+
+## Configured parameters
+In [app/stripe_checkout.py](app/stripe_checkout.py): `ui_mode=hosted_page`, `billing_address_collection=required`, `phone_number_collection.enabled=false`, `automatic_tax.enabled=false`, `allow_promotion_codes=false`, `payment_method_collection=always`, `submit_type=auto`, `name_collection.individual.enabled=true`, `integration_identifier=hosted_web_0002`, `origin_context=web`. These are Checkout Studio inputs; current account API compatibility must be confirmed in Stripe sandbox (public documentation did not verify every new field). Do not silently drop unsupported parameters. No explicit Stripe API version or SDK is used; verify hosted_page against account API version.
+
+## Setup and next steps
+- Prices and test API keys already configured by owner; keep them on Render. No change to PayPal or Neon credentials.
+- POST /api/billing/stripe/checkout with authenticated owner and JSON {"plan_code":"starter"} (also pro, team). Returns hosted URL; no UI button yet. One persisted test reservation per owner, blocking repeats even after an uncertain API response; session ID stored in billing_stripe_pilot. Manual reconciliation required before clearing reservation; do not clear if subscription/payment exists. Existing nonterminal subscriptions block pilot. Not a global cross-provider concurrency guard.
+- No payment fulfillment, Stripe entitlement updates, webhook handler or portal yet. No customer payments allowed. Return URL alone never grants access. Next: signed webhook verification, event deduplication, retrieve sessions/subscriptions, persistent customer/subscription IDs, provider-wide checkout guard, portal, cancellation, renewals, UI and refunds. Existing backup/export does not include pilot table; Neon persistence via database.
+- Configure STRIPE_WEBHOOK_SECRET only after webhook route exists. Test card 4242 4242 4242 4242, future expiration, any valid-format CVC, sandbox only. Test delayed payment methods separately. Do not enable live payments.
+- Review Stripe payment methods (including PayPal eligibility) and portal settings separately.
+- References: https://docs.stripe.com/payments/checkout ; https://support.stripe.com ; https://docs.stripe.com/mcp
+
+## V21.18: Sandbox-Webhook und Inhaberportal
+- In Stripe Sandbox / Workbench einen Snapshot-Event-Endpunkt auf `https://DEINE-RENDER-DOMAIN/api/billing/stripe/webhook` einrichten.
+- Events: checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, checkout.session.expired, invoice.paid, invoice.payment_failed, customer.subscription.updated, customer.subscription.deleted, charge.refunded.
+- Signing secret als STRIPE_WEBHOOK_SECRET in Render hinterlegen. STRIPE_MODE=sandbox. Webhook kann bei STRIPE_ENABLED=false getestet werden.
+- Erst nach Prüfung, und ohne paralleles PayPal-Abo: STRIPE_ENABLED=true und STRIPE_CHECKOUT_PILOT=true für Inhabertest. Unklare Checkout-Vorgänge manuell abgleichen; kein automatischer Reset.
+- Ereignisse sind ein Journal, kein Zahlungsnachweis für Berechtigungen. Nicht zuordenbare Ereignisse bleiben ohne Besitzer; Reihenfolge und Wiederabgleich noch offen. Keine normalen Kunden, keine Live-Zahlungen, keine automatischen Erstattungen. Portal-Konfiguration in Stripe erforderlich.

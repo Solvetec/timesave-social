@@ -1,0 +1,73 @@
+"""Signed sandbox event journal and owner-only portal pilot. No entitlement writes."""
+import os, time, hmac, hashlib, json, re
+from urllib.parse import urlsplit
+import httpx
+from fastapi import Depends, HTTPException, Request
+
+EVENTS = {'checkout.session.completed','checkout.session.async_payment_succeeded','checkout.session.async_payment_failed','checkout.session.expired','invoice.paid','invoice.payment_failed','customer.subscription.updated','customer.subscription.deleted','charge.refunded'}
+
+def verify(body, header, secret, now=None):
+    try:
+        fields=[x.split('=',1) for x in header.split(',')]
+        ts=int(next(v for k,v in fields if k=='t'))
+        if abs((time.time() if now is None else now)-ts)>300: return False
+        digest=hmac.new(secret.encode(),str(ts).encode()+b'.'+body,hashlib.sha256).hexdigest()
+        return any(hmac.compare_digest(digest,v) for k,v in fields if k=='v1')
+    except (ValueError, StopIteration, TypeError): return False
+
+def pilot(user):
+    return user.get('id')=='owner' and user.get('auth_type')=='admin_token' and os.getenv('STRIPE_MODE')=='sandbox' and os.getenv('STRIPE_ENABLED','').lower()=='true' and os.getenv('STRIPE_CHECKOUT_PILOT','').lower()=='true'
+
+def record(db, event):
+    obj=event['data']['object']; kind=event['type']; eid=event['id']
+    if event.get('livemode') is not False or obj.get('livemode') is True: raise HTTPException(400,'Kein Sandbox-Ereignis.')
+    if kind not in EVENTS: return False
+    if not isinstance(eid,str) or not re.fullmatch(r'evt_[A-Za-z0-9_]+',eid): raise HTTPException(400,'Ungültige Event-ID.')
+    sid=obj.get('id') if kind.startswith('checkout.session.') else None
+    customer=obj.get('customer'); sub=obj.get('subscription')
+    if kind.startswith('customer.subscription.'): sub=obj.get('id')
+    row=None
+    if sid: row=db.execute('SELECT owner_id FROM billing_stripe_pilot WHERE session_id=?',(sid,)).fetchone()
+    elif isinstance(sub,str): row=db.execute('SELECT owner_id FROM billing_stripe_events WHERE subscription_id=? AND owner_id IS NOT NULL LIMIT 1',(sub,)).fetchone()
+    owner=row['owner_id'] if row else None
+    status=obj.get('payment_status') if sid else obj.get('status')
+    r=db.execute('INSERT INTO billing_stripe_events(event_id,event_type,event_created,owner_id,session_id,customer_id,subscription_id,payment_status) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(event_id) DO NOTHING RETURNING event_id',(eid,kind,int(event['created']),owner,sid,customer if isinstance(customer,str) else None,sub if isinstance(sub,str) else None,status if isinstance(status,str) else None)).fetchone()
+    return bool(r)
+
+def install(app,current_user,dbconn):
+    @app.post('/api/billing/stripe/webhook')
+    async def webhook(request:Request):
+        secret=os.getenv('STRIPE_WEBHOOK_SECRET','')
+        if os.getenv('STRIPE_MODE')!='sandbox' or not secret.startswith('whsec_'): raise HTTPException(503,'Sandbox-Webhook nicht konfiguriert.')
+        body=await request.body()
+        if len(body)>1024*1024 or not verify(body,request.headers.get('stripe-signature',''),secret): raise HTTPException(400,'Ungültige Signatur.')
+        try:
+            event=json.loads(body)
+            with dbconn() as db: inserted=record(db,event)
+        except (ValueError,KeyError,TypeError,AttributeError): raise HTTPException(400,'Ungültiges Ereignis.')
+        return {'received':True,'inserted':inserted}
+
+    @app.get('/api/billing/stripe/pilot-status')
+    def status(user:dict=Depends(current_user)):
+        if not pilot(user): return {'enabled':False}
+        with dbconn() as db:
+            row=db.execute('SELECT session_id,plan_code FROM billing_stripe_pilot WHERE owner_id=?',(user['id'],)).fetchone()
+            events=db.execute('SELECT event_type,payment_status,customer_id FROM billing_stripe_events WHERE owner_id=? ORDER BY event_created DESC,event_id DESC LIMIT 20',(user['id'],)).fetchall()
+        return {'enabled':True,'reserved':bool(row),'events':[{'type':r['event_type'],'status':r['payment_status']} for r in events],'portal_available':any(r['customer_id'] for r in events),'entitlements_granted':False}
+
+    @app.post('/api/billing/stripe/portal')
+    def portal(user:dict=Depends(current_user)):
+        if not pilot(user): raise HTTPException(403,'Nur Inhaber-Sandboxpilot.')
+        secret=os.getenv('STRIPE_SECRET_KEY',''); base=(os.getenv('STRIPE_RETURN_BASE') or os.getenv('PAYPAL_RETURN_BASE') or '').rstrip('/')
+        parsed=urlsplit(base)
+        if not secret.startswith('sk_test_') or parsed.scheme!='https' or not parsed.hostname or parsed.path or parsed.query or parsed.fragment or parsed.username or parsed.password: raise HTTPException(503,'Sandbox-Konfiguration fehlt.')
+        with dbconn() as db:
+            rows=db.execute("SELECT DISTINCT e.customer_id FROM billing_stripe_events e JOIN billing_stripe_pilot p ON p.session_id=e.session_id AND p.owner_id=e.owner_id WHERE p.owner_id=? AND e.customer_id IS NOT NULL",(user['id'],)).fetchall()
+        if len(rows)!=1 or not re.fullmatch(r'cus_[A-Za-z0-9]+',rows[0]['customer_id']): raise HTTPException(409,'Kein eindeutig zugeordneter Stripe-Kunde.')
+        try:
+            with httpx.Client(timeout=20,follow_redirects=False) as client:
+                r=client.post('https://api.stripe.com/v1/billing_portal/sessions',auth=(secret,''),data={'customer':rows[0]['customer_id'],'return_url':base+'/'})
+                r.raise_for_status(); result=r.json(); url=result['url']; p=urlsplit(url)
+                if result.get('livemode') is not False or p.scheme!='https' or p.hostname!='billing.stripe.com': raise ValueError()
+        except (httpx.HTTPError,ValueError,KeyError,TypeError): raise HTTPException(502,'Stripe-Portal konnte nicht geöffnet werden.')
+        return {'url':url}
