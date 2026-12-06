@@ -100,8 +100,27 @@
       text(card,'h3',plan.name); text(card,'strong',euro(plan.monthly_eur)+' / Monat'); text(card,'p',plan.description);
       if(stripe.enabled&&!stripe.reserved&&!blocked) button(card,'Mit Stripe abonnieren',()=>open('checkout',{plan_code:plan.code}));
     }
-    if(stripe.enabled&&stripe.reserved) button(panel,'Stripe-Status prüfen',async()=>{const r=await post('/api/billing/stripe/reconcile');toast(r.released?'Alter Stripe-Vorgang abgeschlossen. Du kannst erneut buchen.':'Stripe: '+r.status+' · '+r.payment_status);await loadBilling();});
-    if(stripe.enabled&&stripe.portal_available) button(panel,'Abonnement & Rechnungen verwalten',()=>open('portal',{}));
+    if(stripe.enabled&&stripe.reserved) {
+      const recovery=document.createElement('div'); panel.append(recovery);
+      const message=text(recovery,'p','Ein Stripe-Vorgang ist gespeichert. Du kannst den Zahlungsstatus prüfen.');
+      const actions=document.createElement('div'); recovery.append(actions);
+      actions.style.cssText='display:flex;flex-wrap:wrap;gap:8px;align-items:center';
+      const show=async()=>{
+        const r=await post('/api/billing/stripe/reconcile');
+        actions.replaceChildren();
+        if(r.released){toast('Alter Stripe-Vorgang abgeschlossen. Du kannst erneut buchen.');await loadBilling();return;}
+        if(r.status==='open'&&r.payment_status==='unpaid'){
+          message.textContent='Deine Zahlung wurde noch nicht abgeschlossen.';
+          button(actions,'Zahlung fortsetzen',async()=>{const result=await post('/api/billing/stripe/resume');if(result.url)location.assign(result.url);else await loadBilling();});
+          button(actions,'Zahlung abbrechen',async()=>{if(!confirm('Offenen Stripe-Checkout abbrechen? Danach kannst du erneut einen Tarif wählen.'))return;const result=await post('/api/billing/stripe/abort');toast(result.expired?'Checkout beendet.':'Stripe-Status erneut prüfen.');await loadBilling();});
+        }else if(r.status==='complete'){
+          message.textContent=r.payment_status==='paid'?'Zahlung bestätigt.':'Checkout abgeschlossen. Zahlungsbestätigung steht noch aus.';
+          if(stripe.portal_available)button(actions,'Abonnement & Rechnungen verwalten',()=>open('portal',{}));
+        }else message.textContent='Zahlungsstatus noch nicht eindeutig. Bitte erneut prüfen.';
+      };
+      button(recovery,'Stripe-Status prüfen',show);
+      try{await show();}catch(e){message.textContent='Stripe-Status konnte nicht geprüft werden. Bitte erneut versuchen.';}
+    }
     if(blocked) text(panel,'p','Ein direkter PayPal-Altvorgang muss vor einem neuen Stripe-Abonnement geklärt werden.');
     if(data.subscriptions?.length||data.checkout_guard) {
       const old=document.createElement('details'); old.className='v215-wide'; root.append(old); text(old,'summary','Bestehende PayPal-Testabos (Altbestand)');

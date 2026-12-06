@@ -132,6 +132,48 @@ def install(app,current_user,dbconn):
         granted=refresh(dbconn,user['id']) if customer_enabled() and not released else False
         return {'status':session.get('status'),'payment_status':session.get('payment_status'),'released':released,'entitlements_granted':granted}
 
+    def recover_checkout(user, cancel=False):
+        if not pilot(user): raise HTTPException(403,'Stripe-Sandboxpilot ist deaktiviert.')
+        secret=os.getenv('STRIPE_SECRET_KEY','').strip()
+        if not secret.startswith('sk_test_'): raise HTTPException(503,'Sandbox-Schlüssel fehlt.')
+        with dbconn() as db:
+            row=db.execute('SELECT session_id,request_id FROM billing_stripe_pilot WHERE owner_id=?',(user['id'],)).fetchone()
+        if not row or not identifier(row['session_id'],'cs_test_'):
+            raise HTTPException(409,'Keine eindeutig gespeicherte Stripe-Sitzung; Status prüfen.')
+        sid=row['session_id']; endpoint='https://api.stripe.com/v1/checkout/sessions/'+sid
+        def checked(response):
+            response.raise_for_status(); session=response.json()
+            if session.get('id')!=sid or session.get('livemode') is not False or session.get('client_reference_id')!=user['id'] or session.get('mode')!='subscription': raise ValueError()
+            return session
+        def unpaid_without_subscription(session):
+            return session.get('payment_status')=='unpaid' and session.get('subscription') is None
+        try:
+            with httpx.Client(timeout=20,follow_redirects=False) as client:
+                session=checked(client.get(endpoint,auth=(secret,'')))
+                if session.get('status')=='open' and unpaid_without_subscription(session):
+                    if not cancel:
+                        url=session.get('url'); parsed=urlsplit(url or '')
+                        if parsed.scheme!='https' or parsed.netloc!='checkout.stripe.com': raise ValueError()
+                        return {'url':url,'released':False}
+                    response=client.post(endpoint+'/expire',auth=(secret,''),headers={'Idempotency-Key':'expire-'+row['request_id']})
+                    # If completion raced with expiration, retrieve the authoritative state.
+                    session=checked(response) if response.is_success else checked(client.get(endpoint,auth=(secret,'')))
+            if session.get('status')!='expired' or not unpaid_without_subscription(session):
+                raise HTTPException(409,'Zahlung nicht abbrechbar oder fortsetzbar. Bitte Stripe-Status prüfen; möglicherweise läuft bereits eine Zahlung.')
+        except (httpx.HTTPError,ValueError,TypeError,AttributeError,KeyError):
+            raise HTTPException(502,'Stripe-Sitzung konnte nicht sicher geprüft werden. Keine neue Buchung freigegeben.')
+        with dbconn() as db:
+            released=bool(db.execute('DELETE FROM billing_stripe_pilot WHERE owner_id=? AND request_id=? AND session_id=? RETURNING owner_id',(user['id'],row['request_id'],sid)).fetchone())
+        return {'released':released,'expired':True}
+
+    @app.post('/api/billing/stripe/resume')
+    def resume(user:dict=Depends(current_user)):
+        return recover_checkout(user)
+
+    @app.post('/api/billing/stripe/abort')
+    def abort(user:dict=Depends(current_user)):
+        return recover_checkout(user,True)
+
     @app.get('/api/billing/stripe/pilot-status')
     def status(user:dict=Depends(current_user)):
         if not pilot(user): return {'enabled':False}

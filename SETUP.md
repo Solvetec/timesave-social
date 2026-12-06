@@ -1,3 +1,9 @@
+## V21.27 – Stripe Checkout Recovery (Sandbox)
+
+- Offene unbezahlte Checkout-Sitzungen können nach serverseitiger Prüfung fortgesetzt oder über Stripe ausdrücklich beendet werden. Erst bestätigte abgelaufene Sitzungen ohne Abonnement geben die lokale Reservierung frei.
+- Statusabgleich beim Öffnen des Abo-Menüs, deutsche Meldungen und umbrechende Schaltflächen. Abgeschlossene oder laufende verzögerte Zahlungen bleiben geschützt. Keine neuen Render-Variablen oder Datenbanktabellen.
+- Sandbox-Test: Starter öffnen, Browserfenster schließen, Abo-Menü erneut öffnen, Zahlung fortsetzen; danach erneut öffnen und Zahlung abbrechen, neuen Tarif wählen. Bei unklarer API-Antwort bleibt die Reservierung erhalten. Praktische Stripe-/Neon-Tests stehen aus.
+
 ## V21.24 – Rückerstattungsprüfung (Sandbox)
 
 - Signierte Rückerstattungsereignisse werden einem eindeutig lokal zugeordneten Stripe-Kunden zugewiesen, auch wenn sie vor dem Checkout-Ereignis eintreffen. Das Abo-Menü zeigt die notwendige manuelle Prüfung an.
