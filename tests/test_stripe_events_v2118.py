@@ -94,3 +94,18 @@ class StripeEventsTests(unittest.TestCase):
             self.assertIsNone(db.execute('SELECT * FROM billing_stripe_pilot').fetchone())
             self.assertIsNotNone(db.execute('SELECT * FROM billing_stripe_events').fetchone())
         db.close()
+
+    def test_refund_owner_and_early_delivery(self):
+        db=sqlite3.connect(':memory:'); db.row_factory=sqlite3.Row
+        db.executescript('CREATE TABLE billing_stripe_pilot(owner_id TEXT,session_id TEXT); CREATE TABLE billing_stripe_events(event_id TEXT PRIMARY KEY,event_type TEXT,event_created BIGINT,owner_id TEXT,session_id TEXT,customer_id TEXT,subscription_id TEXT,payment_status TEXT); INSERT INTO billing_stripe_pilot VALUES("alice","cs_test_abc");')
+        refund={'id':'evt_refund','type':'charge.refunded','created':1000,'livemode':False,'data':{'object':{'id':'ch_abc','customer':'cus_abc'}}}
+        record(db,refund)
+        self.assertIsNone(db.execute('SELECT owner_id FROM billing_stripe_events').fetchone()[0])
+        session={'id':'evt_checkout','type':'checkout.session.completed','created':1001,'livemode':False,'data':{'object':{'id':'cs_test_abc','customer':'cus_abc','subscription':'sub_abc','payment_status':'paid'}}}
+        record(db,session)
+        self.assertEqual(db.execute("SELECT owner_id FROM billing_stripe_events WHERE event_id='evt_refund'").fetchone()[0],'alice')
+        record(db,{**refund,'id':'evt_second'})
+        self.assertEqual(db.execute("SELECT owner_id FROM billing_stripe_events WHERE event_id='evt_second'").fetchone()[0],'alice')
+        record(db,{**refund,'id':'evt_unrelated','data':{'object':{'customer':'cus_other'}}})
+        self.assertIsNone(db.execute("SELECT owner_id FROM billing_stripe_events WHERE event_id='evt_unrelated'").fetchone()[0])
+        db.close()

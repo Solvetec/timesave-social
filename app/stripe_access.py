@@ -33,7 +33,7 @@ def verified_plan(subscription, invoice, customer, owner, now, previous=None):
     if invoice.get('id') != subscription.get('latest_invoice') or invoice.get('status') != 'paid' or invoice.get('amount_remaining') != 0 or invoice.get('currency') != 'eur':
         return None
     invoice_sub = invoice.get('subscription') or ((invoice.get('parent') or {}).get('subscription_details') or {}).get('subscription')
-    if invoice_sub != subscription.get('id') or invoice.get('paid_out_of_band'):
+    if invoice_sub != subscription.get('id') or invoice.get('paid_out_of_band') or invoice.get('post_payment_credit_notes_amount', 0) != 0:
         return None
     items=subscription.get('items') or {}; rows=items.get('data') or []
     if items.get('has_more') or len(rows)!=1: return None

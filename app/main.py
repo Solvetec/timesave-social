@@ -2660,7 +2660,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V21.23',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V21.24',lifespan=lifespan)
 
 
 @app.middleware('http')

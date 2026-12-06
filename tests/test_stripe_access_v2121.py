@@ -55,3 +55,9 @@ class StripeAccessTests(unittest.TestCase):
         self.inv.update(amount_paid=0,amount_due=50)
         previous={'subscription_id':'sub_test','customer_id':'cus_test','plan_code':'team','paid_until':200}
         self.assertIsNone(verified_plan(self.sub,self.inv,'cus_test','user',150,previous))
+
+    def test_post_payment_credit_note_requires_review(self):
+        self.inv['post_payment_credit_notes_amount']=100
+        self.assertIsNone(self.result())
+        self.inv['post_payment_credit_notes_amount']=0
+        self.assertEqual(self.result(),('pro',200))

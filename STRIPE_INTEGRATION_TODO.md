@@ -1,3 +1,10 @@
+## V21.24 – Rückerstattungsprüfung (Sandbox)
+
+- Signierte Rückerstattungsereignisse werden einem eindeutig lokal zugeordneten Stripe-Kunden zugewiesen, auch wenn sie vor dem Checkout-Ereignis eintreffen. Das Abo-Menü zeigt die notwendige manuelle Prüfung an.
+- Rechnungen mit nachträglichen Gutschriften (post_payment_credit_notes_amount ungleich null) werden nicht als neuer Berechtigungsnachweis akzeptiert. Bestehende Sperren bei charge.refunded bleiben bestehen. Keine automatische Auszahlung oder Wiederfreigabe.
+- Rückzahlungen ausschließlich im Stripe-Sandbox-Dashboard prüfen und gegebenenfalls manuell durchführen. Vorher Rechnung, ursprüngliche Zahlung, bisherige Rückzahlungen und bereits gewährte Kundenguthaben abgleichen, damit keine doppelte Erstattung entsteht. Eine negative Tarifwechselrechnung ist keine automatische Rückzahlung. Keine neuen Variablen oder Datenbanktabellen. Live-Betrieb gesperrt.
+- Direkte PayPal-Neubuchungen bleiben gesperrt; Altbestand und Historie bleiben erhalten. Praktische Stripe-/Neon-Tests und vollständige automatische Erstattungslogik offen.
+
 ## V21.23 – Stripe-Gutschriften (Sandbox)
 
 - Null-Euro-Rechnungen für Tarifwechsel werden nur mit bereits verifizierter Berechtigung desselben Kunden, Abos und Abrechnungsendes akzeptiert. Bei Upgrade muss Stripe ein ausreichendes Anfangsguthaben und einen positiven Rechnungsbetrag melden. Keine Freischaltung bei offenem Kleinbetrag oder unbelegter Erstbuchung. Positive Rechnungsposition für den neuen Tarif bleibt erforderlich.

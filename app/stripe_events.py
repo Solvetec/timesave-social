@@ -1,4 +1,4 @@
-"""Signed sandbox event journal and owner-only portal pilot. No entitlement writes."""
+"""Signed sandbox event journal, status reconciliation and customer portal."""
 import os, time, hmac, hashlib, json, re
 from urllib.parse import urlsplit
 import httpx
@@ -35,12 +35,20 @@ def record(db, event):
     row=None
     if sid: row=db.execute('SELECT owner_id FROM billing_stripe_pilot WHERE session_id=?',(sid,)).fetchone()
     elif isinstance(sub,str): row=db.execute('SELECT owner_id FROM billing_stripe_events WHERE subscription_id=? AND owner_id IS NOT NULL LIMIT 1',(sub,)).fetchone()
+    if kind=='charge.refunded' and isinstance(customer,str):
+        # Only attribute to a uniquely linked local checkout customer.
+        owners=db.execute('SELECT DISTINCT owner_id FROM billing_stripe_events WHERE customer_id=? AND owner_id IS NOT NULL AND session_id IS NOT NULL',(customer,)).fetchall()
+        row=owners[0] if len(owners)==1 else None
     owner=row['owner_id'] if row else None
     status=obj.get('payment_status') if sid else obj.get('status')
     r=db.execute('INSERT INTO billing_stripe_events(event_id,event_type,event_created,owner_id,session_id,customer_id,subscription_id,payment_status) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(event_id) DO NOTHING RETURNING event_id',(eid,kind,int(event['created']),owner,sid,customer if isinstance(customer,str) else None,sub if isinstance(sub,str) else None,status if isinstance(status,str) else None)).fetchone()
     # Associate earlier deliveries only using a known locally reserved checkout.
     if sid and owner and isinstance(sub,str) and isinstance(customer,str):
         db.execute("UPDATE billing_stripe_events SET owner_id=? WHERE owner_id IS NULL AND subscription_id=? AND customer_id=?",(owner,sub,customer))
+    if sid and owner and isinstance(customer,str):
+        owners=db.execute('SELECT DISTINCT owner_id FROM billing_stripe_events WHERE customer_id=? AND owner_id IS NOT NULL AND session_id IS NOT NULL',(customer,)).fetchall()
+        if len(owners)==1 and owners[0]['owner_id']==owner:
+            db.execute("UPDATE billing_stripe_events SET owner_id=? WHERE owner_id IS NULL AND customer_id=? AND event_type='charge.refunded'",(owner,customer))
     # A webhook may have arrived before checkout saved the session ID. Reconcile
     # on duplicate delivery too, without creating a second journal entry.
     if sid and owner:
@@ -124,7 +132,8 @@ def install(app,current_user,dbconn):
             row=db.execute('SELECT session_id,plan_code FROM billing_stripe_pilot WHERE owner_id=?',(user['id'],)).fetchone()
             events=db.execute('SELECT event_type,payment_status,customer_id FROM billing_stripe_events WHERE owner_id=? ORDER BY event_created DESC,event_id DESC LIMIT 20',(user['id'],)).fetchall()
             linked=db.execute('SELECT 1 FROM billing_stripe_events WHERE owner_id=? AND session_id=? AND customer_id IS NOT NULL LIMIT 1',(user['id'],row['session_id'])).fetchone() if row else None
-        return {'enabled':True,'reserved':bool(row),'events':[{'type':r['event_type'],'status':r['payment_status']} for r in events],'portal_available':bool(linked),'entitlements_granted':access_code(dbconn,user['id'])!='none'}
+            refund_review=db.execute("SELECT 1 FROM billing_stripe_events r JOIN billing_stripe_events c ON c.customer_id=r.customer_id WHERE r.event_type='charge.refunded' AND c.owner_id=? AND c.session_id=? LIMIT 1",(user['id'],row['session_id'])).fetchone() if row else None
+        return {'enabled':True,'reserved':bool(row),'events':[{'type':r['event_type'],'status':r['payment_status']} for r in events],'portal_available':bool(linked),'refund_review':bool(refund_review),'entitlements_granted':access_code(dbconn,user['id'])!='none'}
 
     @app.post('/api/billing/stripe/portal')
     def portal(user:dict=Depends(current_user)):

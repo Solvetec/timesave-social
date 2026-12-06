@@ -93,6 +93,7 @@
     text(panel,'strong','Stripe · Abonnements');
     text(panel,'p',stripe.enabled?'Sandbox-Testbetrieb · kein echtes Geld.':'Stripe-Testcheckout ist noch deaktiviert.');
     text(panel,'p','Berechtigungen: '+(data.entitlements?.label||'Keine Mitgliedschaft'));
+    if(stripe.refund_review) text(panel,'p','Rückerstattung erfasst · Zahlungsstatus muss manuell geprüft werden. Keine automatische Auszahlung aus einer Gutschrift.');
     const blocked=data.checkout_blocked;
     for(const plan of data.draft_plans||[]) {
       const card=document.createElement('section'); card.className='v215-membership'; root.append(card);
