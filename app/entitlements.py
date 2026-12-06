@@ -48,8 +48,11 @@ def access(dbconn, user):
                         grant=grants[0]; until=_date(grant['effective_at']); verified=_date(grant['checked_at'])
                         if grant['new_code'] in ('pro','team') and until and until==end and verified and now-timedelta(hours=24)<=verified<=now+timedelta(minutes=5):
                             code=grant['new_code']
+    if code == 'none' and user.get('id') != 'owner':
+        from app.stripe_access import access_code
+        code = access_code(dbconn,user['id'])
     return {'enforced':enabled(), 'plan_code':code, 'label':LABELS[code], 'features':sorted(FEATURES.get(code,set())), 'sandbox_only':True}
 
 def require(dbconn, user, feature):
     if enabled() and feature not in access(dbconn,user)['features']:
-        raise HTTPException(403, 'Diese Funktion benötigt ein passendes aktives Testabo. Bitte Tarif und PayPal-Status im Abo-Menü prüfen.')
+        raise HTTPException(403, 'Diese Funktion benötigt ein passendes aktives Testabo. Bitte Tarif und Zahlungsstatus im Abo-Menü prüfen.')

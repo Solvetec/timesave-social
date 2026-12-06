@@ -37,8 +37,9 @@ def install(app, current_user, dbconn):
     def checkout(req: CheckoutInput, user: dict = Depends(current_user)):
         if os.getenv('STRIPE_ENABLED','false').lower()!='true' or os.getenv('STRIPE_MODE')!='sandbox' or os.getenv('STRIPE_CHECKOUT_PILOT','false').lower()!='true':
             raise HTTPException(503,'Stripe-Testcheckout ist deaktiviert.')
-        if user.get('id')!='owner' or user.get('auth_type')!='admin_token':
-            raise HTTPException(403,'Nur Inhaber-Sandboxpilot; keine Kundenfreigabe.')
+        from app.stripe_access import customer_enabled
+        if not ((user.get('id')=='owner' and user.get('auth_type')=='admin_token') or (user.get('id')!='owner' and user.get('auth_type')=='session' and customer_enabled())):
+            raise HTTPException(403,'Stripe-Kundenpilot ist deaktiviert.')
         code = 'team' if req.plan_code=='business' else req.plan_code
         if code not in PRICE_KEYS:
             raise HTTPException(400,'Unbekannter Tarif.')

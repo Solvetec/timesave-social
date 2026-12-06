@@ -2,6 +2,8 @@
 import os, time, hmac, hashlib, json, re
 from urllib.parse import urlsplit
 import httpx
+from starlette.concurrency import run_in_threadpool
+from app.stripe_access import customer_enabled, refresh
 from fastapi import Depends, HTTPException, Request
 
 EVENTS = {'checkout.session.completed','checkout.session.async_payment_succeeded','checkout.session.async_payment_failed','checkout.session.expired','invoice.paid','invoice.payment_failed','customer.subscription.updated','customer.subscription.deleted','charge.refunded'}
@@ -16,7 +18,7 @@ def verify(body, header, secret, now=None):
     except (ValueError, StopIteration, TypeError): return False
 
 def pilot(user):
-    return user.get('id')=='owner' and user.get('auth_type')=='admin_token' and os.getenv('STRIPE_MODE')=='sandbox' and os.getenv('STRIPE_ENABLED','').lower()=='true' and os.getenv('STRIPE_CHECKOUT_PILOT','').lower()=='true'
+    return ((user.get('id')=='owner' and user.get('auth_type')=='admin_token') or (user.get('id')!='owner' and user.get('auth_type')=='session' and customer_enabled())) and os.getenv('STRIPE_MODE')=='sandbox' and os.getenv('STRIPE_ENABLED','').lower()=='true' and os.getenv('STRIPE_CHECKOUT_PILOT','').lower()=='true'
 
 def record(db, event):
     obj=event['data']['object']; kind=event['type']; eid=event['id']
@@ -56,11 +58,17 @@ def install(app,current_user,dbconn):
             event=json.loads(body)
             with dbconn() as db: inserted=record(db,event)
         except (ValueError,KeyError,TypeError,AttributeError): raise HTTPException(400,'Ungültiges Ereignis.')
+        if customer_enabled() and event['type'] in EVENTS:
+            def sync():
+                with dbconn() as db:
+                    rows=db.execute('SELECT DISTINCT owner_id FROM billing_stripe_events WHERE event_id=? AND owner_id IS NOT NULL',(event['id'],)).fetchall()
+                for row in rows: refresh(dbconn,row['owner_id'])
+            await run_in_threadpool(sync)
         return {'received':True,'inserted':inserted}
 
     @app.post('/api/billing/stripe/reconcile')
     def reconcile(user:dict=Depends(current_user)):
-        if not pilot(user): raise HTTPException(403,'Nur Inhaber-Sandboxpilot.')
+        if not pilot(user): raise HTTPException(403,'Stripe-Sandboxpilot ist deaktiviert.')
         secret=os.getenv('STRIPE_SECRET_KEY','')
         if not secret.startswith('sk_test_'): raise HTTPException(503,'Sandbox-Schlüssel fehlt.')
         with dbconn() as db:
@@ -83,7 +91,8 @@ def install(app,current_user,dbconn):
             released=False
             if session.get('status')=='expired' and session.get('payment_status')=='unpaid' and sub is None:
                 released=bool(db.execute('DELETE FROM billing_stripe_pilot WHERE owner_id=? AND request_id=? AND session_id=? RETURNING owner_id',(user['id'],row['request_id'],sid)).fetchone())
-        return {'status':session.get('status'),'payment_status':session.get('payment_status'),'released':released,'entitlements_granted':False}
+        granted=refresh(dbconn,user['id']) if customer_enabled() and not released else False
+        return {'status':session.get('status'),'payment_status':session.get('payment_status'),'released':released,'entitlements_granted':granted}
 
     @app.get('/api/billing/stripe/pilot-status')
     def status(user:dict=Depends(current_user)):
@@ -95,7 +104,7 @@ def install(app,current_user,dbconn):
 
     @app.post('/api/billing/stripe/portal')
     def portal(user:dict=Depends(current_user)):
-        if not pilot(user): raise HTTPException(403,'Nur Inhaber-Sandboxpilot.')
+        if not pilot(user): raise HTTPException(403,'Stripe-Sandboxpilot ist deaktiviert.')
         secret=os.getenv('STRIPE_SECRET_KEY',''); base=(os.getenv('STRIPE_RETURN_BASE') or os.getenv('PAYPAL_RETURN_BASE') or '').rstrip('/')
         parsed=urlsplit(base)
         if not secret.startswith('sk_test_') or parsed.scheme!='https' or not parsed.hostname or parsed.path or parsed.query or parsed.fragment or parsed.username or parsed.password: raise HTTPException(503,'Sandbox-Konfiguration fehlt.')

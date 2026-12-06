@@ -312,3 +312,6 @@ Grenzen: ein direktes Downgrade pro regulärer Sale-Zahlung. Beliebige Folgewech
 
 ### V21.20
 Keine neuen Pflichtvariablen. Stripe bleibt deaktiviert (`STRIPE_ENABLED=false`), bis ein gezielter Inhaber-Test freigegeben wird. Direkte PayPal-Neubuchungen sind gesperrt. Alte PayPal-Abos und Zahlungsdaten werden nicht gelöscht; Alt-Abos können weiterhin abgeglichen und gekündigt werden. Für PayPal über Stripe die Zahlungsmethode im Stripe-Dashboard prüfen.
+
+### V21.21 Stripe-Kundenpilot
+Standardmäßig aus (`STRIPE_CUSTOMER_PILOT=false`). Siehe STRIPE_INTEGRATION_TODO.md. Nur kontrollierte Sandbox-Tests; bestehende PayPal-Daten und Variablen behalten.

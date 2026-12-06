@@ -367,6 +367,10 @@ def init_db():
             event_id TEXT PRIMARY KEY, event_type TEXT NOT NULL, event_created BIGINT NOT NULL,
             owner_id TEXT, session_id TEXT, customer_id TEXT, subscription_id TEXT, payment_status TEXT
         );
+        CREATE TABLE IF NOT EXISTS billing_stripe_access (
+            owner_id TEXT PRIMARY KEY, subscription_id TEXT NOT NULL UNIQUE, customer_id TEXT NOT NULL UNIQUE,
+            plan_code TEXT NOT NULL, paid_until BIGINT NOT NULL, checked_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS billing_stripe_pilot (
             owner_id TEXT PRIMARY KEY, request_id TEXT NOT NULL UNIQUE, plan_code TEXT NOT NULL,
             created_at TEXT NOT NULL, session_id TEXT
@@ -2656,7 +2660,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V21.20',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V21.21',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -3862,7 +3866,7 @@ def _export_postgres_to_sqlite(snapshot: Path) -> None:
         'media', 'jobs', 'designs', 'settings', 'connections', 'oauth_states',
         'storykit_done', 'meta_sessions', 'meta_detached', 'cloud_media',
         'cloud_control', 'drafts', 'draft_media', 'users', 'user_sessions',
-        'invites', 'user_prefs', 'billing_subscriptions', 'billing_checkout_guard', 'billing_native_intents', 'billing_stripe_pilot', 'billing_stripe_events', 'billing_plan_changes', 'billing_payment_events', 'billing_upgrade_orders', 'billing_upgrade_refunds', 'billing_regular_refunds',
+        'invites', 'user_prefs', 'billing_subscriptions', 'billing_checkout_guard', 'billing_native_intents', 'billing_stripe_pilot', 'billing_stripe_events', 'billing_stripe_access', 'billing_plan_changes', 'billing_payment_events', 'billing_upgrade_orders', 'billing_upgrade_refunds', 'billing_regular_refunds',
     )
     with sqlite3.connect(snapshot) as dst:
         dst.execute('PRAGMA journal_mode=DELETE')

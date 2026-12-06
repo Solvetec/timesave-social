@@ -91,7 +91,7 @@
     const open=async(route,body)=>{const r=await post('/api/billing/stripe/'+route,body);location.assign(r.url);};
     const panel=document.createElement('section'); panel.className='v215-membership v215-wide'; root.append(panel);
     text(panel,'strong','Stripe · Abonnements');
-    text(panel,'p',stripe.enabled?'Sandbox-Inhabertest · kein echtes Geld.':'Stripe-Testcheckout ist noch deaktiviert.');
+    text(panel,'p',stripe.enabled?'Sandbox-Testbetrieb · kein echtes Geld.':'Stripe-Testcheckout ist noch deaktiviert.');
     text(panel,'p','Berechtigungen: '+(data.entitlements?.label||'Keine Mitgliedschaft'));
     const blocked=data.checkout_blocked;
     for(const plan of data.draft_plans||[]) {

@@ -138,3 +138,8 @@ Signaturprüfung, dedupliziertes Ereignisjournal, Inhaber-Testschaltflächen und
 - Serverseitige Sperre für neue direkte PayPal-Käufe und Tarifwechsel; alte Abwicklung, Webhooks und Historie bleiben erhalten.
 - Stripe-Checkout blockiert auch bei einem noch vorhandenen PayPal-Checkout-Guard.
 - Weiterhin ausschließlich Inhaberpilot. Stripe-Kundenrechte und vollständige Abrechnung noch nicht implementiert. Keine Live-Zahlungen.
+
+## V21.21 – Stripe-Kundenrechte (abgesicherter Sandbox-Teilausbau)
+- Neue persistente, kundenbezogene Stripe-Berechtigungen aus direkt abgefragter Subscription und bezahlter aktueller Rechnung, mit Preis-, Eigentümer- und Laufzeitprüfung.
+- Optionaler, standardmäßig deaktivierter Kundenpilot; manueller Statusabgleich und zugeordnete Webhooks aktualisieren Rechte. Keine Freischaltung allein durch Checkout-Rückleitung.
+- Geplante Kündigung bleibt bis zum bestätigten Periodenende aktiv; Erstattungen erfordern manuelle Prüfung. Unbezahlte oder nicht eindeutig zuordenbare Rechnungen schalten nicht frei. Kein automatischer Neuabschluss nach beendeter Subscription; kein Live-Betrieb.
