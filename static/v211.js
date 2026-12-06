@@ -290,6 +290,7 @@
         const note=document.createElement('p'); note.textContent='Testzahlungen ohne Kundenrechte. Bestehende PayPal-Abos verhindern einen neuen Stripe-Testabschluss.'; box.append(note);
         const button=(label,route,body)=>{const b=document.createElement('button');b.type='button';b.className='outline';b.textContent=label;b.onclick=async()=>{b.disabled=true;try{const r=await api('/api/billing/stripe/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});location.assign(r.url);}catch(e){toast(e.message,true);}finally{b.disabled=false;}};box.append(b);};
         if(!stripe.reserved) for(const [code,label] of [['starter','Starter · 19,99 €'],['pro','Pro · 24,99 €'],['team','Business · 49,99 €']]) button('Stripe-Test: '+label,'checkout',{plan_code:code});
+        if(stripe.reserved){const check=document.createElement('button');check.type='button';check.className='outline';check.textContent='Stripe-Status prüfen';check.onclick=async()=>{check.disabled=true;try{const r=await api('/api/billing/stripe/reconcile',{method:'POST'});toast('Stripe: '+r.status+' · '+r.payment_status+(r.released?' · Neuer Test möglich':''));if(r.released) location.reload();}catch(e){toast(e.message,true);}finally{check.disabled=false;}};box.append(check);}
         if(stripe.portal_available) button('Stripe-Kundenportal öffnen','portal',{});
         for(const e of stripe.events){const line=document.createElement('p');line.textContent=e.type+' · '+(e.status||'–');box.append(line);}
         root.append(box);

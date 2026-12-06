@@ -127,3 +127,8 @@ Inhaber kann ein separat bezahltes Upgrade im selben Abrechnungszeitraum auf den
 
 ## V21.18 – Stripe Sandbox Event Pilot
 Signaturprüfung, dedupliziertes Ereignisjournal, Inhaber-Testschaltflächen und persönliches Testportal. Keine automatische Rechtevergabe; direkte PayPal-Zahlungslogik unverändert.
+
+## V21.19 – Stripe Sandbox Statusabgleich
+- Früh eintreffende Rechnungsereignisse werden nach bekannter Checkout-Zuordnung nachträglich verknüpft; alte und neue Invoice-Subscription-Felder werden unterstützt.
+- Inhaber können den gespeicherten Checkout serverseitig bei Stripe prüfen. Nur eindeutig abgelaufene, unbezahlte Sitzungen ohne Abo geben den Testplatz frei.
+- Keine Kundenfreischaltung, kein automatischer Refund, keine Live-Zahlungen. PayPal bleibt unverändert.

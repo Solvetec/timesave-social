@@ -18,3 +18,39 @@ class StripeEventsTests(unittest.TestCase):
         e['id']='evt_other'; e['data']['object']['id']='cs_test_other'; self.assertTrue(record(db,e)); self.assertIsNone(db.execute('SELECT owner_id FROM billing_stripe_events WHERE event_id=?',('evt_other',)).fetchone()[0]); e['livemode']=True
         with self.assertRaises(HTTPException): record(db,e)
         db.close()
+
+    def test_out_of_order_invoice(self):
+        db=sqlite3.connect(':memory:'); db.row_factory=sqlite3.Row
+        db.executescript('CREATE TABLE billing_stripe_pilot(owner_id TEXT,session_id TEXT); CREATE TABLE billing_stripe_events(event_id TEXT PRIMARY KEY,event_type TEXT,event_created BIGINT,owner_id TEXT,session_id TEXT,customer_id TEXT,subscription_id TEXT,payment_status TEXT); INSERT INTO billing_stripe_pilot VALUES("owner","cs_test_abc");')
+        invoice={'id':'evt_invoice','type':'invoice.paid','created':1000,'livemode':False,'data':{'object':{'id':'in_abc','customer':'cus_abc','status':'paid','parent':{'subscription_details':{'subscription':'sub_abc'}}}}}
+        record(db,invoice)
+        self.assertIsNone(db.execute('SELECT owner_id FROM billing_stripe_events').fetchone()[0])
+        session={'id':'evt_session','type':'checkout.session.completed','created':1001,'livemode':False,'data':{'object':{'id':'cs_test_abc','customer':'cus_abc','subscription':'sub_abc','payment_status':'paid'}}}
+        record(db,session)
+        self.assertEqual(db.execute("SELECT owner_id FROM billing_stripe_events WHERE event_id='evt_invoice'").fetchone()[0],'owner')
+        db.close()
+
+    def test_reconcile_expired_only(self):
+        import os
+        from contextlib import contextmanager
+        from unittest.mock import patch
+        from fastapi import FastAPI
+        from app.stripe_events import install
+        db=sqlite3.connect(':memory:'); db.row_factory=sqlite3.Row
+        db.executescript('CREATE TABLE billing_stripe_pilot(owner_id TEXT,request_id TEXT,session_id TEXT); CREATE TABLE billing_stripe_events(owner_id TEXT,session_id TEXT,subscription_id TEXT,customer_id TEXT); INSERT INTO billing_stripe_pilot VALUES("owner","nonce","cs_test_abc");')
+        @contextmanager
+        def conn():
+            with db: yield db
+        app=FastAPI(); install(app,lambda:{},conn)
+        ep=next(r.endpoint for r in app.routes if r.path=='/api/billing/stripe/reconcile')
+        owner={'id':'owner','auth_type':'admin_token'}
+        env={'STRIPE_ENABLED':'true','STRIPE_MODE':'sandbox','STRIPE_CHECKOUT_PILOT':'true','STRIPE_SECRET_KEY':'sk_test_example'}
+        with patch.dict(os.environ,env,clear=True),patch('app.stripe_events.httpx.Client') as client:
+            response=client.return_value.__enter__.return_value.get.return_value
+            payload={'id':'cs_test_abc','livemode':False,'client_reference_id':'owner','mode':'subscription','status':'complete','payment_status':'unpaid','subscription':'sub_abc','customer':'cus_abc'}
+            response.json.return_value=payload
+            self.assertFalse(ep(owner)['released'])
+            response.json.return_value={**payload,'status':'expired','subscription':None}
+            self.assertTrue(ep(owner)['released'])
+            self.assertIsNone(db.execute('SELECT * FROM billing_stripe_pilot').fetchone())
+        db.close()

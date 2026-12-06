@@ -22,3 +22,6 @@ In [app/stripe_checkout.py](app/stripe_checkout.py): `ui_mode=hosted_page`, `bil
 - Signing secret als STRIPE_WEBHOOK_SECRET in Render hinterlegen. STRIPE_MODE=sandbox. Webhook kann bei STRIPE_ENABLED=false getestet werden.
 - Erst nach Prüfung, und ohne paralleles PayPal-Abo: STRIPE_ENABLED=true und STRIPE_CHECKOUT_PILOT=true für Inhabertest. Unklare Checkout-Vorgänge manuell abgleichen; kein automatischer Reset.
 - Ereignisse sind ein Journal, kein Zahlungsnachweis für Berechtigungen. Nicht zuordenbare Ereignisse bleiben ohne Besitzer; Reihenfolge und Wiederabgleich noch offen. Keine normalen Kunden, keine Live-Zahlungen, keine automatischen Erstattungen. Portal-Konfiguration in Stripe erforderlich.
+
+## V21.19 Statusabgleich
+Inhaber-Testmodus: „Stripe-Status prüfen“ fragt die gespeicherte Checkout-Sitzung direkt bei Stripe ab. Nur `expired` + `unpaid` + keine Subscription erlaubt einen neuen Test. Unklare Sitzungen ohne gespeicherte ID weiterhin manuell abgleichen. Kundenrechte, allgemeine Abonnementabrechnung und beidseitiger Doppelbuchungsschutz sind noch nicht umgesetzt. Webhook und Checkout im echten Sandbox-Konto prüfen. Für den gezielten Inhabertest müssen STRIPE_ENABLED und STRIPE_CHECKOUT_PILOT beide true sein; bis dahin false lassen.

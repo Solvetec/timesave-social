@@ -26,12 +26,23 @@ def record(db, event):
     sid=obj.get('id') if kind.startswith('checkout.session.') else None
     customer=obj.get('customer'); sub=obj.get('subscription')
     if kind.startswith('customer.subscription.'): sub=obj.get('id')
+    if kind.startswith('invoice.') and not sub:
+        sub=((obj.get('parent') or {}).get('subscription_details') or {}).get('subscription')
+    if isinstance(sub,dict): sub=sub.get('id')
+    if isinstance(customer,dict): customer=customer.get('id')
     row=None
     if sid: row=db.execute('SELECT owner_id FROM billing_stripe_pilot WHERE session_id=?',(sid,)).fetchone()
     elif isinstance(sub,str): row=db.execute('SELECT owner_id FROM billing_stripe_events WHERE subscription_id=? AND owner_id IS NOT NULL LIMIT 1',(sub,)).fetchone()
     owner=row['owner_id'] if row else None
     status=obj.get('payment_status') if sid else obj.get('status')
     r=db.execute('INSERT INTO billing_stripe_events(event_id,event_type,event_created,owner_id,session_id,customer_id,subscription_id,payment_status) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(event_id) DO NOTHING RETURNING event_id',(eid,kind,int(event['created']),owner,sid,customer if isinstance(customer,str) else None,sub if isinstance(sub,str) else None,status if isinstance(status,str) else None)).fetchone()
+    # Associate earlier deliveries only using a known locally reserved checkout.
+    if sid and owner and isinstance(sub,str) and isinstance(customer,str):
+        db.execute("UPDATE billing_stripe_events SET owner_id=? WHERE owner_id IS NULL AND subscription_id=? AND customer_id=?",(owner,sub,customer))
+    # A webhook may have arrived before checkout saved the session ID. Reconcile
+    # on duplicate delivery too, without creating a second journal entry.
+    if sid and owner:
+        db.execute("UPDATE billing_stripe_events SET owner_id=? WHERE session_id=? AND owner_id IS NULL",(owner,sid))
     return bool(r)
 
 def install(app,current_user,dbconn):
@@ -46,6 +57,33 @@ def install(app,current_user,dbconn):
             with dbconn() as db: inserted=record(db,event)
         except (ValueError,KeyError,TypeError,AttributeError): raise HTTPException(400,'Ungültiges Ereignis.')
         return {'received':True,'inserted':inserted}
+
+    @app.post('/api/billing/stripe/reconcile')
+    def reconcile(user:dict=Depends(current_user)):
+        if not pilot(user): raise HTTPException(403,'Nur Inhaber-Sandboxpilot.')
+        secret=os.getenv('STRIPE_SECRET_KEY','')
+        if not secret.startswith('sk_test_'): raise HTTPException(503,'Sandbox-Schlüssel fehlt.')
+        with dbconn() as db:
+            row=db.execute('SELECT session_id,request_id FROM billing_stripe_pilot WHERE owner_id=?',(user['id'],)).fetchone()
+        if not row or not re.fullmatch(r'cs_test_[A-Za-z0-9_]+',row['session_id'] or ''):
+            raise HTTPException(409,'Keine eindeutig gespeicherte Checkout-Sitzung; manuell abgleichen.')
+        sid=row['session_id']
+        try:
+            with httpx.Client(timeout=20,follow_redirects=False) as client:
+                resp=client.get('https://api.stripe.com/v1/checkout/sessions/'+sid,auth=(secret,''))
+                resp.raise_for_status(); session=resp.json()
+            if session.get('id')!=sid or session.get('livemode') is not False or session.get('client_reference_id')!=user['id'] or session.get('mode')!='subscription': raise ValueError()
+        except (httpx.HTTPError,ValueError,TypeError,AttributeError): raise HTTPException(502,'Stripe-Sitzung konnte nicht sicher geprüft werden.')
+        sub=session.get('subscription'); customer=session.get('customer')
+        with dbconn() as db:
+            db.execute('UPDATE billing_stripe_events SET owner_id=? WHERE session_id=? AND owner_id IS NULL',(user['id'],sid))
+            if isinstance(sub,str) and isinstance(customer,str):
+                db.execute('UPDATE billing_stripe_events SET owner_id=? WHERE subscription_id=? AND customer_id=? AND owner_id IS NULL',(user['id'],sub,customer))
+            # Never release a completed, unpaid, uncertain or subscribed checkout.
+            released=False
+            if session.get('status')=='expired' and session.get('payment_status')=='unpaid' and sub is None:
+                released=bool(db.execute('DELETE FROM billing_stripe_pilot WHERE owner_id=? AND request_id=? AND session_id=? RETURNING owner_id',(user['id'],row['request_id'],sid)).fetchone())
+        return {'status':session.get('status'),'payment_status':session.get('payment_status'),'released':released,'entitlements_granted':False}
 
     @app.get('/api/billing/stripe/pilot-status')
     def status(user:dict=Depends(current_user)):
