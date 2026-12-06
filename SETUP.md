@@ -331,3 +331,6 @@ Standardmäßig aus (`STRIPE_CUSTOMER_PILOT=false`). Siehe STRIPE_INTEGRATION_TO
 
 ### V21.22
 Keine neuen Render-Variablen. Wiederbuchung nach endgültigem Stripe-Vertragsende über „Stripe-Status prüfen“. Weiterhin nur Sandbox; siehe STRIPE_INTEGRATION_TODO.md.
+
+### V21.25 Sandbox-Abnahme
+Siehe STRIPE_INTEGRATION_TODO.md, Abschnitt V21.25. Keine neuen Environment-Variablen. Kundenportal überprüft Checkout direkt bei Stripe. Bestehende PayPal-Altbestände nicht löschen. Keine Live-Freigabe.

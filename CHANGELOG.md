@@ -162,3 +162,8 @@ Signaturprüfung, dedupliziertes Ereignisjournal, Inhaber-Testschaltflächen und
 - Alte Ereignisse bleiben erhalten; die alte Berechtigung wird beim Freigeben entfernt.
 - Portalverfügbarkeit bezieht sich auf die aktuelle Checkout-Sitzung, nicht auf historische Ereignisse.
 - Keine automatische Rückzahlung; bestehende Sicherheitsgrenzen bleiben aktiv.
+
+## V21.25 – Stripe Portal- und Webhook-Absicherung (Sandbox)
+- Kundenportal überprüft die lokal reservierte Checkout-Sitzung direkt bei Stripe; kein Checkout-Webhook als Voraussetzung. Fremde, offene und Live-Sitzungen werden abgelehnt.
+- Rechnungsereignisse werden anhand von Kunden- UND Abonnement-ID eindeutig zugeordnet; bei fehlendem Checkout-Ereignis kann ein bereits serverseitig verifizierter Berechtigungsdatensatz zur Zuordnung dienen.
+- Keine Änderung an PayPal-Altbestand, Tarifpreisen oder Live-Sperren. Keine automatische Auszahlung. Praktische Sandbox-Tests weiterhin erforderlich.

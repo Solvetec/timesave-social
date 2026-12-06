@@ -34,7 +34,9 @@ def record(db, event):
     if isinstance(customer,dict): customer=customer.get('id')
     row=None
     if sid: row=db.execute('SELECT owner_id FROM billing_stripe_pilot WHERE session_id=?',(sid,)).fetchone()
-    elif isinstance(sub,str): row=db.execute('SELECT owner_id FROM billing_stripe_events WHERE subscription_id=? AND owner_id IS NOT NULL LIMIT 1',(sub,)).fetchone()
+    elif isinstance(sub,str) and isinstance(customer,str):
+        owners=db.execute('SELECT DISTINCT owner_id FROM billing_stripe_events WHERE subscription_id=? AND customer_id=? AND owner_id IS NOT NULL',(sub,customer)).fetchall()
+        row=owners[0] if len(owners)==1 else None
     if kind=='charge.refunded' and isinstance(customer,str):
         # Only attribute to a uniquely linked local checkout customer.
         owners=db.execute('SELECT DISTINCT owner_id FROM billing_stripe_events WHERE customer_id=? AND owner_id IS NOT NULL AND session_id IS NOT NULL',(customer,)).fetchall()
@@ -76,7 +78,12 @@ def install(app,current_user,dbconn):
         if len(body)>1024*1024 or not verify(body,request.headers.get('stripe-signature',''),secret): raise HTTPException(400,'Ungültige Signatur.')
         try:
             event=json.loads(body)
-            with dbconn() as db: inserted=record(db,event)
+            with dbconn() as db:
+                inserted=record(db,event)
+                if event['type'] in EVENTS:
+                    db.execute('''UPDATE billing_stripe_events SET owner_id=(SELECT a.owner_id FROM billing_stripe_access a
+                        WHERE a.customer_id=billing_stripe_events.customer_id AND (a.subscription_id=billing_stripe_events.subscription_id OR billing_stripe_events.event_type='charge.refunded'))
+                        WHERE event_id=? AND owner_id IS NULL AND session_id IS NULL''',(event['id'],))
         except (ValueError,KeyError,TypeError,AttributeError): raise HTTPException(400,'Ungültiges Ereignis.')
         if customer_enabled() and event['type'] in EVENTS:
             def sync():
@@ -131,9 +138,8 @@ def install(app,current_user,dbconn):
         with dbconn() as db:
             row=db.execute('SELECT session_id,plan_code FROM billing_stripe_pilot WHERE owner_id=?',(user['id'],)).fetchone()
             events=db.execute('SELECT event_type,payment_status,customer_id FROM billing_stripe_events WHERE owner_id=? ORDER BY event_created DESC,event_id DESC LIMIT 20',(user['id'],)).fetchall()
-            linked=db.execute('SELECT 1 FROM billing_stripe_events WHERE owner_id=? AND session_id=? AND customer_id IS NOT NULL LIMIT 1',(user['id'],row['session_id'])).fetchone() if row else None
             refund_review=db.execute("SELECT 1 FROM billing_stripe_events r JOIN billing_stripe_events c ON c.customer_id=r.customer_id WHERE r.event_type='charge.refunded' AND c.owner_id=? AND c.session_id=? LIMIT 1",(user['id'],row['session_id'])).fetchone() if row else None
-        return {'enabled':True,'reserved':bool(row),'events':[{'type':r['event_type'],'status':r['payment_status']} for r in events],'portal_available':bool(linked),'refund_review':bool(refund_review),'entitlements_granted':access_code(dbconn,user['id'])!='none'}
+        return {'enabled':True,'reserved':bool(row),'events':[{'type':r['event_type'],'status':r['payment_status']} for r in events],'portal_available':bool(row and identifier(row['session_id'],'cs_test_')),'refund_review':bool(refund_review),'entitlements_granted':access_code(dbconn,user['id'])!='none'}
 
     @app.post('/api/billing/stripe/portal')
     def portal(user:dict=Depends(current_user)):
@@ -142,12 +148,19 @@ def install(app,current_user,dbconn):
         parsed=urlsplit(base)
         if not secret.startswith('sk_test_') or parsed.scheme!='https' or not parsed.hostname or parsed.path or parsed.query or parsed.fragment or parsed.username or parsed.password: raise HTTPException(503,'Sandbox-Konfiguration fehlt.')
         with dbconn() as db:
-            rows=db.execute("SELECT DISTINCT e.customer_id FROM billing_stripe_events e JOIN billing_stripe_pilot p ON p.session_id=e.session_id AND p.owner_id=e.owner_id WHERE p.owner_id=? AND e.customer_id IS NOT NULL",(user['id'],)).fetchall()
-        if len(rows)!=1 or not re.fullmatch(r'cus_[A-Za-z0-9]+',rows[0]['customer_id']): raise HTTPException(409,'Kein eindeutig zugeordneter Stripe-Kunde.')
+            row=db.execute('SELECT session_id FROM billing_stripe_pilot WHERE owner_id=?',(user['id'],)).fetchone()
+        if not row or not identifier(row['session_id'],'cs_test_'):
+            raise HTTPException(409,'Keine eindeutig gespeicherte Stripe-Sitzung.')
         try:
             with httpx.Client(timeout=20,follow_redirects=False) as client:
-                r=client.post('https://api.stripe.com/v1/billing_portal/sessions',auth=(secret,''),data={'customer':rows[0]['customer_id'],'return_url':base+'/'})
+                r=client.get('https://api.stripe.com/v1/checkout/sessions/'+row['session_id'],auth=(secret,''))
+                r.raise_for_status(); session=r.json()
+                if session.get('id')!=row['session_id'] or session.get('livemode') is not False or session.get('client_reference_id')!=user['id'] or session.get('mode')!='subscription': raise ValueError()
+                customer=session.get('customer')
+                if session.get('status')!='complete' or not identifier(customer,'cus_') or not identifier(session.get('subscription'),'sub_'):
+                    raise HTTPException(409,'Der Stripe-Checkout ist noch nicht abgeschlossen.')
+                r=client.post('https://api.stripe.com/v1/billing_portal/sessions',auth=(secret,''),data={'customer':customer,'return_url':base+'/'})
                 r.raise_for_status(); result=r.json(); url=result['url']; p=urlsplit(url)
                 if result.get('livemode') is not False or p.scheme!='https' or p.hostname!='billing.stripe.com': raise ValueError()
-        except (httpx.HTTPError,ValueError,KeyError,TypeError): raise HTTPException(502,'Stripe-Portal konnte nicht geöffnet werden.')
+        except (httpx.HTTPError,ValueError,KeyError,TypeError,AttributeError): raise HTTPException(502,'Stripe-Portal konnte nicht sicher geöffnet werden.')
         return {'url':url}

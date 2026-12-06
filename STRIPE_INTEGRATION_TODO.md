@@ -49,3 +49,10 @@ Stripe ist der einzige neue Checkout. PayPal als Stripe-Zahlungsmethode muss im 
 
 ### V21.22: Wiederbuchung testen
 Nach Ablauf eines gekündigten Abos oder terminalem `incomplete_expired` im Abo-Menü Stripe-Status prüfen. Erst nach serverseitiger Bestätigung und Ablauf einer gespeicherten Restlaufzeit wird eine neue Buchung angeboten. Ereignisjournal bleibt erhalten. Aktive, pausierte oder ungeklärte Abos werden nicht freigegeben. Keine neuen Variablen. Stripe bleibt standardmäßig deaktiviert. Sofortige Erstattungen und Kunden-Gutschriften benötigen weitere Tests/Implementierung; keine Live-Freigabe.
+
+## V21.25 – Praktischer Sandbox-Test
+1. ZIP deployen, zunächst STRIPE_ENABLED=false beibehalten. Webhook-Ziel und whsec_-Schlüssel prüfen.
+2. Nur für einen kontrollierten Inhabertest: bestehende direkte PayPal-Testabos vorher klären; STRIPE_ENABLED=true, STRIPE_CHECKOUT_PILOT=true, STRIPE_CUSTOMER_PILOT=false, STRIPE_MODE=sandbox.
+3. Starter mit Stripe-Testkarte 4242 4242 4242 4242, künftigem Ablaufdatum und Test-CVC buchen. Webhook-Zustellung und Statusabgleich prüfen. Kundenportal öffnen und Tarifwechsel/Kündigung prüfen.
+4. Erst danach kontrollierter normaler Testkunde mit STRIPE_CUSTOMER_PILOT=true und TIMESAVE_SANDBOX_ENTITLEMENTS=true; keine öffentliche Freigabe. SEPA ausstehend/erfolgreich/fehlgeschlagen separat prüfen, ebenso PayPal-Verfügbarkeit innerhalb Stripe.
+5. Nach Tests Pilotvariablen wieder deaktivieren. Keine Live-Zahlungen. Automatische tatsächliche Erstattungen und Wiederfreigabe nach Refund sind weiterhin offen; Gutschriften nicht doppelt auszahlen.

@@ -109,3 +109,37 @@ class StripeEventsTests(unittest.TestCase):
         record(db,{**refund,'id':'evt_unrelated','data':{'object':{'customer':'cus_other'}}})
         self.assertIsNone(db.execute("SELECT owner_id FROM billing_stripe_events WHERE event_id='evt_unrelated'").fetchone()[0])
         db.close()
+
+    def test_invoice_requires_matching_customer(self):
+        db=sqlite3.connect(':memory:'); db.row_factory=sqlite3.Row
+        db.executescript('CREATE TABLE billing_stripe_pilot(owner_id TEXT,session_id TEXT); CREATE TABLE billing_stripe_events(event_id TEXT PRIMARY KEY,event_type TEXT,event_created BIGINT,owner_id TEXT,session_id TEXT,customer_id TEXT,subscription_id TEXT,payment_status TEXT); INSERT INTO billing_stripe_pilot VALUES("alice","cs_test_abc");')
+        record(db,{'id':'evt_checkout','type':'checkout.session.completed','created':1000,'livemode':False,'data':{'object':{'id':'cs_test_abc','customer':'cus_abc','subscription':'sub_abc'}}})
+        record(db,{'id':'evt_wrong','type':'invoice.paid','created':1001,'livemode':False,'data':{'object':{'customer':'cus_wrong','subscription':'sub_abc','status':'paid'}}})
+        self.assertIsNone(db.execute("SELECT owner_id FROM billing_stripe_events WHERE event_id='evt_wrong'").fetchone()[0])
+        db.close()
+
+    def test_portal_without_checkout_event(self):
+        from contextlib import contextmanager
+        from unittest.mock import patch
+        from fastapi import FastAPI
+        from app.stripe_events import install
+        db=sqlite3.connect(':memory:'); db.row_factory=sqlite3.Row
+        db.executescript('CREATE TABLE billing_stripe_pilot(owner_id TEXT,session_id TEXT); INSERT INTO billing_stripe_pilot VALUES("owner","cs_test_abc");')
+        @contextmanager
+        def conn(): yield db
+        app=FastAPI(); install(app,lambda:{},conn)
+        ep=next(r.endpoint for r in app.routes if r.path=='/api/billing/stripe/portal')
+        env={'STRIPE_ENABLED':'true','STRIPE_MODE':'sandbox','STRIPE_CHECKOUT_PILOT':'true','STRIPE_SECRET_KEY':'sk_test_example','STRIPE_RETURN_BASE':'https://example.com'}
+        session={'id':'cs_test_abc','livemode':False,'client_reference_id':'owner','mode':'subscription','status':'complete','subscription':'sub_abc','customer':'cus_abc'}
+        with patch.dict('os.environ',env,clear=True),patch('app.stripe_events.httpx.Client') as client:
+            c=client.return_value.__enter__.return_value
+            c.get.return_value.json.return_value=session
+            c.post.return_value.json.return_value={'livemode':False,'url':'https://billing.stripe.com/test'}
+            user={'id':'owner','auth_type':'admin_token'}
+            self.assertEqual(ep(user)['url'],'https://billing.stripe.com/test')
+            c.post.assert_called_once()
+            for change in ({'client_reference_id':'other'},{'status':'open'},{'livemode':True}):
+                c.get.return_value.json.return_value={**session,**change}
+                with self.assertRaises(HTTPException): ep(user)
+            c.post.assert_called_once()
+        db.close()
