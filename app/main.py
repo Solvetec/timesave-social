@@ -4530,21 +4530,21 @@ async def _render_video_studio(req, user, progress):
     # Match export and preview by fitting to the selected canvas.
     if req.background_mode == 'solid':
         c=req.background_color.lstrip('#')
-        base = (f'{transform}scale={w}:{h}:force_original_aspect_ratio=decrease,'
+        base = (f'{transform}scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,'
                 f'pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=0x{c},setsar=1,{filters[req.filter]}')
     elif req.background_mode == 'blur':
         # Two input streams: a blurred full-bleed copy behind the sharp, uncropped video.
         # The optional soundtrack is still mapped directly from the original file.
         base = (f'{transform}split=2[blur_src][front_src];'
-                f'[blur_src]scale={w}:{h}:force_original_aspect_ratio=increase,'
+                f'[blur_src]scale={w}:{h}:force_original_aspect_ratio=increase:force_divisible_by=2,'
                 f'crop={w}:{h},boxblur=16:2[blurred];'
-                f'[front_src]scale={w}:{h}:force_original_aspect_ratio=decrease[sharp];'
+                f'[front_src]scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2[sharp];'
                 f'[blurred][sharp]overlay=(W-w)/2:(H-h)/2,setsar=1,{filters[req.filter]}')
     else:
-        base = f'{transform}scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1,{filters[req.filter]}'
+        base = f'{transform}scale={w}:{h}:force_original_aspect_ratio=increase:force_divisible_by=2,crop={w}:{h},setsar=1,{filters[req.filter]}'
     if req.motion == 'zoom' and not is_video and req.background_mode == 'cover':
-        zw, zh = int(w*1.15), int(h*1.15)
-        base = (f'{transform}scale={zw}:{zh}:force_original_aspect_ratio=increase,'
+        zw, zh = int(w*1.15)//2*2, int(h*1.15)//2*2
+        base = (f'{transform}scale={zw}:{zh}:force_original_aspect_ratio=increase:force_divisible_by=2,'
                 f'crop={zw}:{zh},setsar=1,'
                 f"zoompan=z='min(zoom+0.0007,1.12)':d=1:s={w}x{h}:fps=25,{filters[req.filter]}")
     base += ',fps=25,format=yuv420p,setpts=PTS-STARTPTS'

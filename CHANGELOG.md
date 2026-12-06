@@ -1,3 +1,11 @@
+## V21.30 – Video Studio Stabilität
+
+- Metadaten und Zeitregler vor dem Medienwechsel zurücksetzen; keine nachträgliche Überschreibung der Videodauer.
+- Scrubber-Eingaben pro Animationsframe bündeln und bei Quellenwechsel verwerfen.
+- Schwarze Textboxfarbe korrekt darstellen.
+- FFmpeg-Skalierung und Zoom-Zwischengrößen auf gerade Pixelmaße begrenzen.
+- 64 Python-Tests und 8 FFmpeg-Format-Smoke-Tests erfolgreich; kein Browser- oder Render-Praxistest.
+
 ## V21.28 – Smart Abo-Dashboard (Sandbox)
 
 - Aktueller Tarif aus Stripe-Abonnement statt ursprünglicher Checkout-Auswahl, Abonnementstatus, letzte Rechnung, Monatsbetrag und Periodenende bzw. Kündigungstermin. Bis zu zehn aktuelle Rechnungen mit Status und Betrag. Historische PayPal-Daten bleiben gespeichert, Altbestandsmenü nur bei Blockade sichtbar.

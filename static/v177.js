@@ -219,9 +219,9 @@ function v177PaintOverlay() {
     overlay.style.transform = 'translate(-50%, -50%) scale(' + ((active.text_scale ?? 100) / 100) + ')';
     const alpha = Math.max(0, Math.min(1, (active.box_opacity ?? 78) / 100));
     const bHex = (active.box_color || '#0f1b33').replace('#', '');
-    const br = parseInt(bHex.slice(0, 2), 16) || 15;
-    const bg = parseInt(bHex.slice(2, 4), 16) || 27;
-    const bb = parseInt(bHex.slice(4, 6), 16) || 51;
+    const br = Number.isFinite(parseInt(bHex.slice(0, 2), 16)) ? parseInt(bHex.slice(0, 2), 16) : 15;
+    const bg = Number.isFinite(parseInt(bHex.slice(2, 4), 16)) ? parseInt(bHex.slice(2, 4), 16) : 27;
+    const bb = Number.isFinite(parseInt(bHex.slice(4, 6), 16)) ? parseInt(bHex.slice(4, 6), 16) : 51;
     overlay.style.background = `rgba(${br}, ${bg}, ${bb}, ${alpha.toFixed(2)})`;
   }
   if (badgeEl) {
@@ -252,16 +252,19 @@ $('v9VideoFormat')?.addEventListener('change', v177PaintOverlay);
 
 const v177PrevChooseSource = v9ChooseVideoSource;
 v9ChooseVideoSource = async function() {
-  const prior = v9LoadedSource;
-  await v177PrevChooseSource();
-  if(prior && prior === v9LoadedSource && prior === $('v9VideoSource')?.value) { v177PaintOverlay(); return; }
   const id = $('v9VideoSource')?.value;
+  if (id && id === v9LoadedSource && v9VideoPreviewURL) { v177PaintOverlay(); return; }
   const item = media.find(m => m.id === id);
   v177State.isVideo = item?.mime === 'video/mp4';
   v177State.duration = 0;
+  if ($('v177ClockNow')) $('v177ClockNow').textContent = '0:00';
+  if ($('v177ClockTotal')) $('v177ClockTotal').textContent = '0:00';
+  if ($('v177Scrubber')) { $('v177Scrubber').max = '1'; $('v177Scrubber').value = '0'; }
   v177UpdateLengthPanels();
   if ($('v177LengthInfo')) $('v177LengthInfo').textContent = item ? (v177State.isVideo ? 'Lade Videodauer …' : 'Foto ausgewählt') : 'Video auswählen';
   v177RenderTimeline();
+  await v177PrevChooseSource();
+  if ($('v9VideoSource')?.value !== id) return;
   v177PaintOverlay();
 };
 
@@ -292,7 +295,17 @@ $('v177PlayPause')?.addEventListener('click', () => {
 });
 $('v177Back5')?.addEventListener('click', () => { if (v177Vid && v177State.isVideo) v177Vid.currentTime = Math.max(0, v177Vid.currentTime - 5); });
 $('v177Next5')?.addEventListener('click', () => { if (v177Vid && v177State.isVideo) v177Vid.currentTime = Math.min(v177State.duration || 0, v177Vid.currentTime + 5); });
-$('v177Scrubber')?.addEventListener('input', () => { if (v177Vid && v177State.isVideo) v177Vid.currentTime = Number($('v177Scrubber').value) || 0; });
+let v177SeekFrame = 0;
+$('v177Scrubber')?.addEventListener('input', () => {
+  const target = Number($('v177Scrubber').value) || 0;
+  const source = v177Vid?.currentSrc;
+  cancelAnimationFrame(v177SeekFrame);
+  v177SeekFrame = requestAnimationFrame(() => {
+    if (v177Vid && v177State.isVideo && source && source === v177Vid.currentSrc && Number.isFinite(v177Vid.duration)) {
+      v177Vid.currentTime = Math.min(v177Vid.duration, Math.max(0, target));
+    }
+  });
+});
 
 document.querySelectorAll('input[name="v177LengthMode"]').forEach(r => r.addEventListener('change', v177UpdateLengthPanels));
 $('v177PhotoSeconds')?.addEventListener('input', () => { v177UpdateLengthPanels(); v177RenderTimeline(); });
