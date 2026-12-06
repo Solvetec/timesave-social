@@ -1,3 +1,8 @@
+## V21.28 – Smart Abo-Dashboard (Sandbox)
+
+- Aktueller Tarif aus Stripe-Abonnement statt ursprünglicher Checkout-Auswahl, Abonnementstatus, letzte Rechnung, Monatsbetrag und Periodenende bzw. Kündigungstermin. Bis zu zehn aktuelle Rechnungen mit Status und Betrag. Historische PayPal-Daten bleiben gespeichert, Altbestandsmenü nur bei Blockade sichtbar.
+- Read-only Endpunkt mit Sandbox- und Kontozuordnungsprüfung; keine Änderung an Zahlungs- oder Berechtigungslogik. Keine neuen Variablen. Praktischer Stripe-/Neon- und Browsertest offen.
+
 ## V21.27 – Stripe Checkout Recovery (Sandbox)
 
 - Offene unbezahlte Checkout-Sitzungen können nach serverseitiger Prüfung fortgesetzt oder über Stripe ausdrücklich beendet werden. Erst bestätigte abgelaufene Sitzungen ohne Abonnement geben die lokale Reservierung frei.

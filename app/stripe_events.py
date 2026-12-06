@@ -174,6 +174,30 @@ def install(app,current_user,dbconn):
     def abort(user:dict=Depends(current_user)):
         return recover_checkout(user,True)
 
+    @app.get('/api/billing/stripe/dashboard')
+    def dashboard(user:dict=Depends(current_user)):
+        if not pilot(user): raise HTTPException(403,'Stripe-Sandboxpilot ist deaktiviert.')
+        secret=os.getenv('STRIPE_SECRET_KEY','')
+        if not secret.startswith('sk_test_'): raise HTTPException(503,'Sandbox-Schlüssel fehlt.')
+        with dbconn() as db:
+            row=db.execute('SELECT session_id FROM billing_stripe_pilot WHERE owner_id=?',(user['id'],)).fetchone()
+        if not row or not identifier(row['session_id'],'cs_test_'): raise HTTPException(409,'Keine Stripe-Sitzung.')
+        from app.stripe_dashboard import snapshot
+        try:
+            with httpx.Client(timeout=12,follow_redirects=False) as client:
+                def get(path,params=None):
+                    r=client.get('https://api.stripe.com/v1/'+path,auth=(secret,''),params=params); r.raise_for_status(); return r.json()
+                session=get('checkout/sessions/'+row['session_id'])
+                if session.get('id')!=row['session_id'] or session.get('livemode') is not False or session.get('client_reference_id')!=user['id'] or session.get('mode')!='subscription': raise ValueError()
+                if session.get('status')!='complete': return {'pending':True}
+                sub=session.get('subscription'); customer=session.get('customer')
+                if not identifier(sub,'sub_') or not identifier(customer,'cus_'): raise ValueError()
+                subscription=get('subscriptions/'+sub)
+                invoices=get('invoices',{'subscription':sub,'customer':customer,'limit':10})
+                return snapshot(session,subscription,invoices,user['id'])
+        except (httpx.HTTPError,ValueError,TypeError,KeyError,AttributeError):
+            raise HTTPException(502,'Stripe-Mitgliedschaft konnte nicht sicher gelesen werden.')
+
     @app.get('/api/billing/stripe/pilot-status')
     def status(user:dict=Depends(current_user)):
         if not pilot(user): return {'enabled':False}

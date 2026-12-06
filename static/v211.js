@@ -82,8 +82,10 @@
   async function loadBilling() {
     if (!auth) return;
     const root = $o('v211Plans'); if (!root) return;
+    const signedIn = auth;
     const data = await api('/api/billing/overview');
     const stripe = await api('/api/billing/stripe/pilot-status');
+    if(auth !== signedIn) return;
     root.replaceChildren();
     function text(parent, tag, value) { const e=document.createElement(tag); e.textContent=value; parent.append(e); return e; }
     function button(parent,label,action) { const b=text(parent,'button',label); b.type='button'; b.onclick=async()=>{b.disabled=true;try{await action();}catch(e){toast(e.message,true);}finally{b.disabled=false;}}; }
@@ -95,9 +97,28 @@
     text(panel,'p','Berechtigungen: '+(data.entitlements?.label||'Keine Mitgliedschaft'));
     if(stripe.refund_review) text(panel,'p','Rückerstattung erfasst · Zahlungsstatus muss manuell geprüft werden. Keine automatische Auszahlung aus einer Gutschrift.');
     const blocked=data.checkout_blocked;
+    const cards=new Map();
+    const summary=document.createElement('div'); panel.append(summary);
+    const date=v=>Number.isFinite(v)&&v>0?new Date(v*1000).toLocaleDateString('de-DE'):'Nicht bestätigt';
+    const states={active:'Aktiv',trialing:'Testphase',past_due:'Zahlung überfällig',unpaid:'Unbezahlt',canceled:'Gekündigt',incomplete:'Unvollständig',incomplete_expired:'Abgelaufen',paused:'Pausiert',paid:'Bezahlt',open:'Offen',draft:'Entwurf',void:'Storniert',uncollectible:'Uneinbringlich'};
+    async function membership(){
+      summary.replaceChildren();
+      for(const card of cards.values()){card.classList.remove('v215-active');card.querySelector('.stripe-current')?.remove();}
+      try{
+        const m=await api('/api/billing/stripe/dashboard');
+        if(auth!==signedIn||!summary.isConnected||m.pending)return;
+        const card=cards.get(m.plan_code);
+        if(card){card.classList.add('v215-active');const badge=text(card,'p','✓ Aktuell gebuchter Tarif');badge.className='stripe-current';}
+        text(summary,'p','Gebuchter Tarif: '+({starter:'Starter',pro:'Pro',team:'Business'}[m.plan_code]||'Nicht bestätigt'));
+        text(summary,'p','Abonnement: '+(states[m.status]||'Nicht bestätigt')+' · Letzte Rechnung: '+(states[m.invoice_status]||'Nicht bestätigt'));
+        if(Number.isInteger(m.monthly_cents))text(summary,'p','Monatsbetrag: '+euro(m.monthly_cents/100));
+        text(summary,'p',(m.cancel_at_period_end||m.cancel_at?'Vertragsende: ':'Abrechnungszeitraum endet: ')+date(m.cancel_at||m.period_end));
+        if(m.invoices?.length){const history=document.createElement('details');summary.append(history);text(history,'summary','Letzte Rechnungen (bis zu 10)');for(const i of m.invoices){text(history,'p',date(i.created)+' · '+(i.number||'Rechnung')+' · '+(Number.isInteger(i.total)?euro(i.total/100):'Betrag unbekannt')+' · '+(states[i.status]||'Status unbekannt')+(i.total<0?' · Gutschrift, keine automatische Auszahlung':''));}}
+      }catch(e){if(auth===signedIn)text(summary,'p','Aktuelle Abodetails nicht verfügbar. Bitte Status erneut prüfen.');}
+    }
     for(const plan of data.draft_plans||[]) {
       const card=document.createElement('section'); card.className='v215-membership'; root.append(card);
-      text(card,'h3',plan.name); text(card,'strong',euro(plan.monthly_eur)+' / Monat'); text(card,'p',plan.description);
+      cards.set(plan.code,card); text(card,'h3',plan.name); text(card,'strong',euro(plan.monthly_eur)+' / Monat'); text(card,'p',plan.description);
       if(stripe.enabled&&!stripe.reserved&&!blocked) button(card,'Mit Stripe abonnieren',()=>open('checkout',{plan_code:plan.code}));
     }
     if(stripe.enabled&&stripe.reserved) {
@@ -116,13 +137,14 @@
         }else if(r.status==='complete'){
           message.textContent=r.payment_status==='paid'?'Zahlung bestätigt.':'Checkout abgeschlossen. Zahlungsbestätigung steht noch aus.';
           if(stripe.portal_available)button(actions,'Abonnement & Rechnungen verwalten',()=>open('portal',{}));
+          await membership();
         }else message.textContent='Zahlungsstatus noch nicht eindeutig. Bitte erneut prüfen.';
       };
       button(recovery,'Stripe-Status prüfen',show);
       try{await show();}catch(e){message.textContent='Stripe-Status konnte nicht geprüft werden. Bitte erneut versuchen.';}
     }
     if(blocked) text(panel,'p','Ein direkter PayPal-Altvorgang muss vor einem neuen Stripe-Abonnement geklärt werden.');
-    if(data.subscriptions?.length||data.checkout_guard) {
+    if(blocked||data.checkout_guard) {
       const old=document.createElement('details'); old.className='v215-wide'; root.append(old); text(old,'summary','Bestehende PayPal-Testabos (Altbestand)');
       text(old,'p','Keine neuen direkten PayPal-Buchungen. Bestehende Abos werden nicht automatisch übertragen.');
       for(const sub of data.subscriptions||[]) {
