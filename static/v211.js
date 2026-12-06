@@ -108,9 +108,10 @@
       text(old,'p','Keine neuen direkten PayPal-Buchungen. Bestehende Abos werden nicht automatisch übertragen.');
       for(const sub of data.subscriptions||[]) {
         text(old,'p',sub.plan_code+' · '+sub.status+' · '+(sub.current_period_end||'Laufzeit nicht bestätigt'));
+        if(data.owner_recovery_allowed && ['CANCELLED_REVIEW','CANCELLED_PAID'].includes(sub.status)) button(old,'Gekündigtes Testabo abschließen',async()=>{if(confirm('Nur die restliche PayPal-Testlaufzeit des Inhabers abschließen? Die Zahlungshistorie bleibt erhalten.')){const r=await post('/api/billing/paypal/finish-owner-migration',{subscription_id:sub.external_subscription_id});toast(r.message);await loadBilling();}});
         if(sub.status==='ACTIVE') button(old,'Alt-Abo kündigen',async()=>{if(confirm('Bestehendes PayPal-Testabo kündigen?')){await post('/api/billing/paypal/cancel',{subscription_id:sub.external_subscription_id});await loadBilling();}});
       }
-      button(old,'Altbestand aktualisieren',async()=>{await post('/api/billing/paypal/refresh');await loadBilling();});
+      button(old,'Altbestand aktualisieren',async()=>{const r=await post('/api/billing/paypal/refresh');await loadBilling();if(r.errors?.length)toast(r.errors.map(e=>e.message).join(' · '),true);else toast('Altbestand aktualisiert.');});
     }
   }
   window.v211OpenOnboarding = async function () {

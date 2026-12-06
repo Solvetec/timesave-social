@@ -167,3 +167,7 @@ Signaturprüfung, dedupliziertes Ereignisjournal, Inhaber-Testschaltflächen und
 - Kundenportal überprüft die lokal reservierte Checkout-Sitzung direkt bei Stripe; kein Checkout-Webhook als Voraussetzung. Fremde, offene und Live-Sitzungen werden abgelehnt.
 - Rechnungsereignisse werden anhand von Kunden- UND Abonnement-ID eindeutig zugeordnet; bei fehlendem Checkout-Ereignis kann ein bereits serverseitig verifizierter Berechtigungsdatensatz zur Zuordnung dienen.
 - Keine Änderung an PayPal-Altbestand, Tarifpreisen oder Live-Sperren. Keine automatische Auszahlung. Praktische Sandbox-Tests weiterhin erforderlich.
+
+## V21.26 – Sandbox-Migration
+- Inhaber kann eine bei PayPal serverseitig bestätigte Kündigung mit Test-Restlaufzeit abschließen. Keine Erstattung, keine Löschung, keine Kundenfreigabe.
+- Aktualisierung zeigt PayPal-Fehler an; andere Checkout-Sperren bleiben bestehen.

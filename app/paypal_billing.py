@@ -980,6 +980,26 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
             raise HTTPException(409,'PayPal-Kündigung noch nicht bestätigt. Bitte Status aktualisieren.')
         return {'ok':True}
 
+    @app.post('/api/billing/paypal/finish-owner-migration')
+    def finish_owner_migration(req: SubscriptionAction, user: dict = Depends(current_user)):
+        # Only the free operator account may waive its remaining sandbox test period.
+        if user.get('id') != 'owner' or user.get('auth_type') != 'admin_token':
+            raise HTTPException(403, 'Nur der Inhaber darf die Sandbox-Migration abschließen.')
+        if os.getenv('STRIPE_MODE') != 'sandbox' or os.getenv('PAYPAL_MODE', 'sandbox') != 'sandbox':
+            raise HTTPException(409, 'Nur in der Sandbox verfügbar.')
+        row = owned_subscription(req, user)
+        ident = row['external_subscription_id']
+        if row['status'] not in CANCEL_REST or not re.fullmatch(r'I-[A-Za-z0-9-]+', ident):
+            raise HTTPException(409, 'Nur gekündigte Testabos mit Restlaufzeit sind zulässig.')
+        remote = call('GET', '/v1/billing/subscriptions/' + ident)
+        if remote.get('id') != ident or remote.get('status') != 'CANCELLED':
+            raise HTTPException(409, 'PayPal hat die Kündigung nicht bestätigt. Keine Freigabe.')
+        with dbconn() as db:
+            changed = db.execute("UPDATE billing_subscriptions SET status='CANCELLED',updated_at=? WHERE owner_id=? AND provider=? AND external_subscription_id=? AND status IN ('CANCELLED_REVIEW','CANCELLED_PAID') RETURNING id", (datetime.now(timezone.utc).isoformat(), 'owner', 'paypal_sandbox', ident)).fetchone()
+            if not changed:
+                raise HTTPException(409, 'Status hat sich geändert. Bitte aktualisieren.')
+        return {'ok': True, 'message': 'PayPal-Kündigung bestätigt. Test-Restlaufzeit abgeschlossen; Zahlungshistorie bleibt erhalten.'}
+
     @app.post('/api/billing/paypal/refresh')
     def refresh(user: dict = Depends(current_user)):
         errors = []

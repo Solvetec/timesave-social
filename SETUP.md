@@ -334,3 +334,6 @@ Keine neuen Render-Variablen. Wiederbuchung nach endgültigem Stripe-Vertragsend
 
 ### V21.25 Sandbox-Abnahme
 Siehe STRIPE_INTEGRATION_TODO.md, Abschnitt V21.25. Keine neuen Environment-Variablen. Kundenportal überprüft Checkout direkt bei Stripe. Bestehende PayPal-Altbestände nicht löschen. Keine Live-Freigabe.
+
+### V21.26: PayPal-Altbestand abschließen
+Im Inhaber-Abo-Menü unter Altbestand „Gekündigtes Testabo abschließen“ wählen. Nur bei bestätigtem CANCELLED auf der PayPal-Sandbox wird der lokale Status abgeschlossen. Restlaufzeitdatum und Zahlungshistorie bleiben gespeichert. Keine neuen Variablen. Andere offene Vorgänge blockieren weiterhin.
