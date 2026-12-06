@@ -99,7 +99,7 @@
       text(card,'h3',plan.name); text(card,'strong',euro(plan.monthly_eur)+' / Monat'); text(card,'p',plan.description);
       if(stripe.enabled&&!stripe.reserved&&!blocked) button(card,'Mit Stripe abonnieren',()=>open('checkout',{plan_code:plan.code}));
     }
-    if(stripe.enabled&&stripe.reserved) button(panel,'Stripe-Status prüfen',async()=>{const r=await post('/api/billing/stripe/reconcile');toast('Stripe: '+r.status+' · '+r.payment_status);await loadBilling();});
+    if(stripe.enabled&&stripe.reserved) button(panel,'Stripe-Status prüfen',async()=>{const r=await post('/api/billing/stripe/reconcile');toast(r.released?'Alter Stripe-Vorgang abgeschlossen. Du kannst erneut buchen.':'Stripe: '+r.status+' · '+r.payment_status);await loadBilling();});
     if(stripe.enabled&&stripe.portal_available) button(panel,'Abonnement & Rechnungen verwalten',()=>open('portal',{}));
     if(blocked) text(panel,'p','Ein direkter PayPal-Altvorgang muss vor einem neuen Stripe-Abonnement geklärt werden.');
     if(data.subscriptions?.length||data.checkout_guard) {

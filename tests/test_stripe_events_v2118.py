@@ -54,3 +54,43 @@ class StripeEventsTests(unittest.TestCase):
             self.assertTrue(ep(owner)['released'])
             self.assertIsNone(db.execute('SELECT * FROM billing_stripe_pilot').fetchone())
         db.close()
+
+    def test_terminal_subscription_scope(self):
+        from app.stripe_events import ended_subscription
+        session={'status':'complete','subscription':'sub_abc','customer':'cus_abc'}
+        sub={'id':'sub_abc','customer':'cus_abc','livemode':False,'metadata':{'owner_id':'user'},'status':'canceled'}
+        self.assertTrue(ended_subscription(session,sub,'user'))
+        self.assertFalse(ended_subscription(session,sub,'other'))
+        for status in ('active','past_due','incomplete','unpaid','paused','trialing'):
+            self.assertFalse(ended_subscription(session,{**sub,'status':status},'user'))
+        self.assertFalse(ended_subscription(session,{**sub,'livemode':True},'user'))
+        self.assertFalse(ended_subscription(session,{**sub,'customer':'cus_other'},'user'))
+        self.assertTrue(ended_subscription(session,{**sub,'status':'incomplete_expired'},'user'))
+
+    def test_rebook_after_terminal_subscription(self):
+        import os,time
+        from contextlib import contextmanager
+        from unittest.mock import patch
+        from fastapi import FastAPI
+        from app.stripe_events import install
+        db=sqlite3.connect(':memory:'); db.row_factory=sqlite3.Row
+        db.executescript('CREATE TABLE billing_stripe_pilot(owner_id TEXT,request_id TEXT,session_id TEXT); CREATE TABLE billing_stripe_events(owner_id TEXT,session_id TEXT,subscription_id TEXT,customer_id TEXT); CREATE TABLE billing_stripe_access(owner_id TEXT,subscription_id TEXT,paid_until INTEGER); INSERT INTO billing_stripe_pilot VALUES("owner","nonce","cs_test_abc"); INSERT INTO billing_stripe_events VALUES("owner","cs_test_abc","sub_abc","cus_abc");')
+        @contextmanager
+        def conn():
+            with db: yield db
+        app=FastAPI(); install(app,lambda:{},conn)
+        ep=next(r.endpoint for r in app.routes if r.path=='/api/billing/stripe/reconcile')
+        session={'id':'cs_test_abc','livemode':False,'client_reference_id':'owner','mode':'subscription','status':'complete','payment_status':'paid','subscription':'sub_abc','customer':'cus_abc'}
+        sub={'id':'sub_abc','customer':'cus_abc','livemode':False,'metadata':{'owner_id':'owner'},'status':'canceled'}
+        env={'STRIPE_ENABLED':'true','STRIPE_MODE':'sandbox','STRIPE_CHECKOUT_PILOT':'true','STRIPE_SECRET_KEY':'sk_test_example'}
+        with patch.dict(os.environ,env,clear=True),patch('app.stripe_events.httpx.Client') as client:
+            response=client.return_value.__enter__.return_value.get.return_value
+            db.execute('INSERT INTO billing_stripe_access VALUES(?,?,?)',('owner','sub_abc',int(time.time())+600))
+            response.json.side_effect=[session,sub]
+            self.assertFalse(ep({'id':'owner','auth_type':'admin_token'})['released'])
+            db.execute('UPDATE billing_stripe_access SET paid_until=0')
+            response.json.side_effect=[session,sub]
+            self.assertTrue(ep({'id':'owner','auth_type':'admin_token'})['released'])
+            self.assertIsNone(db.execute('SELECT * FROM billing_stripe_pilot').fetchone())
+            self.assertIsNotNone(db.execute('SELECT * FROM billing_stripe_events').fetchone())
+        db.close()

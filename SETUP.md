@@ -315,3 +315,6 @@ Keine neuen Pflichtvariablen. Stripe bleibt deaktiviert (`STRIPE_ENABLED=false`)
 
 ### V21.21 Stripe-Kundenpilot
 Standardmäßig aus (`STRIPE_CUSTOMER_PILOT=false`). Siehe STRIPE_INTEGRATION_TODO.md. Nur kontrollierte Sandbox-Tests; bestehende PayPal-Daten und Variablen behalten.
+
+### V21.22
+Keine neuen Render-Variablen. Wiederbuchung nach endgültigem Stripe-Vertragsende über „Stripe-Status prüfen“. Weiterhin nur Sandbox; siehe STRIPE_INTEGRATION_TODO.md.

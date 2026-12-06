@@ -143,3 +143,9 @@ Signaturprüfung, dedupliziertes Ereignisjournal, Inhaber-Testschaltflächen und
 - Neue persistente, kundenbezogene Stripe-Berechtigungen aus direkt abgefragter Subscription und bezahlter aktueller Rechnung, mit Preis-, Eigentümer- und Laufzeitprüfung.
 - Optionaler, standardmäßig deaktivierter Kundenpilot; manueller Statusabgleich und zugeordnete Webhooks aktualisieren Rechte. Keine Freischaltung allein durch Checkout-Rückleitung.
 - Geplante Kündigung bleibt bis zum bestätigten Periodenende aktiv; Erstattungen erfordern manuelle Prüfung. Unbezahlte oder nicht eindeutig zuordenbare Rechnungen schalten nicht frei. Kein automatischer Neuabschluss nach beendeter Subscription; kein Live-Betrieb.
+
+## V21.22 – Stripe Wiederbuchung (Sandbox)
+- Statusabgleich gibt die Checkout-Reservierung nach verifiziertem terminalem Stripe-Abo frei, sofern kein gespeicherter zukünftiger bezahlter Zeitraum vorliegt.
+- Alte Ereignisse bleiben erhalten; die alte Berechtigung wird beim Freigeben entfernt.
+- Portalverfügbarkeit bezieht sich auf die aktuelle Checkout-Sitzung, nicht auf historische Ereignisse.
+- Keine automatische Rückzahlung; bestehende Sicherheitsgrenzen bleiben aktiv.

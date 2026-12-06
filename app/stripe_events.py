@@ -3,7 +3,7 @@ import os, time, hmac, hashlib, json, re
 from urllib.parse import urlsplit
 import httpx
 from starlette.concurrency import run_in_threadpool
-from app.stripe_access import customer_enabled, refresh
+from app.stripe_access import customer_enabled, refresh, identifier, access_code
 from fastapi import Depends, HTTPException, Request
 
 EVENTS = {'checkout.session.completed','checkout.session.async_payment_succeeded','checkout.session.async_payment_failed','checkout.session.expired','invoice.paid','invoice.payment_failed','customer.subscription.updated','customer.subscription.deleted','charge.refunded'}
@@ -47,6 +47,18 @@ def record(db, event):
         db.execute("UPDATE billing_stripe_events SET owner_id=? WHERE session_id=? AND owner_id IS NULL",(owner,sid))
     return bool(r)
 
+def ended_subscription(session, subscription, owner):
+    """Only release a terminal subscription owned by this checkout's user."""
+    return (session.get('status') == 'complete' and
+            identifier(session.get('subscription'), 'sub_') and
+            identifier(session.get('customer'), 'cus_') and
+            subscription.get('id') == session['subscription'] and
+            subscription.get('customer') == session['customer'] and
+            subscription.get('livemode') is False and
+            (subscription.get('metadata') or {}).get('owner_id') == owner and
+            subscription.get('status') in ('canceled', 'incomplete_expired'))
+
+
 def install(app,current_user,dbconn):
     @app.post('/api/billing/stripe/webhook')
     async def webhook(request:Request):
@@ -81,16 +93,27 @@ def install(app,current_user,dbconn):
                 resp=client.get('https://api.stripe.com/v1/checkout/sessions/'+sid,auth=(secret,''))
                 resp.raise_for_status(); session=resp.json()
             if session.get('id')!=sid or session.get('livemode') is not False or session.get('client_reference_id')!=user['id'] or session.get('mode')!='subscription': raise ValueError()
+            terminal=False
+            if session.get('status')=='complete' and identifier(session.get('subscription'),'sub_'):
+                with httpx.Client(timeout=12,follow_redirects=False) as client:
+                    response=client.get('https://api.stripe.com/v1/subscriptions/'+session['subscription'],auth=(secret,''))
+                    response.raise_for_status()
+                    terminal=ended_subscription(session,response.json(),user['id'])
         except (httpx.HTTPError,ValueError,TypeError,AttributeError): raise HTTPException(502,'Stripe-Sitzung konnte nicht sicher geprüft werden.')
         sub=session.get('subscription'); customer=session.get('customer')
         with dbconn() as db:
             db.execute('UPDATE billing_stripe_events SET owner_id=? WHERE session_id=? AND owner_id IS NULL',(user['id'],sid))
             if isinstance(sub,str) and isinstance(customer,str):
                 db.execute('UPDATE billing_stripe_events SET owner_id=? WHERE subscription_id=? AND customer_id=? AND owner_id IS NULL',(user['id'],sub,customer))
-            # Never release a completed, unpaid, uncertain or subscribed checkout.
+            # Release only verified terminal subscriptions or expired unpaid sessions.
             released=False
-            if session.get('status')=='expired' and session.get('payment_status')=='unpaid' and sub is None:
+            if terminal:
+                paid=db.execute('SELECT paid_until FROM billing_stripe_access WHERE owner_id=? AND subscription_id=?',(user['id'],sub)).fetchone()
+                terminal=not paid or int(paid['paid_until'])<=time.time()
+            if terminal or (session.get('status')=='expired' and session.get('payment_status')=='unpaid' and sub is None):
                 released=bool(db.execute('DELETE FROM billing_stripe_pilot WHERE owner_id=? AND request_id=? AND session_id=? RETURNING owner_id',(user['id'],row['request_id'],sid)).fetchone())
+            if released and terminal:
+                db.execute('DELETE FROM billing_stripe_access WHERE owner_id=? AND subscription_id=?',(user['id'],sub))
         granted=refresh(dbconn,user['id']) if customer_enabled() and not released else False
         return {'status':session.get('status'),'payment_status':session.get('payment_status'),'released':released,'entitlements_granted':granted}
 
@@ -100,7 +123,8 @@ def install(app,current_user,dbconn):
         with dbconn() as db:
             row=db.execute('SELECT session_id,plan_code FROM billing_stripe_pilot WHERE owner_id=?',(user['id'],)).fetchone()
             events=db.execute('SELECT event_type,payment_status,customer_id FROM billing_stripe_events WHERE owner_id=? ORDER BY event_created DESC,event_id DESC LIMIT 20',(user['id'],)).fetchall()
-        return {'enabled':True,'reserved':bool(row),'events':[{'type':r['event_type'],'status':r['payment_status']} for r in events],'portal_available':any(r['customer_id'] for r in events),'entitlements_granted':False}
+            linked=db.execute('SELECT 1 FROM billing_stripe_events WHERE owner_id=? AND session_id=? AND customer_id IS NOT NULL LIMIT 1',(user['id'],row['session_id'])).fetchone() if row else None
+        return {'enabled':True,'reserved':bool(row),'events':[{'type':r['event_type'],'status':r['payment_status']} for r in events],'portal_available':bool(linked),'entitlements_granted':access_code(dbconn,user['id'])!='none'}
 
     @app.post('/api/billing/stripe/portal')
     def portal(user:dict=Depends(current_user)):
