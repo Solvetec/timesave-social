@@ -1,3 +1,11 @@
+## V21.33 – Kamera & Aufnahmevorschau
+
+- HD/Full HD auswählbar, 30 FPS als Ziel; proportionaler Sucher für vier Formate.
+- Lokale Wiedergabe vor dem Speichern, Verwerfen oder erneut speichern bei Uploadfehler.
+- Größere Touchflächen, einklappbare Geräteoptionen, Auflösung und Tonstatus sichtbar.
+- Drehung ohne Zwischen-Canvas; Einstellungen während Aufnahme gesperrt.
+- Stripe und Tarifrechte unverändert. Hardware-/Browsertests noch offen.
+
 ## V21.32 – Streaming & Mehrfachtexte
 
 - MP4-Vorschau im Studio und Composer über private, mediengebundene 2-Stunden-Tickets mit HTTP Range statt vollständigem Blob-Download.

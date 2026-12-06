@@ -2963,3 +2963,32 @@ html body #v211Plans .v211-plan button.v213-paypal { background:#ffc439 !importa
 #videoStudio .v177-transport button {max-width:100%;white-space:normal;}
 #videoStudio .v2132-extra-layer {pointer-events:none;}
 @media(max-width:1050px){#videoStudio .v177-preview-panel {position:static;}}
+
+/* V21.33 camera: large touch targets, proportional viewfinder and review */
+#v197CameraStudio [hidden] { display:none !important; }
+#v197CameraStudio { min-width:0; }
+.v197-device-details { margin: 10px 0; }
+.v197-device-details summary { cursor:pointer; padding:12px; font-weight:700; }
+#v197CamFrameBox { flex:0 1 auto; height:auto; }
+#v197CamVideo { position:absolute; top:50%; left:50%; }
+.v197-quality-info { color:#dce7ff; padding:8px 14px; font-size:12px; text-align:center; }
+#v197CameraStudio button, #v197CameraStudio select { touch-action:manipulation; }
+#v197CameraStudio button:not(.v197-shutter-btn), #v197CameraStudio select { min-height:44px; }
+#v197CameraStudio button:disabled { opacity:.5; cursor:not-allowed; }
+.v197-review { margin-top:14px; padding:12px; border:1px solid #c9b8ed; border-radius:16px; }
+.v197-review video,.v197-review img { display:block; max-width:100%; max-height:65vh; margin:0 auto 12px; border-radius:12px; object-fit:contain; }
+.v197-review-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.v197-review-actions button { flex:1 1 140px; }
+@media(max-width:600px) {
+ .v197-cam-stage { border-radius:14px; }
+ .v197-cam-hud,.v197-cam-pill-row { padding:8px; }
+ .v197-cam-viewport { padding:8px; }
+ .v197-cam-bar { grid-template-columns:1fr 1fr; gap:8px; padding:10px; }
+ .v197-cam-bar-center { grid-column:1/-1; grid-row:1; }
+ .v197-cam-bar-left,.v197-cam-bar-right { display:grid; grid-template-columns:1fr; width:100%; }
+ .v197-cam-bar .v197-shutter-btn { width:76px; height:76px; }
+ .v197-cam-actions { display:grid; grid-template-columns:1fr 1fr; }
+ .v197-cam-actions button { min-width:0; white-space:normal; }
+ .v197-cam-auto-open { grid-column:1/-1; }
+ .v197-cam-controls-grid { grid-template-columns:1fr; }
+}

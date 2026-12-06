@@ -354,3 +354,7 @@ Im Inhaber-Abo-Menü unter Altbestand „Gekündigtes Testabo abschließen“ w�
 
 ### V21.29
 Keine neuen Variablen. Im Stripe-Sandbox-Kundenpilot (`STRIPE_CUSTOMER_PILOT=true`) wird die bestehende Tarifprüfung automatisch erzwungen. Mit einem normalen Konto ohne Abo Upload, Planung und Videoexport testen: HTTP 403 erwartet. Inhaber bleibt unabhängig. Im Videostudio ohne Textlayer zwischen allen vier Ausgabeformaten wechseln; anschließend exportieren und Maße prüfen (Querformat 1280×720). Browser- und Render-Praxistest erforderlich.
+
+
+### V21.33 Kamera
+HD (720p) oder Full HD (1080p) in Kamera, Mikrofon & Qualität auswählen. Aufnahme nach dem Stoppen lokal prüfen, dann speichern oder verwerfen. Die Kamera kann eine niedrigere native Auflösung liefern; die Zielauflösung garantiert keine höhere Detailqualität. Bei fehlender Canvas-Aufnahme die native Handy-Kamera verwenden. Keine neuen Render-Variablen.
