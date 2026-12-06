@@ -4633,6 +4633,31 @@ async def _render_video_studio(req, user, progress):
         output.unlink(missing_ok=True)
         raise
 
+# Private, time-limited, media-scoped capability for native browser range requests.
+@app.post('/api/media/{ident}/preview-ticket')
+def media_preview_ticket(ident: str, user: dict = Depends(current_user)):
+    media = media_row(ident, user['id'])
+    if media['mime'] != 'video/mp4' or not (MEDIA / media['filename']).is_file():
+        raise HTTPException(404, 'Video nicht verfügbar.')
+    ticket = CIPHER.encrypt(json.dumps(['studio-preview-v1', user['id'], ident]).encode()).decode()
+    return {'url': f'/api/media/{ident}/preview-stream?ticket={ticket}'}
+
+@app.get('/api/media/{ident}/preview-stream')
+def media_preview_stream(ident: str, ticket: str):
+    try:
+        purpose, owner, media_id = json.loads(CIPHER.decrypt(ticket.encode(), ttl=7200))
+        if purpose != 'studio-preview-v1' or media_id != ident or not isinstance(owner, str):
+            raise ValueError('invalid scope')
+    except Exception:
+        raise HTTPException(403, 'Videovorschau abgelaufen. Bitte erneut öffnen.') from None
+    media = media_row(ident, owner)
+    path = MEDIA / media['filename']
+    if media['mime'] != 'video/mp4' or not path.is_file():
+        raise HTTPException(404, 'Video nicht verfügbar.')
+    return FileResponse(path, media_type='video/mp4', headers={
+        'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer'})
+
 @app.get('/api/media/{ident}')
 def fetch_media(ident:str, user: dict = Depends(current_user)):
     media=media_row(ident, user['id'])

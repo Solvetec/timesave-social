@@ -2955,3 +2955,11 @@ html body #v211Plans .v211-plan button.v213-paypal { background:#ffc439 !importa
 #v211Plans .v211-plan button.outline { margin-top:8px; width:100%; }
 
 .v215-membership,.v215-wide,#v211Plans>p,#v211Plans>button{grid-column:1/-1;min-width:0;overflow-wrap:anywhere}.v215-membership{padding:16px;border:1px solid #d5cae7;border-radius:16px;background:#faf8fe;color:#34284a}.v215-membership.v215-active{background:#edf9f1;border-color:#84c99d;color:#164b30}.v215-membership strong{font-size:18px}.v215-membership button{margin-top:8px;max-width:100%}.v215-membership p{margin:8px 0}
+
+/* V21.32: keep editor columns inside their available viewport. */
+#videoStudio .v177-editor-layout > *, #videoStudio .v177-preview-panel {min-width:0;max-width:100%;}
+#videoStudio .v177-timeline {overflow:hidden;}
+#videoStudio .v177-transport {min-width:0;}
+#videoStudio .v177-transport button {max-width:100%;white-space:normal;}
+#videoStudio .v2132-extra-layer {pointer-events:none;}
+@media(max-width:1050px){#videoStudio .v177-preview-panel {position:static;}}

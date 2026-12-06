@@ -49,6 +49,8 @@ function v177FmtClock(sec) {
   return String(m).padStart(2, '0') + ':' + String(r).padStart(2, '0');
 }
 
+function v177TrimOffset(){return document.querySelector('input[name="v177LengthMode"]:checked')?.value==='trim' ? Math.max(0,Number($('v9VideoTrim')?.value)||0):0;}
+function v177ClipLength(){return v177TrimOffset() || document.querySelector('input[name="v177LengthMode"]:checked')?.value==='trim' ? Math.min(Math.max(0,v177State.duration-v177TrimOffset()),Number($('v9VideoDuration')?.value)||v177State.duration) : v177State.duration;}
 function v177CurrentLayer() {
   return v177State.layers[v177State.activeIndex] || v177State.layers[0];
 }
@@ -128,7 +130,7 @@ function v177RenderLayerChips() {
     v177LoadLayerToInputs();
     const vid = $('v9PreviewVideo');
     if (v177State.isVideo && vid && Number.isFinite(v177CurrentLayer().start_seconds)) {
-      vid.currentTime = Math.min(v177State.duration || 0, v177CurrentLayer().start_seconds);
+      vid.currentTime = Math.min(v177State.duration || 0, v177TrimOffset()+v177CurrentLayer().start_seconds);
     }
   }));
 }
@@ -142,12 +144,12 @@ function v177RenderTimeline() {
     root.innerHTML = '<small style="opacity:.75;">Noch keine Textfelder hinzugefügt. Klicke im Bereich „Texte“ auf „+ Text hinzufügen“.</small>';
     return;
   }
-  const total = Math.max(1, v177State.isVideo ? (v177State.duration || 10) : (Number($('v177PhotoSeconds')?.value) || 8));
+  const total = Math.max(0.1, v177State.isVideo ? (v177ClipLength() || 10) : (Number($('v177PhotoSeconds')?.value) || 8));
   const markup = v177State.layers.map((l, idx) => {
     const start = Math.max(0, Math.min(total, Number(l.start_seconds) || 0));
     const end = Math.max(start + 0.2, Math.min(total, l.end_seconds != null ? Number(l.end_seconds) : total));
     const leftPct = (start / total) * 100;
-    const widthPct = Math.max(4, ((end - start) / total) * 100);
+    const widthPct = Math.min(100-leftPct, Math.max(0, ((end - start) / total) * 100));
     const label = (l.title || l.subtitle || 'Text ' + (idx + 1)).slice(0, 24);
     return `<div class="v177-tl-bar ${idx === v177State.activeIndex ? 'active' : ''}" data-tl-idx="${idx}">` +
       `<div class="v177-tl-seg" style="left:${leftPct.toFixed(1)}%;width:${widthPct.toFixed(1)}%">${esc(label)} (${start.toFixed(1)}–${end.toFixed(1)}s)</div></div>`;
@@ -159,7 +161,7 @@ function v177RenderTimeline() {
     v177State.activeIndex = Number(bar.dataset.tlIdx);
     v177LoadLayerToInputs();
     const vid = $('v9PreviewVideo');
-    if (v177State.isVideo && vid) vid.currentTime = Math.min(v177State.duration || 0, v177CurrentLayer().start_seconds || 0);
+    if (v177State.isVideo && vid) vid.currentTime = Math.min(v177State.duration || 0, v177TrimOffset()+(v177CurrentLayer().start_seconds || 0));
   }));
 }
 
@@ -175,12 +177,13 @@ function v177PaintOverlay() {
   const t = v177State.isVideo && vid ? (vid.currentTime || 0) : null;
   const trimMode = document.querySelector('input[name="v177LengthMode"]:checked')?.value === 'trim';
   const trimStart = trimMode ? Math.max(0, Number($('v9VideoTrim')?.value) || 0) : 0;
-  let active = v177CurrentLayer();
-  if (t !== null && vid && !vid.paused) {
-    const clipTime = t - trimStart;
-    active = v177State.layers.filter(l => clipTime >= (l.start_seconds || 0) && clipTime <= (l.end_seconds != null ? l.end_seconds : 1e9)).at(-1) || null;
-  }
-  const key = JSON.stringify([fmt,bgMode,bgColor,look,active]);
+  const selected = v177CurrentLayer();
+  const clipTime = t === null ? 0 : t - trimStart;
+  const visible = v177State.layers.filter(l => clipTime >= (l.start_seconds || 0) && clipTime <= (l.end_seconds ?? Infinity));
+  // While paused, keep the selected layer editable even outside its time window.
+  const active = vid && !vid.paused && t !== null ? visible.at(-1) : selected;
+  const extra = visible.filter(l => l !== active);
+  const key = JSON.stringify([fmt,bgMode,bgColor,look,active,extra]);
   if (key === v177PaintKey) return;
   v177PaintKey = key;
   frame.classList.toggle('square', fmt === 'square');
@@ -195,23 +198,22 @@ function v177PaintOverlay() {
   if ($('v9PreviewImage')) $('v9PreviewImage').style.filter = fCss;
   if (vid) vid.style.filter = fCss;
   const overlay = $('v9PreviewOverlay'), badgeEl = $('v9PreviewBadge');
-  if (!active || (!active.title?.trim() && !active.subtitle?.trim())) {
-    if (overlay) overlay.hidden = true;
-  } else if (overlay) {
+  function paintLayer(overlay, active, titleEl, subtitleEl) {
+    if (!active || (!active.title?.trim() && !active.subtitle?.trim())) { overlay.hidden = true; return; }
     overlay.hidden = false;
-    $('v9PreviewTitle').textContent = active.title || '';
-    $('v9PreviewSubtitle').textContent = active.subtitle || '';
-    $('v9PreviewTitle').style.color = active.title_color || '#ffffff';
-    $('v9PreviewSubtitle').style.color = active.title_color || '#ffffff';
+    titleEl.textContent = active.title || '';
+    subtitleEl.textContent = active.subtitle || '';
+    titleEl.style.color = active.title_color || '#ffffff';
+    subtitleEl.style.color = active.title_color || '#ffffff';
     const fam = active.font_family || 'Arial';
     const weight = active.bold !== false ? '700' : '400';
     const shadow = active.stroke !== false ? '0 2px 8px rgba(0,0,0,0.88), 0 0 3px rgba(0,0,0,0.95)' : 'none';
-    $('v9PreviewTitle').style.fontFamily = '"' + fam + '", Arial, sans-serif';
-    $('v9PreviewTitle').style.fontWeight = weight;
-    $('v9PreviewTitle').style.textShadow = shadow;
-    $('v9PreviewSubtitle').style.fontFamily = '"' + fam + '", Arial, sans-serif';
-    $('v9PreviewSubtitle').style.fontWeight = weight;
-    $('v9PreviewSubtitle').style.textShadow = shadow;
+    titleEl.style.fontFamily = '"' + fam + '", Arial, sans-serif';
+    titleEl.style.fontWeight = weight;
+    titleEl.style.textShadow = shadow;
+    subtitleEl.style.fontFamily = '"' + fam + '", Arial, sans-serif';
+    subtitleEl.style.fontWeight = weight;
+    subtitleEl.style.textShadow = shadow;
     overlay.style.left = (active.x_pct ?? 50) + '%';
     overlay.style.top = (active.y_pct ?? 50) + '%';
     overlay.style.right = 'auto';
@@ -224,6 +226,16 @@ function v177PaintOverlay() {
     const bg = Number.isFinite(parseInt(bHex.slice(2, 4), 16)) ? parseInt(bHex.slice(2, 4), 16) : 27;
     const bb = Number.isFinite(parseInt(bHex.slice(4, 6), 16)) ? parseInt(bHex.slice(4, 6), 16) : 51;
     overlay.style.background = `rgba(${br}, ${bg}, ${bb}, ${alpha.toFixed(2)})`;
+  }
+  if (overlay) paintLayer(overlay,active,$('v9PreviewTitle'),$('v9PreviewSubtitle'));
+  frame.querySelectorAll('.v2132-extra-layer').forEach(el => el.remove());
+  for (const layer of extra) {
+    const el = document.createElement('div');
+    el.className = 'v9-preview-overlay v2132-extra-layer';
+    const title = document.createElement('strong'), sub = document.createElement('span');
+    el.append(title,sub);
+    frame.insertBefore(el,overlay);
+    paintLayer(el,layer,title,sub);
   }
   if (badgeEl) {
     const bText = active?.badge?.trim() || '';
@@ -284,10 +296,11 @@ if (v177Vid) {
   });
   v177Vid.addEventListener('timeupdate', () => {
     if ($('v177ClockNow')) $('v177ClockNow').textContent = v177FmtClock(v177Vid.currentTime);
-    if ($('v177Scrubber')) $('v177Scrubber').value = String(v177Vid.currentTime);
+    if ($('v177Scrubber') && !v177Scrubbing) $('v177Scrubber').value = String(v177Vid.currentTime);
     v177PaintOverlay();
   });
-  v177Vid.addEventListener('play', () => { if ($('v177PlayPause')) $('v177PlayPause').textContent = '⏸ Pause'; });
+  v177Vid.addEventListener('seeked', v177PaintOverlay);
+  v177Vid.addEventListener('play', () => { v177PaintOverlay(); if ($('v177PlayPause')) $('v177PlayPause').textContent = '⏸ Pause'; });
   v177Vid.addEventListener('pause', () => { if ($('v177PlayPause')) $('v177PlayPause').textContent = '▶ Abspielen'; v177PaintOverlay(); });
 }
 
@@ -298,7 +311,10 @@ $('v177PlayPause')?.addEventListener('click', () => {
 });
 $('v177Back5')?.addEventListener('click', () => { if (v177Vid && v177State.isVideo) v177Vid.currentTime = Math.max(0, v177Vid.currentTime - 5); });
 $('v177Next5')?.addEventListener('click', () => { if (v177Vid && v177State.isVideo) v177Vid.currentTime = Math.min(v177State.duration || 0, v177Vid.currentTime + 5); });
-let v177SeekFrame = 0;
+let v177SeekFrame = 0, v177Scrubbing = false;
+$('v177Scrubber')?.addEventListener('pointerdown',()=>{v177Scrubbing=true;});
+window.addEventListener('pointerup',()=>{v177Scrubbing=false;});
+window.addEventListener('pointercancel',()=>{v177Scrubbing=false;});
 $('v177Scrubber')?.addEventListener('input', () => {
   const target = Number($('v177Scrubber').value) || 0;
   const source = v177Vid?.currentSrc;
@@ -310,12 +326,12 @@ $('v177Scrubber')?.addEventListener('input', () => {
   });
 });
 
-document.querySelectorAll('input[name="v177LengthMode"]').forEach(r => r.addEventListener('change', v177UpdateLengthPanels));
+document.querySelectorAll('input[name="v177LengthMode"]').forEach(r => r.addEventListener('change', ()=>{v177UpdateLengthPanels();v177RenderTimeline();v177PaintOverlay();}));
 $('v177PhotoSeconds')?.addEventListener('input', () => { v177UpdateLengthPanels(); v177RenderTimeline(); });
 
 $('v177AddLayer')?.addEventListener('click', () => {
-  const start = v177State.isVideo && v177Vid ? Math.round(v177Vid.currentTime * 10) / 10 : 0;
-  const end = v177State.duration > 0 ? Math.min(v177State.duration, start + 5) : start + 5;
+  const start = v177State.isVideo && v177Vid ? Math.max(0,Math.round((v177Vid.currentTime-v177TrimOffset()) * 10) / 10) : 0;
+  const end = v177State.duration > 0 ? Math.min(v177ClipLength(), start + 5) : start + 5;
   v177State.layers.push(v177MakeLayer(start, Math.round(end * 10) / 10));
   v177State.activeIndex = v177State.layers.length - 1;
   v177LoadLayerToInputs();
@@ -327,17 +343,17 @@ $('v177RemoveLayer')?.addEventListener('click', () => {
   v177LoadLayerToInputs();
 });
 $('v177UsePlayhead')?.addEventListener('click', () => {
-  const t = v177State.isVideo && v177Vid ? Math.round(v177Vid.currentTime * 10) / 10 : 0;
+  const t = v177State.isVideo && v177Vid ? Math.max(0,Math.round((v177Vid.currentTime-v177TrimOffset()) * 10) / 10) : 0;
   if ($('v177TextStart')) $('v177TextStart').value = String(t);
   if ($('v177TextEnd') && Number($('v177TextEnd').value) <= t) {
-    const maxD = v177State.duration || (t + 5);
+    const maxD = v177ClipLength() || (t + 5);
     $('v177TextEnd').value = String(Math.round(Math.min(maxD, t + 5) * 10) / 10);
   }
   v177SyncInputsToLayer();
 });
 $('v177AddFive')?.addEventListener('click', () => {
   const start = Number($('v177TextStart')?.value) || 0;
-  const maxD = v177State.isVideo && v177State.duration > 0 ? v177State.duration : 14400;
+  const maxD = v177State.isVideo && v177State.duration > 0 ? v177ClipLength() : 14400;
   if ($('v177TextEnd')) $('v177TextEnd').value = String(Math.round(Math.min(maxD, start + 5) * 10) / 10);
   v177SyncInputsToLayer();
 });
@@ -399,6 +415,7 @@ if (v177Overlay) {
     v177SyncInputsToLayer();
   };
   v177Overlay.addEventListener('pointerdown', ev => {
+    if (v177Vid && !v177Vid.paused) { v177Vid.pause(); return; }
     dragging = true;
     v177Overlay.setPointerCapture(ev.pointerId);
     setFromEvent(ev);
@@ -525,3 +542,5 @@ v9RenderVideo = async function(continuePlanning) {
 
 v177LoadLayerToInputs();
 v177UpdateLengthPanels();
+
+for(const id of ['v9VideoTrim','v9VideoDuration']) $(id)?.addEventListener('input',()=>{v177RenderTimeline();v177PaintOverlay();});

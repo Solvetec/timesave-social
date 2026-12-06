@@ -21,19 +21,24 @@ showComposerPreview=function(){
   if(v9ComposerRequest){v9ComposerRequest.abort();v9ComposerRequest=null;}
   v9ComposerSource='';
   vid.hidden=true;vid.pause();vid.removeAttribute('src');vid.load();
-  if(v9ComposerVideoURL){URL.revokeObjectURL(v9ComposerVideoURL);v9ComposerVideoURL='';}
+  if(v9ComposerVideoURL){if(v9ComposerVideoURL.startsWith('blob:')) URL.revokeObjectURL(v9ComposerVideoURL);v9ComposerVideoURL='';}
   if(item?.mime==='video/mp4'){
     $('composerPreview').hidden=true;
     const expected=item.id, request=new AbortController();
     v9ComposerSource=expected;v9ComposerRequest=request;
-    fetch('/api/media/'+encodeURIComponent(expected),{headers:{'X-Admin-Token':auth},signal:request.signal}).then(r=>r.ok?r.blob():Promise.reject(Error('Video nicht erreichbar')))
-      .then(b=>{if(request.signal.aborted || $('composerMedia').value!==expected)return;v9ComposerVideoURL=URL.createObjectURL(b);vid.src=v9ComposerVideoURL;vid.hidden=false;})
+    v9StreamURL(expected,request.signal)
+      .then(url=>{if(request.signal.aborted || $('composerMedia').value!==expected)return;v9ComposerVideoURL=url;vid.src=url;vid.hidden=false;})
       .catch(e=>{if(!request.signal.aborted){v9ComposerSource='';toast(e.message,true);}})
       .finally(()=>{if(v9ComposerRequest===request)v9ComposerRequest=null;});
   }else{v9OldComposerPreview();}
 };
 const v9OldMediaChoices=renderMediaChoices;
 renderMediaChoices=function(){v9OldMediaChoices();v9FillVideoSelect();};
+async function v9StreamURL(id,signal){
+  const r=await fetch('/api/media/'+encodeURIComponent(id)+'/preview-ticket',{method:'POST',headers:{'X-Admin-Token':auth},signal});
+  if(!r.ok)throw Error('Video nicht erreichbar');
+  return (await r.json()).url;
+}
 function v9FillVideoSelect(){
  const sel=$('v9VideoSource');if(!sel)return;
  const old=sel.value;
@@ -51,14 +56,18 @@ async function v9ChooseVideoSource(){
  if(v9PreviewRequest)v9PreviewRequest.abort();
  const request=new AbortController(); v9PreviewRequest=request; v9LoadedSource='';
  im.hidden=true;im.removeAttribute('src');vid.hidden=true;vid.pause();vid.removeAttribute('src');vid.load();
- if(v9VideoPreviewURL){URL.revokeObjectURL(v9VideoPreviewURL);v9VideoPreviewURL='';}
+ if(v9VideoPreviewURL){if(v9VideoPreviewURL.startsWith('blob:')) URL.revokeObjectURL(v9VideoPreviewURL);v9VideoPreviewURL='';}
  if(!id){emp.hidden=false;v9PreviewVideoUpdate();return;}
  const item=media.find(x=>x.id===id);if(!item){emp.hidden=false;return;}
  try{
-   const r=await fetch('/api/media/'+encodeURIComponent(id),{headers:{'X-Admin-Token':auth},signal:request.signal});
-   if(!r.ok)throw Error('Medium nicht erreichbar');
-   const url=URL.createObjectURL(await r.blob());
-   if(request.signal.aborted || $('v9VideoSource').value!==id){URL.revokeObjectURL(url);return;}
+   let url;
+   if(item.mime==='video/mp4') url=await v9StreamURL(id,request.signal);
+   else {
+     const r=await fetch('/api/media/'+encodeURIComponent(id),{headers:{'X-Admin-Token':auth},signal:request.signal});
+     if(!r.ok)throw Error('Medium nicht erreichbar');
+     url=URL.createObjectURL(await r.blob());
+   }
+   if(request.signal.aborted || $('v9VideoSource').value!==id){if(url.startsWith('blob:')) URL.revokeObjectURL(url);return;}
    v9VideoPreviewURL=url;v9LoadedSource=id;emp.hidden=true;
    if(item.mime==='video/mp4'){vid.src=url;vid.hidden=false;}else{im.src=url;im.hidden=false;}
    $('v9VideoTrim').disabled=item.mime!=='video/mp4';
@@ -136,3 +145,7 @@ async function v9RenderVideo(continuePlanning){
 // A progressive dashboard helper, no remote analytics and no new permissions.
 function v9QuickCreate(kind){nav(kind==='video'?'videoStudio':kind==='image'?'studio':'composer')}
 v9PreviewVideoUpdate();
+
+// Expired or failed media URLs can be retried by reopening the view.
+$('v9PreviewVideo')?.addEventListener('error',()=>{if(v9LoadedSource){v9LoadedSource='';toast('Videovorschau nicht erreichbar. Bitte Medium erneut auswählen.',true);}});
+$('composerVideoPreview')?.addEventListener('error',()=>{if(v9ComposerSource){v9ComposerSource='';toast('Videovorschau nicht erreichbar. Bitte Medium erneut auswählen.',true);}});

@@ -1,3 +1,11 @@
+## V21.32 – Streaming & Mehrfachtexte
+
+- MP4-Vorschau im Studio und Composer über private, mediengebundene 2-Stunden-Tickets mit HTTP Range statt vollständigem Blob-Download.
+- Überlappende Haupt- und Untertexte gleichzeitig sichtbar; ausgewählter Text bleibt im Pausenmodus editierbar.
+- Timeline-Zeit relativ zum Ausschnitt; Regler beim Ziehen nicht durch Wiedergabe überschrieben.
+- Responsive Studio-Spalten, aktualisierter Browsercache.
+- Stripe, Tarifberechtigungen und Exportencoder unverändert. Mehrfach-Badges, exakter Vorschau/Export-Abgleich und Browser-/Render-Benchmarks noch offen.
+
 ## V21.31 – Video Studio Performance & Schnitt
 
 - Veröffentlichungs-Vorschau lädt dasselbe MP4 nicht erneut; veraltete Downloads werden abgebrochen, alte Bildquellen entfernt.

@@ -1,3 +1,7 @@
+## V21.32 – Testhinweise
+
+Keine neuen Umgebungsvariablen. MP4 im Studio und Composer öffnen, im Browser-Netzwerk HTTP 206 prüfen, längere Videos vorspulen, mehrere zeitlich überlappende Texte und Schnittstart testen. Vorschautickets gelten zwei Stunden und sind vertraulich; bei Ablauf Medium erneut auswählen. Keine Änderungen an Stripe oder Tarifrechten.
+
 ## V21.31 – Testhinweise
 
 Keine neuen Environment-Variablen. Nach Deployment und Neuladen: längeres MP4 auswählen, mehrfach 9:16/16:9 wechseln, Ausschnitt mit 0,5× exportieren und Ausgabe prüfen. Vorschau-Downloads werden reduziert, aber weiterhin als vollständige Blob-Dateien geladen. Tarifmatrix und Browser-/Render-Performance bleiben separat zu prüfen.
