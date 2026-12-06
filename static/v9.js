@@ -13,18 +13,23 @@ nav=function(id){
   }
 };
 // Reuse the publishing form with a real preview for MP4 files.
-let v9ComposerVideoURL='';
+let v9ComposerVideoURL='', v9ComposerSource='', v9ComposerRequest=null;
 const v9OldComposerPreview=showComposerPreview;
 showComposerPreview=function(){
   const vid=$('composerVideoPreview'),item=media.find(m=>m.id===$('composerMedia').value);
+  if(item?.mime==='video/mp4' && item.id===v9ComposerSource && (v9ComposerVideoURL || v9ComposerRequest)) return;
+  if(v9ComposerRequest){v9ComposerRequest.abort();v9ComposerRequest=null;}
+  v9ComposerSource='';
   vid.hidden=true;vid.pause();vid.removeAttribute('src');vid.load();
   if(v9ComposerVideoURL){URL.revokeObjectURL(v9ComposerVideoURL);v9ComposerVideoURL='';}
   if(item?.mime==='video/mp4'){
     $('composerPreview').hidden=true;
-    const expected=item.id;
-    fetch('/api/media/'+expected,{headers:{'X-Admin-Token':auth}}).then(r=>r.ok?r.blob():Promise.reject(Error('Video nicht erreichbar')))
-      .then(b=>{if($('composerMedia').value!==expected)return;v9ComposerVideoURL=URL.createObjectURL(b);vid.src=v9ComposerVideoURL;vid.hidden=false;})
-      .catch(()=>{});
+    const expected=item.id, request=new AbortController();
+    v9ComposerSource=expected;v9ComposerRequest=request;
+    fetch('/api/media/'+encodeURIComponent(expected),{headers:{'X-Admin-Token':auth},signal:request.signal}).then(r=>r.ok?r.blob():Promise.reject(Error('Video nicht erreichbar')))
+      .then(b=>{if(request.signal.aborted || $('composerMedia').value!==expected)return;v9ComposerVideoURL=URL.createObjectURL(b);vid.src=v9ComposerVideoURL;vid.hidden=false;})
+      .catch(e=>{if(!request.signal.aborted){v9ComposerSource='';toast(e.message,true);}})
+      .finally(()=>{if(v9ComposerRequest===request)v9ComposerRequest=null;});
   }else{v9OldComposerPreview();}
 };
 const v9OldMediaChoices=renderMediaChoices;
@@ -45,12 +50,12 @@ async function v9ChooseVideoSource(){
  if(id && id===v9LoadedSource && v9VideoPreviewURL){v9PreviewVideoUpdate();return;}
  if(v9PreviewRequest)v9PreviewRequest.abort();
  const request=new AbortController(); v9PreviewRequest=request; v9LoadedSource='';
- im.hidden=true;vid.hidden=true;vid.pause();vid.removeAttribute('src');vid.load();
+ im.hidden=true;im.removeAttribute('src');vid.hidden=true;vid.pause();vid.removeAttribute('src');vid.load();
  if(v9VideoPreviewURL){URL.revokeObjectURL(v9VideoPreviewURL);v9VideoPreviewURL='';}
  if(!id){emp.hidden=false;v9PreviewVideoUpdate();return;}
  const item=media.find(x=>x.id===id);if(!item){emp.hidden=false;return;}
  try{
-   const r=await fetch('/api/media/'+id,{headers:{'X-Admin-Token':auth},signal:request.signal});
+   const r=await fetch('/api/media/'+encodeURIComponent(id),{headers:{'X-Admin-Token':auth},signal:request.signal});
    if(!r.ok)throw Error('Medium nicht erreichbar');
    const url=URL.createObjectURL(await r.blob());
    if(request.signal.aborted || $('v9VideoSource').value!==id){URL.revokeObjectURL(url);return;}

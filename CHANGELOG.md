@@ -1,3 +1,11 @@
+## V21.31 – Video Studio Performance & Schnitt
+
+- Veröffentlichungs-Vorschau lädt dasselbe MP4 nicht erneut; veraltete Downloads werden abgebrochen, alte Bildquellen entfernt.
+- Unveränderte Vorschau-Overlays und leere Timeline werden nicht erneut aufgebaut. Beim Abspielen berücksichtigt die Textvorschau den Schnittstart; bei Überlappungen wird die oberste Ebene angezeigt (Export kann mehrere Ebenen enthalten).
+- Tempo und Lautstärke nach Laden der Videometadaten erneut anwenden; ungültige Schnitte und Export vor geladenen Metadaten abfangen.
+- Video und Audio vor Tempoänderung auf die ausgewählte Cliplänge begrenzen. Größenoptimierung eines Studioexports erhält Auflösung und Bildrate.
+- 65 Python-Tests inkl. echtem FFmpeg-Test für Zeitlupe, Ausschnitt und Querformat-Nachkomprimierung; Browser-/Render-Praxistest offen. Keine Änderung an Stripe oder Tarifrechten, keine neuen Variablen.
+
 ## V21.30 – Video Studio Stabilität
 
 - Metadaten und Zeitregler vor dem Medienwechsel zurücksetzen; keine nachträgliche Überschreibung der Videodauer.

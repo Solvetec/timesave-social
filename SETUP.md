@@ -1,3 +1,7 @@
+## V21.31 – Testhinweise
+
+Keine neuen Environment-Variablen. Nach Deployment und Neuladen: längeres MP4 auswählen, mehrfach 9:16/16:9 wechseln, Ausschnitt mit 0,5× exportieren und Ausgabe prüfen. Vorschau-Downloads werden reduziert, aber weiterhin als vollständige Blob-Dateien geladen. Tarifmatrix und Browser-/Render-Performance bleiben separat zu prüfen.
+
 ## V21.27 – Stripe Checkout Recovery (Sandbox)
 
 - Offene unbezahlte Checkout-Sitzungen können nach serverseitiger Prüfung fortgesetzt oder über Stripe ausdrücklich beendet werden. Erst bestätigte abgelaufene Sitzungen ohne Abonnement geben die lokale Reservierung frei.

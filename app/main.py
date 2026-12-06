@@ -4026,7 +4026,7 @@ def _video_duration_seconds(source: Path, ffmpeg: str) -> float:
 
 
 def _compress_import_video(source: Path, destination: Path, limit: int = MAX_VIDEO,
-                           target: int = VIDEO_TARGET_BYTES) -> None:
+                           target: int = VIDEO_TARGET_BYTES, *, preserve_studio_format: bool = False) -> None:
     """Compress local MP4 with FFmpeg; never save a truncated or oversized result.
 
     Uses a duration-derived average bitrate, 1080p/30fps cap and up to three
@@ -4051,6 +4051,8 @@ def _compress_import_video(source: Path, destination: Path, limit: int = MAX_VID
         vf = (f"scale=w='min(iw,{width_cap})':h='min(ih,{height_cap})':"
               'force_original_aspect_ratio=decrease:force_divisible_by=2,'
               'fps=30,setsar=1')
+        if preserve_studio_format:
+            vf = 'setsar=1'  # retain studio canvas and original frame rate
         cmd = [ffmpeg, '-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
                *_ffmpeg_thread_args(),
                '-i', str(source), '-map', '0:v:0', '-map', '0:a:0?',
@@ -4547,7 +4549,8 @@ async def _render_video_studio(req, user, progress):
         base = (f'{transform}scale={zw}:{zh}:force_original_aspect_ratio=increase:force_divisible_by=2,'
                 f'crop={zw}:{zh},setsar=1,'
                 f"zoompan=z='min(zoom+0.0007,1.12)':d=1:s={w}x{h}:fps=25,{filters[req.filter]}")
-    base += ',fps=25,format=yuv420p,setpts=PTS-STARTPTS'
+    # Trim before changing speed: otherwise slow-motion can read beyond the selected clip.
+    base += f',trim=duration={duration:.6f},fps=25,format=yuv420p,setpts=PTS-STARTPTS'
     if req.fade:
         base += f',fade=t=in:st=0:d=0.35,fade=t=out:st={max(0.,duration-.50):.3f}:d=0.45'
 
@@ -4586,7 +4589,7 @@ async def _render_video_studio(req, user, progress):
             if is_video and req.audio_volume:
                 cmd += ['-map','0:a?','-c:a','aac','-b:a','128k']
                 # FFmpeg atempo accepts 0.5..2.0; match the changed video speed.
-                audio_effects = []
+                audio_effects = [f'atrim=duration={duration:.6f}', 'asetpts=PTS-STARTPTS']
                 if req.playback_speed != 1:
                     audio_effects.append(f'atempo={req.playback_speed:.4f}')
                 if req.audio_volume != 100:
@@ -4612,7 +4615,7 @@ async def _render_video_studio(req, user, progress):
                 progress(94, 'Dateigröße wird optimiert …')
                 compressed = Path(temp_dir)/'komprimiert.mp4'
                 await asyncio.to_thread(_compress_import_video, output, compressed,
-                                        MAX_VIDEO, VIDEO_TARGET_BYTES)
+                                        MAX_VIDEO, VIDEO_TARGET_BYTES, preserve_studio_format=True)
                 os.replace(compressed, output)
                 optimized = True
         progress(98, 'Video wird in der Mediathek gespeichert …')
