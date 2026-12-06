@@ -182,3 +182,9 @@ Signaturprüfung, dedupliziertes Ereignisjournal, Inhaber-Testschaltflächen und
 ## V21.26 – Sandbox-Migration
 - Inhaber kann eine bei PayPal serverseitig bestätigte Kündigung mit Test-Restlaufzeit abschließen. Keine Erstattung, keine Löschung, keine Kundenfreigabe.
 - Aktualisierung zeigt PayPal-Fehler an; andere Checkout-Sperren bleiben bestehen.
+
+## V21.29 – Vorschau und Tarifprüfung
+- Format und Hintergrund werden auch ohne Textlayer aktualisiert (9:16, 1:1, 4:5, 16:9).
+- Unveränderte Timeline- und Textchip-Listen werden nicht erneut aufgebaut. Bereits geladene Medien werden wiederverwendet; veraltete Vorschau-Downloads werden abgebrochen.
+- Stripe-Kundenpilot aktiviert die bestehende serverseitige Tarifprüfung unabhängig vom alten optionalen Schalter. Hinweis im Abo-Menü bei deaktivierter Prüfung.
+- Bestehende Tarife: Starter Basis, Pro/Business erweiterte Videooperationen. Kein vollständiger Zugriffsaudit oder neues Business-Rechtemodell. Lesezugriff und Datenlöschung bleiben verfügbar. Kein Live-Betrieb.

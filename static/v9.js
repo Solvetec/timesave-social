@@ -1,6 +1,6 @@
 /* TimeSave Social 9 Creative Studio: progressive enhancement. Keeps V8 APIs + secrets intact. */
 'use strict';
-let v9VideoPreviewURL='',v9VideoBusy=false;
+let v9VideoPreviewURL='',v9VideoBusy=false, v9PreviewRequest=null, v9LoadedSource='';
 const v9OldNav=nav;
 nav=function(id){
   v9OldNav(id);
@@ -42,21 +42,24 @@ function openVideoStudio(id){
 }
 async function v9ChooseVideoSource(){
  const id=$('v9VideoSource').value,im=$('v9PreviewImage'),vid=$('v9PreviewVideo'),emp=$('v9PreviewEmpty');
+ if(id && id===v9LoadedSource && v9VideoPreviewURL){v9PreviewVideoUpdate();return;}
+ if(v9PreviewRequest)v9PreviewRequest.abort();
+ const request=new AbortController(); v9PreviewRequest=request; v9LoadedSource='';
  im.hidden=true;vid.hidden=true;vid.pause();vid.removeAttribute('src');vid.load();
  if(v9VideoPreviewURL){URL.revokeObjectURL(v9VideoPreviewURL);v9VideoPreviewURL='';}
  if(!id){emp.hidden=false;v9PreviewVideoUpdate();return;}
  const item=media.find(x=>x.id===id);if(!item){emp.hidden=false;return;}
  try{
-   const r=await fetch('/api/media/'+id,{headers:{'X-Admin-Token':auth}});
+   const r=await fetch('/api/media/'+id,{headers:{'X-Admin-Token':auth},signal:request.signal});
    if(!r.ok)throw Error('Medium nicht erreichbar');
    const url=URL.createObjectURL(await r.blob());
-   if($('v9VideoSource').value!==id){URL.revokeObjectURL(url);return;}
-   v9VideoPreviewURL=url;emp.hidden=true;
+   if(request.signal.aborted || $('v9VideoSource').value!==id){URL.revokeObjectURL(url);return;}
+   v9VideoPreviewURL=url;v9LoadedSource=id;emp.hidden=true;
    if(item.mime==='video/mp4'){vid.src=url;vid.hidden=false;}else{im.src=url;im.hidden=false;}
    $('v9VideoTrim').disabled=item.mime!=='video/mp4';
    $('v9VideoMotion').disabled=item.mime==='video/mp4';
    v9PreviewVideoUpdate();
- }catch(e){emp.hidden=false;toast(e.message,true)}
+ }catch(e){if(!request.signal.aborted){emp.hidden=false;toast(e.message,true)}}
 }
 function v9PreviewVideoUpdate(){
   const frame=$('v9PreviewFrame');

@@ -95,6 +95,7 @@
     text(panel,'strong','Stripe · Abonnements');
     text(panel,'p',stripe.enabled?'Sandbox-Testbetrieb · kein echtes Geld.':'Stripe-Testcheckout ist noch deaktiviert.');
     text(panel,'p','Berechtigungen: '+(data.entitlements?.label||'Keine Mitgliedschaft'));
+    if(!data.entitlements?.enforced) text(panel,'p','Hinweis: Tarifbeschränkungen sind im Testbetrieb nicht aktiv.');
     if(stripe.refund_review) text(panel,'p','Rückerstattung erfasst · Zahlungsstatus muss manuell geprüft werden. Keine automatische Auszahlung aus einer Gutschrift.');
     const blocked=data.checkout_blocked;
     const cards=new Map();

@@ -92,7 +92,7 @@ function v177LoadLayerToInputs() {
 
 function v177SyncInputsToLayer() {
   const layer = v177CurrentLayer();
-  if (!layer) return;
+  if (!layer) { v177PaintOverlay(); return; }
   layer.start_seconds = Math.max(0, Number($('v177TextStart')?.value) || 0);
   const rawEnd = $('v177TextEnd')?.value;
   layer.end_seconds = rawEnd === '' ? null : Math.max(layer.start_seconds + 0.1, Number(rawEnd) || (layer.start_seconds + 5));
@@ -117,9 +117,12 @@ function v177SyncInputsToLayer() {
 function v177RenderLayerChips() {
   const root = $('v177LayerList');
   if (!root) return;
-  root.innerHTML = v177State.layers.map((l, idx) =>
+  const markup = v177State.layers.map((l, idx) =>
     `<button type="button" class="v177-layer-chip ${idx === v177State.activeIndex ? 'active' : ''}" data-layer-idx="${idx}">Text ${idx + 1}${l.title ? ': ' + esc(l.title.slice(0, 14)) : ''}</button>`
   ).join('');
+  if (root.dataset.renderedMarkup === markup) return;
+  root.dataset.renderedMarkup = markup;
+  root.innerHTML = markup;
   root.querySelectorAll('[data-layer-idx]').forEach(b => b.addEventListener('click', () => {
     v177State.activeIndex = Number(b.dataset.layerIdx);
     v177LoadLayerToInputs();
@@ -134,11 +137,12 @@ function v177RenderTimeline() {
   const root = $('v177Timeline');
   if (!root) return;
   if (!v177State.layers.length) {
+    delete root.dataset.renderedMarkup;
     root.innerHTML = '<small style="opacity:.75;">Noch keine Textfelder hinzugefügt. Klicke im Bereich „Texte“ auf „+ Text hinzufügen“.</small>';
     return;
   }
   const total = Math.max(1, v177State.isVideo ? (v177State.duration || 10) : (Number($('v177PhotoSeconds')?.value) || 8));
-  root.innerHTML = v177State.layers.map((l, idx) => {
+  const markup = v177State.layers.map((l, idx) => {
     const start = Math.max(0, Math.min(total, Number(l.start_seconds) || 0));
     const end = Math.max(start + 0.2, Math.min(total, l.end_seconds != null ? Number(l.end_seconds) : total));
     const leftPct = (start / total) * 100;
@@ -147,6 +151,9 @@ function v177RenderTimeline() {
     return `<div class="v177-tl-bar ${idx === v177State.activeIndex ? 'active' : ''}" data-tl-idx="${idx}">` +
       `<div class="v177-tl-seg" style="left:${leftPct.toFixed(1)}%;width:${widthPct.toFixed(1)}%">${esc(label)} (${start.toFixed(1)}–${end.toFixed(1)}s)</div></div>`;
   }).join('');
+  if (root.dataset.renderedMarkup === markup) return;
+  root.dataset.renderedMarkup = markup;
+  root.innerHTML = markup;
   root.querySelectorAll('[data-tl-idx]').forEach(bar => bar.addEventListener('click', () => {
     v177State.activeIndex = Number(bar.dataset.tlIdx);
     v177LoadLayerToInputs();
@@ -240,10 +247,14 @@ v9PreviewVideoUpdate = function() {
   v177SyncInputsToLayer();
   v177UpdateLengthPanels();
 };
+// Format and background are independent of text layers.
+$('v9VideoFormat')?.addEventListener('change', v177PaintOverlay);
 
 const v177PrevChooseSource = v9ChooseVideoSource;
 v9ChooseVideoSource = async function() {
+  const prior = v9LoadedSource;
   await v177PrevChooseSource();
+  if(prior && prior === v9LoadedSource && prior === $('v9VideoSource')?.value) { v177PaintOverlay(); return; }
   const id = $('v9VideoSource')?.value;
   const item = media.find(m => m.id === id);
   v177State.isVideo = item?.mime === 'video/mp4';

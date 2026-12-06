@@ -343,3 +343,6 @@ Siehe STRIPE_INTEGRATION_TODO.md, Abschnitt V21.25. Keine neuen Environment-Vari
 
 ### V21.26: PayPal-Altbestand abschließen
 Im Inhaber-Abo-Menü unter Altbestand „Gekündigtes Testabo abschließen“ wählen. Nur bei bestätigtem CANCELLED auf der PayPal-Sandbox wird der lokale Status abgeschlossen. Restlaufzeitdatum und Zahlungshistorie bleiben gespeichert. Keine neuen Variablen. Andere offene Vorgänge blockieren weiterhin.
+
+### V21.29
+Keine neuen Variablen. Im Stripe-Sandbox-Kundenpilot (`STRIPE_CUSTOMER_PILOT=true`) wird die bestehende Tarifprüfung automatisch erzwungen. Mit einem normalen Konto ohne Abo Upload, Planung und Videoexport testen: HTTP 403 erwartet. Inhaber bleibt unabhängig. Im Videostudio ohne Textlayer zwischen allen vier Ausgabeformaten wechseln; anschließend exportieren und Maße prüfen (Querformat 1280×720). Browser- und Render-Praxistest erforderlich.

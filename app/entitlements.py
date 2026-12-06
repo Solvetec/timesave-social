@@ -15,7 +15,9 @@ def customer_billing_enabled():
     return os.getenv('TIMESAVE_SANDBOX_CUSTOMER_BILLING','false').lower() == 'true'
 
 def enabled():
-    return os.getenv('TIMESAVE_SANDBOX_ENTITLEMENTS','false').lower() == 'true'
+    return (os.getenv('TIMESAVE_SANDBOX_ENTITLEMENTS','false').lower() == 'true' or
+            (os.getenv('STRIPE_MODE') == 'sandbox' and
+             os.getenv('STRIPE_CUSTOMER_PILOT','').lower() == 'true'))
 
 def _date(value):
     try:

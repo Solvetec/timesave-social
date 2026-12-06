@@ -11,7 +11,6 @@ def customer_enabled():
             os.getenv('STRIPE_ENABLED','').lower() == 'true' and
             os.getenv('STRIPE_CHECKOUT_PILOT','').lower() == 'true' and
             os.getenv('STRIPE_CUSTOMER_PILOT','').lower() == 'true' and
-            os.getenv('TIMESAVE_SANDBOX_ENTITLEMENTS','').lower() == 'true' and
             os.getenv('STRIPE_SECRET_KEY','').startswith('sk_test_') and
             os.getenv('STRIPE_WEBHOOK_SECRET','').startswith('whsec_'))
 
