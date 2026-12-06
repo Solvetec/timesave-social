@@ -1,3 +1,9 @@
+## V21.23 – Stripe-Gutschriften (Sandbox)
+
+- Null-Euro-Rechnungen für Tarifwechsel werden nur mit bereits verifizierter Berechtigung desselben Kunden, Abos und Abrechnungsendes akzeptiert. Bei Upgrade muss Stripe ein ausreichendes Anfangsguthaben und einen positiven Rechnungsbetrag melden. Keine Freischaltung bei offenem Kleinbetrag oder unbelegter Erstbuchung. Positive Rechnungsposition für den neuen Tarif bleibt erforderlich.
+- Keine automatische Rücküberweisung; Rückerstattungsereignisse bleiben in manueller Prüfung. Guthaben über Periodengrenzen ohne vorherigen Nachweis sowie Sonderfälle bleiben gesperrt. Keine neuen Variablen; Stripe bleibt Sandbox-Pilot.
+- 46 lokale Tests; echte Stripe-/Neon-Tests offen.
+
 ## V21.16 – Gemeinsame Abrechnungsübersicht (Sandbox)
 
 - Anbieterneutraler Tarifkatalog in Cent und gemeinsame Lese-Schnittstelle für Zahlungsanbieter; PayPal-Sandbox-Leseadapter integriert, Stripe ausdrücklich noch nicht verfügbar.

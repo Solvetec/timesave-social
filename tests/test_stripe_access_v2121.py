@@ -9,7 +9,7 @@ class StripeAccessTests(unittest.TestCase):
     def setUp(self):
         self.env=patch.dict(os.environ,ENV,clear=True); self.env.start()
         self.sub={'id':'sub_test','livemode':False,'customer':'cus_test','metadata':{'owner_id':'user'},'status':'active','latest_invoice':'in_test','items':{'data':[{'quantity':1,'current_period_start':100,'current_period_end':200,'price':{'id':'price_pro','currency':'eur','unit_amount':2499,'recurring':{'interval':'month','interval_count':1}}}]}}
-        self.inv={'id':'in_test','livemode':False,'customer':'cus_test','status':'paid','amount_remaining':0,'currency':'eur','parent':{'subscription_details':{'subscription':'sub_test'}},'lines':{'data':[{'pricing':{'price_details':{'price':'price_pro'}},'amount':500,'period':{'start':100,'end':200}}]}}
+        self.inv={'id':'in_test','livemode':False,'customer':'cus_test','status':'paid','amount_remaining':0,'amount_paid':500,'amount_due':500,'currency':'eur','parent':{'subscription_details':{'subscription':'sub_test'}},'lines':{'data':[{'pricing':{'price_details':{'price':'price_pro'}},'amount':500,'period':{'start':100,'end':200}}]}}
     def tearDown(self): self.env.stop()
     def result(self): return verified_plan(self.sub,self.inv,'cus_test','user',150)
     def test_paid_and_scheduled_cancel(self):
@@ -37,3 +37,21 @@ class StripeAccessTests(unittest.TestCase):
         db.close()
     def test_disabled_default(self):
         with patch.dict(os.environ,{'STRIPE_CUSTOMER_PILOT':'false'}): self.assertFalse(customer_enabled())
+
+    def test_credit_downgrade(self):
+        self.inv.update(amount_paid=0,amount_due=0,total=-500)
+        previous={'subscription_id':'sub_test','customer_id':'cus_test','plan_code':'team','paid_until':200}
+        self.assertIsNone(self.result())
+        self.assertEqual(verified_plan(self.sub,self.inv,'cus_test','user',150,previous),('pro',200))
+        self.assertIsNone(verified_plan(self.sub,self.inv,'cus_test','user',150,{**previous,'paid_until':199}))
+        self.assertIsNone(verified_plan(self.sub,self.inv,'cus_test','user',150,{**previous,'customer_id':'cus_other'}))
+    def test_credit_upgrade_requires_balance(self):
+        previous={'subscription_id':'sub_test','customer_id':'cus_test','plan_code':'starter','paid_until':200}
+        self.inv.update(amount_paid=0,amount_due=0,total=500,starting_balance=-499)
+        self.assertIsNone(verified_plan(self.sub,self.inv,'cus_test','user',150,previous))
+        self.inv['starting_balance']=-500
+        self.assertEqual(verified_plan(self.sub,self.inv,'cus_test','user',150,previous),('pro',200))
+    def test_uncollected_small_balance(self):
+        self.inv.update(amount_paid=0,amount_due=50)
+        previous={'subscription_id':'sub_test','customer_id':'cus_test','plan_code':'team','paid_until':200}
+        self.assertIsNone(verified_plan(self.sub,self.inv,'cus_test','user',150,previous))

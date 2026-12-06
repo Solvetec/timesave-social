@@ -1,3 +1,9 @@
+## V21.23 – Stripe-Gutschriften (Sandbox)
+
+- Null-Euro-Rechnungen für Tarifwechsel werden nur mit bereits verifizierter Berechtigung desselben Kunden, Abos und Abrechnungsendes akzeptiert. Bei Upgrade muss Stripe ein ausreichendes Anfangsguthaben und einen positiven Rechnungsbetrag melden. Keine Freischaltung bei offenem Kleinbetrag oder unbelegter Erstbuchung. Positive Rechnungsposition für den neuen Tarif bleibt erforderlich.
+- Keine automatische Rücküberweisung; Rückerstattungsereignisse bleiben in manueller Prüfung. Guthaben über Periodengrenzen ohne vorherigen Nachweis sowie Sonderfälle bleiben gesperrt. Keine neuen Variablen; Stripe bleibt Sandbox-Pilot.
+- 46 lokale Tests; echte Stripe-/Neon-Tests offen.
+
 # Stripe integration – V21.17 (Sandbox foundation)
 
 Scenario B: no existing Stripe Checkout call was found in V21.16. Minimal FastAPI endpoint in [app/stripe_checkout.py](app/stripe_checkout.py), registered in [app/main.py](app/main.py). Uses existing httpx dependency and authentication/database helpers, no SDK or API version override.

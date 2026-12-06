@@ -20,7 +20,7 @@ def identifier(value, prefix):
     return isinstance(value,str) and bool(re.fullmatch(prefix+r'[A-Za-z0-9_]+',value))
 
 
-def verified_plan(subscription, invoice, customer, owner, now):
+def verified_plan(subscription, invoice, customer, owner, now, previous=None):
     """Grant only a current, paid invoice covering the current configured price."""
     if subscription.get('livemode') is not False or invoice.get('livemode') is not False:
         return None
@@ -47,6 +47,17 @@ def verified_plan(subscription, invoice, customer, owner, now):
     if not isinstance(end,int) or not isinstance(start,int) or not start<=now<end: return None
     lines=invoice.get('lines') or {}
     if lines.get('has_more'): return None
+    # A paid zero-cash invoice may be a credit-funded change, but must not
+    # grant a new subscription for free (or a small balance carried forward).
+    paid=invoice.get('amount_paid')
+    if not isinstance(paid,int) or isinstance(paid,bool) or paid<0: return None
+    if paid==0:
+        if invoice.get('amount_due')!=0: return None
+        if not previous or previous['subscription_id']!=subscription.get('id') or previous['customer_id']!=customer or previous['paid_until']!=end or previous['plan_code'] not in PRICE_KEYS: return None
+        ranks={'starter':1,'pro':2,'team':3}
+        if ranks[matches[0]]>ranks[previous['plan_code']]:
+            total=invoice.get('total'); balance=invoice.get('starting_balance')
+            if not isinstance(total,int) or total<=0 or not isinstance(balance,int) or balance> -total: return None
     for line in lines.get('data') or []:
         line_price=((line.get('pricing') or {}).get('price_details') or {}).get('price') or (line.get('price') or {}).get('id')
         period=line.get('period') or {}
@@ -77,7 +88,8 @@ def refresh(dbconn, owner):
                 iid=subscription.get('latest_invoice')
                 if not identifier(iid,'in_'): raise ValueError()
                 invoice=get(client,'invoices/'+iid)
-                result=verified_plan(subscription,invoice,customer,owner,int(time.time()))
+                previous=db.execute('SELECT subscription_id,customer_id,plan_code,paid_until FROM billing_stripe_access WHERE owner_id=?',(owner,)).fetchone()
+                result=verified_plan(subscription,invoice,customer,owner,int(time.time()),previous)
         except (httpx.HTTPError,ValueError,TypeError,KeyError,AttributeError):
             raise HTTPException(502,'Stripe-Zahlungsstatus konnte nicht sicher geprüft werden.')
         # Never automatically restore refunded accounts; manual review is needed.
