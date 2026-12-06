@@ -2656,12 +2656,19 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V21.17',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V21.20',lifespan=lifespan)
 
 
 @app.middleware('http')
 async def security_headers_middleware(request, call_next):
-    response = await call_next(request)
+    from starlette.responses import JSONResponse
+    path = request.url.path.rstrip('/')
+    # Retain legacy settlement and cancellation only; no new direct PayPal purchases.
+    legacy_allowed = {'refresh','cancel','webhook','revision-check','native-register','revision-native-finish','review-missing','sandbox-reset','abandon','instant-capture','refund-execute','regular-refund-execute'}
+    if path.startswith('/api/billing/paypal/') and (request.method == 'POST' and path.rsplit('/',1)[-1] not in legacy_allowed or path.endswith('/sdk-config')):
+        response = JSONResponse({'detail':'Direkte PayPal-Neubuchungen sind deaktiviert. Verwende Stripe.'}, status_code=410)
+    else:
+        response = await call_next(request)
     response.headers.setdefault('X-Content-Type-Options', 'nosniff')
     response.headers.setdefault('Referrer-Policy', 'no-referrer')
     response.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')

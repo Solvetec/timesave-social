@@ -52,7 +52,8 @@ def install(app, current_user, dbconn):
         nonce=uuid.uuid4().hex
         with dbconn() as db:
             existing=db.execute("SELECT 1 FROM billing_subscriptions WHERE owner_id=? AND status NOT IN ('CANCELLED','EXPIRED','MISSING_REVIEWED','SANDBOX_RESET')",(user['id'],)).fetchone()
-            if existing:
+            guard=db.execute('SELECT owner_id FROM billing_checkout_guard WHERE owner_id=?',(user['id'],)).fetchone()
+            if existing or guard:
                 raise HTTPException(409,'Bestehendes Abo: kein paralleler Stripe-Testabschluss.')
             row=db.execute('INSERT INTO billing_stripe_pilot(owner_id,request_id,plan_code,created_at) VALUES(?,?,?,?) ON CONFLICT(owner_id) DO NOTHING RETURNING owner_id',(user['id'],nonce,code,datetime.now(timezone.utc).isoformat())).fetchone()
             if not row:

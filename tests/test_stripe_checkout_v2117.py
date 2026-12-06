@@ -9,7 +9,7 @@ from app.stripe_checkout import install, CheckoutInput, checkout_fields
 class StripeCheckoutTests(unittest.TestCase):
     def setUp(self):
         self.db=sqlite3.connect(':memory:'); self.db.row_factory=sqlite3.Row
-        self.db.executescript('CREATE TABLE billing_subscriptions(owner_id TEXT,status TEXT); CREATE TABLE billing_stripe_pilot(owner_id TEXT PRIMARY KEY,request_id TEXT,plan_code TEXT,created_at TEXT,session_id TEXT);')
+        self.db.executescript('CREATE TABLE billing_checkout_guard(owner_id TEXT); CREATE TABLE billing_subscriptions(owner_id TEXT,status TEXT); CREATE TABLE billing_stripe_pilot(owner_id TEXT PRIMARY KEY,request_id TEXT,plan_code TEXT,created_at TEXT,session_id TEXT);')
         @contextmanager
         def conn():
             with self.db: yield self.db
@@ -28,6 +28,10 @@ class StripeCheckoutTests(unittest.TestCase):
         self.assertEqual(e.exception.status_code,403)
     def test_existing_subscription(self):
         self.db.execute("INSERT INTO billing_subscriptions VALUES('owner','ACTIVE')"); self.db.commit()
+        with patch.dict(os.environ,self.env,clear=True),self.assertRaises(HTTPException) as e: self.ep(CheckoutInput(plan_code='starter'),self.owner)
+        self.assertEqual(e.exception.status_code,409)
+    def test_legacy_checkout_guard(self):
+        self.db.execute("INSERT INTO billing_checkout_guard VALUES('owner')"); self.db.commit()
         with patch.dict(os.environ,self.env,clear=True),self.assertRaises(HTTPException) as e: self.ep(CheckoutInput(plan_code='starter'),self.owner)
         self.assertEqual(e.exception.status_code,409)
     def test_session_and_duplicate(self):

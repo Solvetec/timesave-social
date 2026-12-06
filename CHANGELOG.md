@@ -132,3 +132,9 @@ Signaturprüfung, dedupliziertes Ereignisjournal, Inhaber-Testschaltflächen und
 - Früh eintreffende Rechnungsereignisse werden nach bekannter Checkout-Zuordnung nachträglich verknüpft; alte und neue Invoice-Subscription-Felder werden unterstützt.
 - Inhaber können den gespeicherten Checkout serverseitig bei Stripe prüfen. Nur eindeutig abgelaufene, unbezahlte Sitzungen ohne Abo geben den Testplatz frei.
 - Keine Kundenfreischaltung, kein automatischer Refund, keine Live-Zahlungen. PayPal bleibt unverändert.
+
+## V21.20 – Stripe als einziger neuer Checkout (Sandbox)
+- Vereinfachtes Tarifmenü ohne direkte PayPal-Kauf- und Wechselbuttons; alte Abos bleiben sichtbar und kündbar.
+- Serverseitige Sperre für neue direkte PayPal-Käufe und Tarifwechsel; alte Abwicklung, Webhooks und Historie bleiben erhalten.
+- Stripe-Checkout blockiert auch bei einem noch vorhandenen PayPal-Checkout-Guard.
+- Weiterhin ausschließlich Inhaberpilot. Stripe-Kundenrechte und vollständige Abrechnung noch nicht implementiert. Keine Live-Zahlungen.

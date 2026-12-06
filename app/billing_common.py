@@ -82,8 +82,8 @@ def install(app, current_user, dbconn):
 
     @app.get('/api/billing/providers')
     def providers(user: dict = Depends(current_user)):
-        return {'providers':[{'code':'paypal_sandbox','name':'PayPal','environment':'sandbox','implemented':True},
-                             {'code':'stripe','name':'Stripe','environment':None,'implemented':False}],
+        return {'providers':[{'code':'stripe','name':'Stripe','environment':'sandbox','implemented':True},
+                             {'code':'paypal_sandbox','name':'PayPal (Altbestand)','environment':'sandbox','implemented':True,'legacy_only':True}],
                 'catalog':[dict(code=c,name=n,monthly_minor=m,currency='EUR') for c,n,m,_ in CATALOG],
                 'live_enabled':False}
 

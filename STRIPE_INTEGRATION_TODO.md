@@ -25,3 +25,6 @@ In [app/stripe_checkout.py](app/stripe_checkout.py): `ui_mode=hosted_page`, `bil
 
 ## V21.19 Statusabgleich
 Inhaber-Testmodus: „Stripe-Status prüfen“ fragt die gespeicherte Checkout-Sitzung direkt bei Stripe ab. Nur `expired` + `unpaid` + keine Subscription erlaubt einen neuen Test. Unklare Sitzungen ohne gespeicherte ID weiterhin manuell abgleichen. Kundenrechte, allgemeine Abonnementabrechnung und beidseitiger Doppelbuchungsschutz sind noch nicht umgesetzt. Webhook und Checkout im echten Sandbox-Konto prüfen. Für den gezielten Inhabertest müssen STRIPE_ENABLED und STRIPE_CHECKOUT_PILOT beide true sein; bis dahin false lassen.
+
+## V21.20 Umstellung
+Stripe ist der einzige neue Checkout. PayPal als Stripe-Zahlungsmethode muss im Stripe-Dashboard verfügbar und für Abos freigegeben sein. Bestehende direkte PayPal-Abos separat kündigen bzw. abgleichen, keine automatische Migration. Alte Schlüssel vorerst behalten, damit Altbestand aktualisiert werden kann. STRIPE_ENABLED=false beibehalten, bis zum gezielten Inhaber-Test. Automatische Kundenrechte, echte Erstattungen und praktische Sandbox-Tests bleiben offen.
