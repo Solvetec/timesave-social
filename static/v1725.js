@@ -282,7 +282,7 @@ function v1725TagVideoGroups() {
   if (!panel) return;
   let currentGroup = 'basis';
   for (const child of Array.from(panel.children)) {
-    if (child.id === 'v1725VideoTabs') continue;
+    if (child.id === 'v2137SheetHead') continue;
     if (child.dataset.vgroup) continue;
     if (child.classList.contains('v1724-panel')) {
       child.dataset.vgroup = 'cut';
@@ -301,13 +301,12 @@ function v1725TagVideoGroups() {
 
 function v1725VideoTab(tab) {
   v1725ActiveVideoTab = tab || 'basis';
-  document.querySelectorAll('#v1725VideoTabs button').forEach(b => b.classList.toggle('selected', b.dataset.vtab === v1725ActiveVideoTab));
   const panel = $('v1725VideoControls');
   if (!panel) return;
   for (const child of Array.from(panel.children)) {
-    if (child.id === 'v1725VideoTabs') continue;
+    if (child.id === 'v2137SheetHead') continue;
     const grp = child.dataset.vgroup || 'basis';
-    child.classList.toggle('v1725-hidden', v1725ActiveVideoTab !== 'all' && grp !== v1725ActiveVideoTab);
+    child.classList.toggle('v1725-hidden', v1725ActiveVideoTab !== 'all' && !grp.split(' ').includes(v1725ActiveVideoTab));
   }
   v1725UpdateExportSummary();
 }
@@ -318,7 +317,7 @@ function v1725UpdateExportSummary() {
   const id = $('v9VideoSource')?.value;
   const item = media.find(m => m.id === id);
   if (!item) {
-    el.innerHTML = '<b>Noch kein Medium gewählt.</b> Wähle unter „1. Basis & Look“ zuerst ein Video oder Bild aus.';
+    el.innerHTML = '<b>Noch kein Medium gewählt.</b> Wähle unter „Medium“ zuerst ein Video oder Bild aus.';
     return;
   }
   const fmtNamesLocal = { story: '9:16 Hochkant', square: '1:1 Quadrat', portrait: '4:5 Feed', landscape: '16:9 Querformat' };
@@ -445,55 +444,45 @@ setInterval(async()=>{
 },3000);
 
 // V21.36: direct preview tools reuse the existing editor controls and state.
-(function v2136DirectTools(){
-  const studio = $('videoStudio'), panel = $('v1725VideoControls'), slot = $('v2136MobileTools');
-  if (!studio || !panel || !slot) return;
-  const rail = studio.querySelector('.v2136-rail'), clean = $('v2136Clean');
-  const home = document.createComment('video editor desktop position');
-  panel.before(home);
-  const mobile = window.matchMedia('(max-width: 1050px)');
-  let tool = 'basis', cleanMode = false;
-  function syncRail(){
-    rail.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(!cleanMode && b.dataset.v2136Tool===tool)));
-    studio.classList.toggle('v2136-clean',cleanMode);
+(function v2137DirectTools(){
+  const studio=$('videoStudio'), panel=$('v1725VideoControls'), rail=studio?.querySelector('.v2136-rail');
+  if(!studio || !panel || !rail) return;
+  const stage=studio.querySelector('.v2137-stage'), clean=$('v2136Clean'), restore=$('v2137Restore');
+  const names={basis:'Medium & Format',text:'Texte & Design',look:'Farben & Filter',cut:'Ton & Schnitt',export:'Effekte & Speichern'};
+  let tool=null, cleanMode=false;
+  function sync(){
+    panel.hidden=!tool || cleanMode;
+    stage.classList.toggle('v2137-open',!panel.hidden);
+    rail.hidden=cleanMode;restore.hidden=!cleanMode;
+    rail.querySelectorAll('[data-v2136-tool]').forEach(b=>b.setAttribute('aria-pressed',String(!panel.hidden&&b.dataset.v2136Tool===tool)));
     clean.setAttribute('aria-pressed',String(cleanMode));
-    clean.textContent = cleanMode ? 'Werkzeuge einblenden' : 'Vorschau ohne Menü';
-    panel.hidden = cleanMode;
   }
-  function placePanel(){
-    if(mobile.matches) slot.append(panel); else home.after(panel);
-    syncRail();
+  function openTool(next, reveal=false){
+    cleanMode=false;tool=next;
+    v1725TagVideoGroups();v1725VideoTab(next);
+    $('v2137ToolTitle').textContent=names[next];sync();panel.scrollTop=0;
+    if(reveal){const input=$('v9VideoTitle');if(input&&!input.closest('[hidden]'))panel.scrollTop=Math.max(0,input.getBoundingClientRect().top-panel.getBoundingClientRect().top+panel.scrollTop-70);}
   }
-  function openTool(next, addText=false, revealText=false){
-    cleanMode=false; tool=next; syncRail();
-    v1725TagVideoGroups();
-    v1725VideoTab(next==='look'?'basis':next);
-    if (addText) {
-      $('v9PreviewVideo')?.pause();
-      $('v177AddLayer')?.click();
+  function close(){const button=rail.querySelector(`[data-v2136-tool="${tool}"]`);tool=null;sync();button?.focus({preventScroll:true});}
+  rail.addEventListener('click',e=>{const b=e.target.closest('[data-v2136-tool]');if(b){if(tool===b.dataset.v2136Tool)close();else openTool(b.dataset.v2136Tool);}});
+  $('v2137Close').addEventListener('click',close);
+  clean.addEventListener('click',()=>{tool=null;cleanMode=true;sync();restore.focus();});
+  restore.addEventListener('click',()=>{cleanMode=false;sync();rail.querySelector('button').focus();});
+  $('v9PreviewOverlay')?.addEventListener('v2136-edit-text',()=>openTool('text',true));
+  stage.addEventListener('keydown',e=>{if(e.key==='Escape'&&tool){e.stopPropagation();close();}});
+  // Late-added safe-zone hook belongs to the text tools as well.
+  function groupLateTools(){
+    const groups={v19HookCheck:'text',v19PresetsCard:'look',v19SilenceCard:'cut',v195ReframeCard:'basis',v195CaptionsCard:'text'};
+    for(const [id,group] of Object.entries(groups)){
+      const el=$(id);if(!el)continue;
+      if(el.parentNode!==panel)panel.append(el);
+      el.dataset.vgroup=group;
+      el.classList.toggle('v1725-hidden',v1725ActiveVideoTab!==group);
     }
-    if(mobile.matches){
-      panel.scrollTop=0;
-      if(next==='look'){
-        const look=panel.querySelector('.v2135-look');
-        if(look) panel.scrollTop=Math.max(0,look.getBoundingClientRect().top-panel.getBoundingClientRect().top+panel.scrollTop-12);
-      }
-      if(addText || revealText){
-        const input=$('v9VideoTitle');
-        if(input) panel.scrollTop=Math.max(0,input.getBoundingClientRect().top-panel.getBoundingClientRect().top+panel.scrollTop-12);
-      }
-      studio.querySelector('.v2136-stage')?.scrollIntoView({block:'start',behavior:'instant'});
-    } else if (next==='look') {
-      panel.querySelector('.v2135-look')?.scrollIntoView({block:'nearest'});
+    for(const id of ['v19StudioToolsWrap','v195VideoToolsWrap']){
+      const wrap=$(id);if(wrap){wrap.hidden=!wrap.children.length;wrap.dataset.vgroup='export';}
     }
   }
-  rail.addEventListener('click',e=>{const b=e.target.closest('button[data-v2136-tool]'); if(b)openTool(b.dataset.v2136Tool);});
-  clean.addEventListener('click',()=>{cleanMode=!cleanMode;syncRail();});
-  $('v2136AddText').addEventListener('click',()=>openTool('text',true));
-  $('v9PreviewOverlay')?.addEventListener('v2136-edit-text',()=>openTool('text',false,true));
-  $('v1725VideoTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-vtab]');if(b){tool=b.dataset.vtab;syncRail();}});
-  // Timeline re-renders its bars on selection; check the captured target before that happens.
-  $('v177Timeline')?.addEventListener('click',e=>{if(e.target.closest('[data-tl-idx]'))openTool('text');},true);
-  if(mobile.addEventListener) mobile.addEventListener('change',placePanel); else mobile.addListener(placePanel);
-  placePanel();
+  new MutationObserver(groupLateTools).observe(panel,{childList:true});
+  sync();
 })();

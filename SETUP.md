@@ -366,3 +366,7 @@ Im Schnitt+ Menü Tonstudio öffnen. Originalton auf 0, 50 oder 100 Prozent setz
 
 ### V21.36 – Direct Creative Studio
 Keine neuen Render-Variablen. Nach Deployment Seite neu laden. Im Videostudio ein Medium auswählen und die Werkzeuge direkt an der Vorschau testen. Text hinzufügen, antippen, verschieben und exportieren. Im Querformat sowie auf dem Handy prüfen. Die bestehende Exportlogik bleibt unverändert.
+
+
+### V21.37 – Ein einziges Videomenü
+Im Einzelvideo-Studio über „Medium“ ein Video auswählen. Alle Einstellungen öffnen sich innerhalb der Vorschau; „Fertig“ im Einstellungsfenster schließt es, „Ansicht“ blendet die Werkzeugleiste aus. Bei Querformat und kleinen Displays kann sich die Vorschaufläche beim Öffnen vergrößern. Keine neuen Render-Variablen.

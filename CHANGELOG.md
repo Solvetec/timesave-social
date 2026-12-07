@@ -1,3 +1,11 @@
+## V21.37 – Ein einziges Videomenü
+
+- Alle bisherigen Werkzeuge befinden sich im Vorschau-Bereich: Kategorien auf dem Video und ein dort eingeblendetes, scrollbareres Einstellungsmenü. Kein zusätzliches Seiten- oder Untermenü außerhalb der Vorschau.
+- Wiedergaberegler, Text-Timeline, Safe-Zones, Vorlagen, Untertitel, Formatkonvertierung und Stille-Entfernung den passenden Kategorien zugeordnet.
+- Menü schließen oder vollständig ausblenden; Ausgabeformat bleibt unverändert. Bei kurzen Querformaten wird die Vorschaufläche beim Öffnen erweitert.
+- Lokale Chromium-Layouttests mit eingebetteten statischen Dateien bei 320, 390 und 1280 px, jeweils alle vier Formate und fünf Kategorien. 70 Python-Tests erfolgreich. Live-Medien, Export und echte Mobilgeräte nicht erneut getestet.
+- Backend, Stripe, Tarifrechte und Kamera unverändert.
+
 ## V21.36 – Direct Creative Studio
 
 - Werkzeugleiste direkt am Video: Medium, Text, Look, Ton/Schnitt und Fertig.
