@@ -74,3 +74,23 @@ console.log('11 focus coordinate cases passed');
  assert.equal(await waitForCameraFrame({},()=>false),false);
  console.log('Desktop camera priority, OBS selection, permission discovery and preview readiness tests passed');
 })().catch(err=>{console.error(err);process.exitCode=1;});
+
+(async()=>{
+ const ctx={window:{addEventListener(){}},document:{readyState:'loading',addEventListener(){}},navigator:{userAgent:'Desktop'}};
+ vm.createContext(ctx);vm.runInContext(code.replace('focusPoint };','focusPoint, preferredMicrophones, selectMicrophone };'),ctx);
+ const {preferredMicrophones,selectMicrophone}=ctx.testCamera;
+ const list=[{kind:'audioinput',deviceId:'obs',label:'OBS Virtual Audio'},{kind:'audioinput',deviceId:'default',label:'Default - USB Microphone'},{kind:'audioinput',deviceId:'usb',label:'USB Microphone'},{kind:'audioinput',deviceId:'internal',label:'Internal Audio'}];
+ assert.equal(preferredMicrophones(list,'obs')[0].deviceId,'usb');
+ assert.equal(preferredMicrophones(list,'internal')[0].deviceId,'internal');
+ const calls=[];let stops=0;
+ const device={enumerateDevices:async()=>list,getUserMedia:async opts=>{const id=opts.audio.deviceId?.exact||'obs';calls.push(id);const t={label:list.find(d=>d.deviceId===id).label,enabled:true,readyState:'live',stop(){stops++;}};return {getAudioTracks:()=>[t],getTracks:()=>[t]};}};
+ assert.equal((await selectMicrophone(device,'',()=>true)).label,'USB Microphone');
+ assert.equal((await selectMicrophone(device,'obs',()=>true)).label,'OBS Virtual Audio');
+ assert.equal(await selectMicrophone(device,'none',()=>true),null);assert.deepEqual(calls,['usb','obs']);
+ let enumerated=0;assert.equal((await selectMicrophone({...device,enumerateDevices:async()=>++enumerated===1?[]:list},'',()=>true)).label,'USB Microphone');assert.equal(stops,1);
+ let current=true;assert.equal(await selectMicrophone({...device,getUserMedia:async opts=>{const stream=await device.getUserMedia(opts);current=false;return stream;}},'usb',()=>current),null);assert.equal(stops,2);
+ const fail={...device,getUserMedia:async opts=>{if(opts.audio.deviceId?.exact==='usb')throw Object.assign(new Error('busy'),{name:'NotReadableError'});return device.getUserMedia(opts);}};
+ assert.equal((await selectMicrophone(fail,'',()=>true)).label,'Internal Audio');assert.equal(await selectMicrophone(fail,'usb',()=>true),null);
+ await assert.rejects(selectMicrophone({...device,getUserMedia:async()=>{throw Object.assign(new Error('denied'),{name:'NotAllowedError'});}},'',()=>true));
+ console.log('Microphone priority, memory ranking, manual virtual selection, silence, permission discovery, cancellation, failure fallback and denial passed');
+})().catch(err=>{console.error(err);process.exitCode=1;});

@@ -1,3 +1,9 @@
+## V21.57 – Intelligente Mikrofonauswahl
+
+- Automatisch bekannte physische Mikrofone bevorzugen; zuletzt erfolgreich verbundenes physisches Gerät merken. Virtuelle Geräte bleiben manuell auswählbar.
+- Mikrofon separat von Kamera öffnen, Geräte nach Freigabe prüfen, aktive Quelle in Vorschau anzeigen. Explizite Wahl bei Fehler nicht heimlich ersetzen. Ohne Ton bleibt möglich.
+- Auswahltests mit simulierten Geräten; keine Messung tatsächlicher Klangqualität oder Hardwaretests. Tariflogik unverändert.
+
 ## V21.56 – Intelligente Kameraauswahl
 
 - Desktop bevorzugt bekannte nicht-virtuelle Kameras; OBS bleibt explizit auswählbar.

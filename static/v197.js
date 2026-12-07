@@ -132,6 +132,46 @@
   function rememberedCamera(id) {
     try { if(id) localStorage.setItem('timesave.camera.last',id); else return localStorage.getItem('timesave.camera.last') || ''; } catch (_) {} return '';
   }
+  const virtualMicrophone = label => /virtual|virtuell|\bobs\b|voicemeeter|voice ?meter|vb[- ]?audio|cable (output|input)|blackhole|soundflower|loopback|stereo ?mix|stereomix|what u hear|monitor of|wave out/i.test(label || '');
+  function preferredMicrophones(devices, remembered = '') {
+    return devices.filter(d=>d.kind==='audioinput' && d.deviceId).sort((a,b)=>{
+      const rank=d=> (virtualMicrophone(d.label)?100:0) + (!d.label?40:0) + (['default','communications'].includes(d.deviceId)?20:0) - (d.deviceId===remembered?10:0) - (/usb|headset|microphone|mikrofon/i.test(d.label||'')?2:0);
+      return rank(a)-rank(b);
+    });
+  }
+  function rememberedMicrophone(id) {
+    try { if(id && !['default','communications'].includes(id)) localStorage.setItem('timesave.microphone.last',id); else if(!id) return localStorage.getItem('timesave.microphone.last')||''; } catch (_) {} return '';
+  }
+  async function selectMicrophone(devices, selected, current) {
+    if(selected==='none' || !current())return null;
+    const list=async()=>{try{return preferredMicrophones(await devices.enumerateDevices(),rememberedMicrophone());}catch(_){return [];}};
+    const open=async(id)=>{
+      if(!current())return null;
+      try {
+        const stream=await devices.getUserMedia({video:false,audio:id?{deviceId:{exact:id}}:true});
+        const track=stream.getAudioTracks().find(t=>t.enabled && t.readyState==='live');
+        if(!current()||!track){stream.getTracks().forEach(t=>t.stop());return null;}
+        stream.getTracks().filter(t=>t!==track).forEach(t=>t.stop());
+        return track;
+      } catch(e) {if(['NotAllowedError','SecurityError'].includes(e?.name))throw e;return null;}
+    };
+    // Manual selection is respected, even for virtual devices. No silent substitution.
+    if(selected)return open(selected);
+    let candidates=await list();
+    const physical=d=>d.label&&!virtualMicrophone(d.label)&&!['default','communications'].includes(d.deviceId);
+    const tried=new Set();
+    for(const d of candidates.filter(physical)){tried.add(d.deviceId);const track=await open(d.deviceId);if(track)return track;if(!current())return null;}
+    const fallback=await open('');
+    if(!fallback)return null;
+    if(!virtualMicrophone(fallback.label))return fallback;
+    candidates=await list();
+    if(!current()){fallback.stop();return null;}
+    for(const d of candidates.filter(d=>physical(d)&&!tried.has(d.deviceId))){
+      try{const track=await open(d.deviceId);if(track){fallback.stop();return track;}}catch(e){fallback.stop();throw e;}
+      if(!current()){fallback.stop();return null;}
+    }
+    return fallback;
+  }
   async function automaticCamera(devices, video, audio, current, mobile) {
     if(mobile || video.deviceId) return acquireCamera(devices,video,audio,current);
     let list=[];
@@ -177,7 +217,7 @@
       const videos = camState.mobileCamera ? devices.filter(d=>d.kind==='videoinput') : preferredCameras(devices,rememberedCamera());
       const info = byId('v2155DeviceInfo');
       if(info) info.textContent = videos.some(d=>d.label) ? videos.length + ' Kamera(s) erkannt' : 'Kameranamen werden nach Freigabe sichtbar. Bitte Kamera starten.';
-      const audios = devices.filter((d) => d.kind === 'audioinput');
+      const audios = preferredMicrophones(devices,rememberedMicrophone());
 
       const camSel = byId('v197CamDevice');
       if (camSel) {
@@ -192,16 +232,17 @@
 
       const micSel = byId('v197MicDevice');
       if (micSel) {
-        const prevA = camState.audioDeviceId || micSel.value || '';
+        const prevA = camState.audioDeviceId;
         const aopts = [
-          '<option value="">Automatisch (Standard-Mikrofon)</option>',
+          '<option value="">Automatisch (echtes Mikrofon bevorzugt)</option>',
           '<option value="none">🔇 Ohne Ton aufnehmen</option>',
         ];
         audios.filter(d=>d.deviceId).forEach((d, idx) => {
-          aopts.push('<option value="' + escAttr(d.deviceId) + '">' + escHtml(d.label || ('Mikrofon ' + (idx + 1))) + '</option>');
+          aopts.push('<option value="' + escAttr(d.deviceId) + '">' + escHtml((d.label || ('Mikrofon ' + (idx + 1))) + (virtualMicrophone(d.label)?' · Virtuell':'')) + '</option>');
         });
         micSel.innerHTML = aopts.join('');
-        if (prevA === 'none' || audios.some((d) => d.deviceId === prevA)) micSel.value = prevA;
+        if (prevA && prevA !== 'none' && !audios.some(d=>d.deviceId===prevA)) { const option=document.createElement('option');option.value=prevA;option.textContent='Gewähltes Mikrofon nicht verfügbar';micSel.append(option); }
+        micSel.value=prevA;
       }
     } catch (_) { const info=byId('v2155DeviceInfo'); if(info)info.textContent='Geräteliste nicht verfügbar. Bitte Kamera starten.'; }
   }
@@ -251,7 +292,7 @@
     const mic = byId('v2151MicStatus');
     const tracks = camState.stream?.getAudioTracks() || [];
     const hasAudio = tracks.some(t=>t.enabled && !t.muted && t.readyState==='live');
-    if(mic) { mic.hidden=camState.mode!=='video'; mic.textContent=hasAudio?'Mikrofon aktiv':'Ohne Ton'; mic.dataset.active=String(hasAudio); }
+    if(mic) { mic.hidden=camState.mode!=='video'; mic.textContent=hasAudio?'Mikrofon aktiv: '+(tracks.find(t=>t.enabled&&!t.muted&&t.readyState==='live')?.label||'Standard'):'Ohne Ton'; mic.title=mic.textContent; mic.dataset.active=String(hasAudio); }
     const meter=byId('v2151MicLevel'); if(meter)meter.hidden=camState.mode!=='video'||!hasAudio||!micContext;
     const settings=byId('v2151Settings');
     if(settings && (camState.recording || camState.countingDown || !camState.stream)) settings.hidden=true;
@@ -433,7 +474,7 @@
     notify('Kamera wird geöffnet … bitte Kamerazugriff erlauben.');
     let stream;
     try {
-      stream = await automaticCamera(navigator.mediaDevices, videoConstraint, wantAudio ? buildAudioConstraints() : false, () => generation === camState.generation, camState.mobileCamera);
+      stream = await automaticCamera(navigator.mediaDevices, videoConstraint, false, () => generation === camState.generation, camState.mobileCamera);
       if (!stream) return;
     } catch (err) {
       if(generation!==camState.generation)return;
@@ -441,7 +482,18 @@
       notify(cameraErrorMessage(err),true); return;
     }
     if (generation !== camState.generation) { stream.getTracks().forEach(t => t.stop()); return; }
+    // Publish the camera stream before awaiting audio permission so cancel can release it.
     camState.stream = stream;
+    let micWarning = '';
+    if(wantAudio){
+      try{
+        const track=await selectMicrophone(navigator.mediaDevices,camState.audioDeviceId,()=>generation===camState.generation);
+        if(generation!==camState.generation){track?.stop();return;}
+        if(track){stream.addTrack(track);if(!virtualMicrophone(track.label))rememberedMicrophone(track.getSettings?.().deviceId);}
+        else micWarning='Gewähltes Mikrofon nicht verfügbar. Bitte Mikrofon wechseln. ';
+      }catch(e){micWarning='Mikrofonzugriff nicht möglich. Bitte Berechtigung und Geräteauswahl prüfen. ';}
+    }
+    if(generation!==camState.generation)return;
     camState.zoom = 1;
     if (byId('v2152Zoom')) byId('v2152Zoom').value = '1';
     startMicMeter(stream);
@@ -476,7 +528,7 @@
     const stage = byId('v197CamStage');
     if (!camState.stream || generation !== camState.generation) return;
     if (stage) stage.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    notify(camState.mode === 'video' ? ('Video-Kamera bereit. ' + (wantAudio && !stream.getAudioTracks().length ? 'Achtung: ohne Ton. ' : '') + 'Tippe auf den roten Auslöser zum Starten.') : 'Foto-Kamera bereit. Tippe auf den Auslöser.');
+    notify(camState.mode === 'video' ? ('Video-Kamera bereit. ' + (wantAudio && !stream.getAudioTracks().length ? 'Achtung: ohne Ton. '+micWarning : '') + 'Tippe auf den roten Auslöser zum Starten.') : 'Foto-Kamera bereit. Tippe auf den Auslöser.');
   }
 
   async function openCameraFromAnywhere(mode) {
@@ -844,7 +896,7 @@
       '</div>' +
       '<details class="v197-device-details"><summary>Kamera, Mikrofon &amp; Qualität</summary><div class="v197-cam-controls-grid">' +
       '<label>Kamera auswählen<select id="v197CamDevice"><option value="">Automatisch (Webcam bevorzugt)</option></select></label>' +
-      '<label>Mikrofon (für Video)<select id="v197MicDevice"><option value="">Automatisch (Standard-Mikrofon)</option><option value="none">🔇 Ohne Ton aufnehmen</option></select></label>' +
+      '<label>Mikrofon (für Video)<select id="v197MicDevice"><option value="">Automatisch (echtes Mikrofon bevorzugt)</option><option value="none">🔇 Ohne Ton aufnehmen</option></select></label>' +
       '<label>Qualität<select id="v197CamQuality"><option value="hd">HD · 720p (flüssig)</option><option value="fhd">Full HD · 1080p (mehr Details)</option></select></label>' +
       '<label>Start-Format<select id="v197CamAspect">' +
       '<option value="9:16" selected>9:16 Hochformat (Story/Reel/TikTok)</option>' +
