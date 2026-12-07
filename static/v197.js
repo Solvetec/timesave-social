@@ -122,11 +122,59 @@
   }
   function escAttr(v) { return escHtml(v); }
 
+  const virtualCamera = label => /virtual|virtuell|\bobs\b|manycam|snap camera|xsplit|droidcam|iriun/i.test(label || '');
+  function preferredCameras(devices, remembered = '') {
+    return devices.filter(d => d.kind === 'videoinput' && d.deviceId).sort((a,b) => {
+      const rank = d => (virtualCamera(d.label) ? 4 : d.label ? 0 : 2) + (d.deviceId === remembered ? -1 : 0);
+      return rank(a)-rank(b);
+    });
+  }
+  function rememberedCamera(id) {
+    try { if(id) localStorage.setItem('timesave.camera.last',id); else return localStorage.getItem('timesave.camera.last') || ''; } catch (_) {} return '';
+  }
+  async function automaticCamera(devices, video, audio, current, mobile) {
+    if(mobile || video.deviceId) return acquireCamera(devices,video,audio,current);
+    let list=[];
+    try { list=preferredCameras(await devices.enumerateDevices(),rememberedCamera()); } catch (_) {}
+    for(const d of list.filter(d=>d.label && !virtualCamera(d.label))) {
+      if(!current())return null;
+      try { return await acquireCamera(devices,{...video,deviceId:{exact:d.deviceId}},audio,current); }
+      catch(e){if(['NotAllowedError','SecurityError'].includes(e?.name))throw e;}
+    }
+    // Before permission, labels may be hidden. Obtain a stream, then inspect the newly visible list.
+    let stream=await acquireCamera(devices,video,audio,current);
+    if(!stream)return null;
+    const track=stream.getVideoTracks()[0];
+    if(!virtualCamera(track?.label))return stream;
+    try { list=preferredCameras(await devices.enumerateDevices(),rememberedCamera()); } catch (_) {return stream;}
+    const alternatives=list.filter(d=>d.label&&!virtualCamera(d.label));
+    if(!current()){stream.getTracks().forEach(t=>t.stop());return null;}
+    if(!alternatives.length)return stream;
+    const fallbackId=track?.getSettings?.().deviceId;
+    stream.getTracks().forEach(t=>t.stop());
+    for(const d of alternatives){
+      if(!current())return null;
+      try{return await acquireCamera(devices,{...video,deviceId:{exact:d.deviceId}},audio,current);}
+      catch(e){if(['NotAllowedError','SecurityError'].includes(e?.name))throw e;}
+    }
+    return acquireCamera(devices,fallbackId?{...video,deviceId:{exact:fallbackId}}:video,audio,current);
+  }
+  function waitForCameraFrame(video, current, timeout=6000) {
+    return new Promise(resolve=>{
+      const started=Date.now();
+      const check=()=>{
+        if(!current())return resolve(false);
+        if(video.videoWidth>0 && video.videoHeight>0 && video.readyState>=2)return resolve(true);
+        if(Date.now()-started>=timeout)return resolve(false);
+        setTimeout(check,100);
+      };check();
+    });
+  }
   async function refreshDevices() {
     if (!navigator.mediaDevices || typeof navigator.mediaDevices.enumerateDevices !== 'function') return;
     try {
       const devices = await navigator.mediaDevices.enumerateDevices();
-      const videos = devices.filter((d) => d.kind === 'videoinput');
+      const videos = camState.mobileCamera ? devices.filter(d=>d.kind==='videoinput') : preferredCameras(devices,rememberedCamera());
       const info = byId('v2155DeviceInfo');
       if(info) info.textContent = videos.some(d=>d.label) ? videos.length + ' Kamera(s) erkannt' : 'Kameranamen werden nach Freigabe sichtbar. Bitte Kamera starten.';
       const audios = devices.filter((d) => d.kind === 'audioinput');
@@ -134,9 +182,9 @@
       const camSel = byId('v197CamDevice');
       if (camSel) {
         const prev = camState.deviceId || camSel.value || '';
-        const opts = ['<option value="">Automatisch (Standard-Kamera)</option>'];
+        const opts = ['<option value="">Automatisch (Webcam bevorzugt)</option>'];
         videos.filter(d=>d.deviceId).forEach((d, idx) => {
-          opts.push('<option value="' + escAttr(d.deviceId) + '">' + escHtml(d.label || ('Kamera ' + (idx + 1))) + '</option>');
+          opts.push('<option value="' + escAttr(d.deviceId) + '">' + escHtml((d.label || ('Kamera ' + (idx + 1))) + (virtualCamera(d.label) ? ' · Virtuell' : '')) + '</option>');
         });
         camSel.innerHTML = opts.join('');
         if (prev && videos.some((d) => d.deviceId === prev)) camSel.value = prev;
@@ -245,7 +293,7 @@
     if (recPill) recPill.hidden = !camState.recording;
 
     if (shutterBtn) {
-      shutterBtn.disabled = camState.busy || camState.opening || camState.countingDown || !!camState.pendingFile;
+      shutterBtn.disabled = !camState.stream || camState.busy || camState.opening || camState.countingDown || !!camState.pendingFile;
       shutterBtn.classList.toggle('video-idle', camState.mode === 'video' && !camState.recording);
       shutterBtn.classList.toggle('video-rec', camState.mode === 'video' && camState.recording);
       if (camState.mode === 'photo') shutterBtn.setAttribute('aria-label', 'Foto aufnehmen');
@@ -385,7 +433,7 @@
     notify('Kamera wird geöffnet … bitte Kamerazugriff erlauben.');
     let stream;
     try {
-      stream = await acquireCamera(navigator.mediaDevices, videoConstraint, wantAudio ? buildAudioConstraints() : false, () => generation === camState.generation);
+      stream = await automaticCamera(navigator.mediaDevices, videoConstraint, wantAudio ? buildAudioConstraints() : false, () => generation === camState.generation, camState.mobileCamera);
       if (!stream) return;
     } catch (err) {
       if(generation!==camState.generation)return;
@@ -417,6 +465,10 @@
       }
     } catch (_) {}
 
+    const ready = vid && await waitForCameraFrame(vid,()=>generation===camState.generation);
+    if(generation!==camState.generation)return;
+    if(!ready){stopStream();syncCamUi();const failedGeneration=camState.generation;await refreshDevices();if(failedGeneration!==camState.generation)return;notify('Kamera verbunden, aber kein Videobild empfangen. Bitte eine andere Kamera auswählen. Bei OBS die virtuelle Kamera starten.',true);return;}
+    if(!camState.mobileCamera) rememberedCamera(camState.deviceId);
     await refreshDevices();
     if(generation!==camState.generation)return;
     camState.opening = false;
@@ -791,7 +843,7 @@
       '<button type="button" class="outline tiny" id="v197RefreshDevBtn" title="Angeschlossene Kameras und Mikrofone neu einlesen">↻ Geräte suchen</button>' +
       '</div>' +
       '<details class="v197-device-details"><summary>Kamera, Mikrofon &amp; Qualität</summary><div class="v197-cam-controls-grid">' +
-      '<label>Kamera auswählen<select id="v197CamDevice"><option value="">Automatisch (Standard-Kamera)</option></select></label>' +
+      '<label>Kamera auswählen<select id="v197CamDevice"><option value="">Automatisch (Webcam bevorzugt)</option></select></label>' +
       '<label>Mikrofon (für Video)<select id="v197MicDevice"><option value="">Automatisch (Standard-Mikrofon)</option><option value="none">🔇 Ohne Ton aufnehmen</option></select></label>' +
       '<label>Qualität<select id="v197CamQuality"><option value="hd">HD · 720p (flüssig)</option><option value="fhd">Full HD · 1080p (mehr Details)</option></select></label>' +
       '<label>Start-Format<select id="v197CamAspect">' +

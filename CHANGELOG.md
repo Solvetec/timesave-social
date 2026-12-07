@@ -1,3 +1,10 @@
+## V21.56 – Intelligente Kameraauswahl
+
+- Desktop bevorzugt bekannte nicht-virtuelle Kameras; OBS bleibt explizit auswählbar.
+- Nach Berechtigungsfreigabe Geräte erneut prüfen; zuletzt bildbereite Kamera lokal merken.
+- Aufnahme erst nach empfangenem Videobild freigeben; nach sechs Sekunden ohne Bild verständlicher Hinweis. Keine Erkennung rein schwarzer Bilder.
+- Mobile Gerätewahl und Tariflogik unverändert; echte Webcam/OBS noch praktisch testen.
+
 ## V21.55 – Webcam-Erkennung
 
 - Desktop-Standardkamera ohne mobile FacingMode-Vorgabe. Qualitäts-Fallback behält explizit gewählte Kamera. Mikrofon-Fallback mit sichtbarer Warnung.

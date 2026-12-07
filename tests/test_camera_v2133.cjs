@@ -55,3 +55,22 @@ console.log('11 focus coordinate cases passed');
  let denied=0;await assert.rejects(acquireCamera({async getUserMedia(){denied++;throw Object.assign(new Error('denied'),{name:'NotAllowedError'});}},video,false,()=>true));assert.equal(denied,1);
  console.log('Camera acquisition fallback, cancellation and permission tests passed');
 })().catch(err=>{console.error(err);process.exitCode=1;});
+
+(async()=>{
+ const ctx={window:{addEventListener(){}},document:{readyState:'loading',addEventListener(){}},navigator:{userAgent:'Desktop'},setTimeout,Date};
+ vm.createContext(ctx);vm.runInContext(code.replace('focusPoint };','focusPoint, preferredCameras, automaticCamera, waitForCameraFrame };'),ctx);
+ const {preferredCameras,automaticCamera,waitForCameraFrame}=ctx.testCamera;
+ const list=[{kind:'videoinput',deviceId:'obs',label:'OBS Virtual Camera'},{kind:'videoinput',deviceId:'webcam',label:'USB Webcam'},{kind:'videoinput',deviceId:'other',label:'Integrated Camera'}];
+ assert.equal(preferredCameras(list,'obs')[0].deviceId,'webcam');
+ assert.equal(preferredCameras(list,'other')[0].deviceId,'other');
+ const calls=[];let stopped=false;
+ const stream=id=>({getVideoTracks:()=>[{label:id==='obs'?'OBS Virtual Camera':'USB Webcam',getSettings:()=>({deviceId:id})}],getTracks:()=>[{stop(){stopped=true;}}]});
+ const devices={enumerateDevices:async()=>list,getUserMedia:async opts=>{const id=opts.video.deviceId?.exact||'obs';calls.push(id);return stream(id);}};
+ await automaticCamera(devices,{},false,()=>true,false);assert.equal(calls.pop(),'webcam');
+ await automaticCamera(devices,{deviceId:{exact:'obs'}},false,()=>true,false);assert.equal(calls.pop(),'obs');
+ let enumerated=0;await automaticCamera({...devices,enumerateDevices:async()=>++enumerated===1?[]:list}, {},false,()=>true,false);assert.deepEqual(calls,['obs','webcam']);assert.ok(stopped);
+ assert.equal(await waitForCameraFrame({videoWidth:640,videoHeight:480,readyState:2},()=>true),true);
+ assert.equal(await waitForCameraFrame({videoWidth:0,videoHeight:0,readyState:0},()=>true,0),false);
+ assert.equal(await waitForCameraFrame({},()=>false),false);
+ console.log('Desktop camera priority, OBS selection, permission discovery and preview readiness tests passed');
+})().catch(err=>{console.error(err);process.exitCode=1;});
