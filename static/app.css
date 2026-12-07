@@ -3170,3 +3170,32 @@ input[type=range],input[type=checkbox],input[type=radio],progress{accent-color:v
 #videoStudio .v2137-sheet-head button{background:var(--v18-surface-2)!important;color:var(--v18-ink)!important;border:1px solid var(--ts-control-border)!important}
 .v197-cam-result{background:var(--ts-success-bg)!important;color:var(--ts-success-ink)!important}.v197-cam-result-info{color:var(--ts-success-ink)!important}
 .v197-native-btn:hover{background:var(--ts-selected)!important;color:var(--ts-selected-ink)!important}
+
+/* V21.48: dynamic states use semantic theme colors, not fixed light surfaces. */
+.v192-job-card,.v17-week-chip,.v10-upload-status,.v16-connection-feedback,.v1712-health-info,.v178-d-status,.v9-check,.v11-composer .v11-source-status{background:var(--v18-surface-2)!important;color:var(--v18-ink)!important;border-color:var(--ts-control-border)!important}
+.v192-job-card:hover{background:var(--v18-accent-soft)!important}
+.v192-job-card.st-published,.v192-job-card.st-published_manual{border-left-color:#16a34a!important}
+.v192-job-card.st-scheduled,.v192-job-card.st-processing,.v192-job-card.st-awaiting_confirmation{border-left-color:#d97706!important}
+.v192-job-card.st-needs_review{border-left-color:#dc2626!important}
+.v192-job-card.st-cancelled{opacity:1;border-left-color:var(--v18-muted)!important}
+.v192-job-time,.v192-job-fmt{background:var(--ts-selected)!important;color:var(--ts-selected-ink)!important}
+.v192-job-plat,.v192-job-title,.v192-job-result,.v19-status-text{color:var(--v18-ink)!important}
+.v192-job-extra{color:var(--v18-muted)!important}
+.v192-job-card.st-needs_review .v192-job-result{color:var(--ts-error-ink)!important}
+.v17-week-chip.published,.v17-week-chip.published_manual{background:var(--ts-success-bg)!important;color:var(--ts-success-ink)!important}
+.v17-week-chip.needs_review{background:var(--ts-error-bg)!important;color:var(--ts-error-ink)!important}
+.pill:not(.green):not(.amber):not(.red){background:var(--ts-selected)!important;color:var(--ts-selected-ink)!important}
+.v11-platform-status.is-connected{color:var(--ts-success-ink)!important}
+.v11-platform-status.is-manual{color:var(--ts-warn-ink)!important}
+.v11-platform-status.is-disconnected{color:var(--ts-error-ink)!important}
+#v197CamStatus[data-tone=error],#v19ToastFallback[data-tone=error]{color:var(--ts-error-ink)!important}
+#v19ToastFallback[data-tone=normal]{color:var(--v18-ink)!important}
+#toast{background:var(--v18-surface)!important;color:var(--v18-ink)!important;border:1px solid var(--ts-control-border)!important}
+#toast[data-tone=error]{background:var(--ts-error-bg)!important;color:var(--ts-error-ink)!important}
+.v13-wa-open{background:#176b44!important;color:#fff!important}
+button:disabled,button[aria-disabled=true]{opacity:1!important;filter:none!important;cursor:not-allowed;box-shadow:none!important;background:var(--v18-surface-2)!important;color:var(--v18-muted)!important;border:1px dashed var(--ts-control-border)!important;transform:none!important}
+.sidebar .nav.active{background:#6842bd!important;border-color:#c5acee!important}
+.v17-week-chip,.v192-job-extra,.v192-job-title{min-width:0}
+@media(prefers-reduced-motion:reduce){button,.v192-job-card,.v19-progress-fill,.v1725-progress-fill{transition:none!important}button:hover{transform:none!important}}
+/* Avoid transient low contrast when switching the entire theme. */
+.v192-job-card{transition:border-color .15s ease;}

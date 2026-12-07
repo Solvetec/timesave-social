@@ -47,7 +47,7 @@
     const st = byId('v197CamStatus');
     if (st) {
       st.textContent = msg;
-      st.style.color = isError ? '#9d3151' : '#352c4d';
+      st.dataset.tone = isError ? 'error' : 'normal';
     }
   }
 

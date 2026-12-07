@@ -1,3 +1,10 @@
+## V21.48 – Dynamische Kontraste & Statusanzeigen
+
+- Planungskarten, Kalenderstatus, Upload- und Verbindungsanzeigen, deaktivierte Schaltflächen und Benachrichtigungen an beide Farbmodi angepasst.
+- Kamerafehler und Werkzeugmeldungen behalten ihren Fehlerstatus; reduzierte Bewegung wird berücksichtigt.
+- 34 Kontrastmessungen in Chromium an isolierten UI-Beispielen (17 je Modus), alle mindestens 4,5:1. 74 Python-Tests erfolgreich. Vollständiger Praxis- und Barrierefreiheitstest bleibt offen.
+- Keine Änderung an Stripe, Tarifrechten, Medienexport oder Plattformanbindungen.
+
 ## V21.47 – Helles und dunkles Design
 
 - Gemeinsame Kontrastfarben für Text, Links, Formulare, Statusmeldungen und Fokus.

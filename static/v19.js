@@ -21,13 +21,13 @@
 
   function v19Notify(msg, isError) {
     if (typeof window.toast === 'function') {
-      window.toast(msg);
+      window.toast(msg, !!isError);
       return;
     }
     const box = byId('v19ToastFallback');
     if (box) {
       box.textContent = msg;
-      box.style.color = isError ? '#b91c1c' : '#065f46';
+      box.dataset.tone = isError ? 'error' : 'normal';
     }
   }
 
