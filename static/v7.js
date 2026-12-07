@@ -449,6 +449,7 @@ async function saveStudio(continuePlanning){
     }else{
       nav('library');toast('Neues JPG im Bilder-Fundus gespeichert. Dein Original bleibt erhalten.');
     }
+    return out;
   }catch(e){if($('v184ImageInfo')) $('v184ImageInfo').textContent='⚠ '+e.message;toast(e.message,true)}
   finally{studioBusy=false;paintStudio()}
 }

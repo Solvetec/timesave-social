@@ -1,3 +1,10 @@
+## V21.44 – Karussell-Entwürfe & Studio-Workflow
+
+- Karussell-Entwurf lokal im Browser speichern, getrennt nach Anmelde-Token (SHA-256, kein Klartext-Token im Speicherschlüssel). Bei erneuter Anmeldung mit gleichem Token wiederherstellen, sofern Medien vorhanden.
+- Einzelbild aus Karussell bearbeiten: erfolgreicher Bildexport ohne Planung ersetzt das Bild im Entwurf und öffnet das Karussell erneut. Original bleibt erhalten.
+- Vorschauelemente beim Sortieren und Auswählen wiederverwenden; Auswahlrahmen und Entwurf leeren.
+- 74 Python-Tests und 34 Kamerafälle erfolgreich; JavaScript-Syntax geprüft. Neue UI-Abläufe nicht im Browser getestet. Keine Backend-, Stripe- oder Tarifänderung. TikTok weiterhin einzige Karussell-Plattform.
+
 ## V21.43 – Unified Creative Studio
 
 - Gemeinsamer Einstieg für Bilder, Videos, Bildmontagen und TikTok-Foto-Karussells; Medientyp wird bei Auswahl automatisch erkannt.

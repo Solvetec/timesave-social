@@ -381,3 +381,7 @@ Im Videostudio unter Text → Textkontur & Effekte Schatten, Leuchten und Effekt
 
 ### V21.43
 Keine neuen Variablen. Kreativstudio öffnen, Bild oder MP4 über gemeinsame Auswahl öffnen, Bild erstellen, JPG exportieren und im Karussell zusammenstellen. Karussell an TikTok-Publisher übergeben und Konto/Termin prüfen. Video erstellen nutzt vorhandene Bildmontage (2–12 Bilder); fertiges MP4 anschließend im Studio öffnen. Karussellliste nicht dauerhaft gespeichert. Browser- und Render-Test offen.
+
+
+### V21.44
+Karussell aus JPGs erstellen, Reihenfolge ändern, Browser neu laden und mit demselben Zugang anmelden. Einzelbild über Karussell bearbeiten und normal speichern: neues JPG soll das alte im Entwurf ersetzen. Entwürfe sind browserlokal, nicht geräteübergreifend; gelöschte oder fehlende Medien werden entfernt. Keine neuen Render-Variablen.
