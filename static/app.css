@@ -2992,3 +2992,11 @@ html body #v211Plans .v211-plan button.v213-paypal { background:#ffc439 !importa
  .v197-cam-auto-open { grid-column:1/-1; }
  .v197-cam-controls-grid { grid-template-columns:1fr; }
 }
+
+/* V21.34 touch-friendly audio and transport controls */
+.v2134-audio {margin-top:12px;padding:12px;border:1px solid #c9b8ed;border-radius:12px;min-width:0;}
+.v2134-audio summary{cursor:pointer;font-weight:700;padding:8px 0;}
+.v2134-audio-presets{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;}
+.v2134-audio-presets button{flex:1 1 80px;min-height:44px;}
+.v2134-audio input,.v2134-audio select{min-height:44px;max-width:100%;}
+@media(max-width:600px){.v177-playback-controls{display:flex;flex-wrap:wrap;gap:6px;}.v177-playback-controls button{flex:1 1 54px;min-height:44px;}.v177-playback-controls span{flex-basis:100%;}.v2134-audio .fields{grid-template-columns:1fr;}}

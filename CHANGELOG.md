@@ -1,3 +1,11 @@
+## V21.34 – Video & Audio Studio
+
+- Tonstudio mit Schnellwahl, Ein-/Ausblenden und wiederholtem Hintergrundton aus eigenen MP4-Dateien. Originaltempo und Schnitt werden bei der Mischung berücksichtigt; Pegelbegrenzung schützt vor digitalem Clipping.
+- Ausgabelänge berücksichtigt Ausschnitt und Tempo; Schnittmarken aktualisieren die Timeline. Größere Touchflächen.
+- Kamera: abgebrochene Countdowns prüfen die Stream-Generation, Recorder-Fehler räumen Referenzen auf.
+- Hintergrundton und Fades sind nur im Export hörbar. Keine MP3-Importfunktion, keine neuen Tarifregeln, keine gemessene Exportbeschleunigung.
+- 68 Python-Tests sowie 34 Kamera-Geometrie-/Qualitätstests erfolgreich; echte Browser-/Hardwaretests ausstehend.
+
 ## V21.33 – Kamera & Aufnahmevorschau
 
 - HD/Full HD auswählbar, 30 FPS als Ziel; proportionaler Sucher für vier Formate.

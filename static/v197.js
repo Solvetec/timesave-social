@@ -199,7 +199,7 @@
       shutterBtn.classList.toggle('video-idle', camState.mode === 'video' && !camState.recording);
       shutterBtn.classList.toggle('video-rec', camState.mode === 'video' && camState.recording);
       if (camState.mode === 'photo') shutterBtn.setAttribute('aria-label', 'Foto aufnehmen');
-      else if (camState.recording) shutterBtn.setAttribute('aria-label', 'Videoaufnahme stoppen und speichern');
+      else if (camState.recording) shutterBtn.setAttribute('aria-label', 'Videoaufnahme stoppen und prüfen');
       else shutterBtn.setAttribute('aria-label', 'Videoaufnahme starten');
     }
 
@@ -497,8 +497,9 @@
     if (!camState.stream || camState.busy || camState.countingDown || camState.opening || camState.pendingFile) return;
     const vid = byId('v197CamVideo');
     if (!vid || !vid.videoWidth) { notify('Kamera-Bild lädt noch … bitte kurz warten.', true); return; }
+    const generation = camState.generation;
     const ok = await runCountdownIfNeeded();
-    if (!ok) return;
+    if (!ok || generation !== camState.generation || !camState.stream) return;
 
     camState.busy = true; syncCamUi();
     triggerFlash();
@@ -531,8 +532,9 @@
   async function startVideoRecording() {
     if (!camState.stream || camState.recording || camState.busy || camState.countingDown || camState.opening || camState.pendingFile) return;
     if (typeof MediaRecorder === 'undefined') { notify('Dieser Browser unterstützt keine direkte Video-Aufnahme.', true); return; }
+    const generation = camState.generation;
     const ok = await runCountdownIfNeeded();
-    if (!ok) return;
+    if (!ok || generation !== camState.generation || !camState.stream) return;
 
     const vid = byId('v197CamVideo');
     const canvas = document.createElement('canvas');
@@ -572,7 +574,7 @@
       const file = new File([blob], 'kamera-video-' + ts + '.' + ext, { type: finalMime });
       reviewCapture(file, 'video');
     };
-    rec.onerror = () => { cleanup(); camState.recording = false; syncCamUi(); notify('Aufnahmefehler – bitte erneut versuchen.', true); };
+    rec.onerror = () => { cleanup(); camState.recorder = null; camState.recording = false; syncCamUi(); notify('Aufnahmefehler – bitte erneut versuchen.', true); };
     try { rec.start(1000); } catch (e) { cleanup(); camState.recorder = null; notify('Aufnahme konnte nicht gestartet werden.', true); return; }
     camState.recording = true;
     camState.startedAt = Date.now();

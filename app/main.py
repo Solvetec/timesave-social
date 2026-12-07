@@ -4368,6 +4368,10 @@ class VideoStudioRequest(BaseModel):
     # V17.24: editing options; defaults preserve all previous renders.
     playback_speed: float = Field(1.0, ge=0.5, le=2.0)
     audio_volume: int = Field(100, ge=0, le=200)  # 0 = mute; images never have audio
+    audio_fade_in: float = Field(0, ge=0, le=10)
+    audio_fade_out: float = Field(0, ge=0, le=10)
+    music_media_id: str | None = Field(None, max_length=128)
+    music_volume: int = Field(25, ge=0, le=100)
     rotation: int = Field(0)  # validated to a safe, discrete set in endpoint
     mirror: bool = False
     # Each layer has its own independently timed display interval.
@@ -4467,6 +4471,22 @@ async def render_video_studio(req: VideoStudioRequest, user: dict = Depends(requ
     return await _render_video_studio(req, user, lambda pct, msg: None)
 
 
+def _studio_has_audio(path, exe):
+    try:
+        result = subprocess.run([exe, '-nostdin', '-hide_banner', '-i', str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=25)
+    except (OSError, subprocess.TimeoutExpired):
+        raise HTTPException(400, 'Tonspur konnte nicht geprüft werden.') from None
+    return bool(re.search(r'Stream #.*Audio:', result.stderr.decode('utf-8', errors='replace')))
+
+
+def _studio_audio_fades(req, seconds):
+    # Proportionally shorten overlapping fades; all durations are output seconds.
+    a, b = req.audio_fade_in, req.audio_fade_out
+    scale = min(1., seconds / (a + b)) if a + b else 1.
+    a, b = a * scale, b * scale
+    return ([f'afade=t=in:st=0:d={a:.6f}'] if a else []) + ([f'afade=t=out:st={seconds-b:.6f}:d={b:.6f}'] if b else [])
+
+
 async def _render_video_studio(req, user, progress):
     progress(3, 'Original wird geprüft …')
     source = media_row(req.media_id, user['id'])
@@ -4501,6 +4521,14 @@ async def _render_video_studio(req, user, progress):
     if output_seconds > 4 * 3600:
         raise HTTPException(400, 'Das exportierte Video darf maximal 4 Stunden lang sein.')
 
+    music_path = None
+    if req.music_media_id and req.music_volume:
+        music = media_row(req.music_media_id, user['id'])
+        if music['mime'] != 'video/mp4':
+            raise HTTPException(400, 'Als Hintergrundton bitte ein MP4 mit Tonspur wählen.')
+        music_path = MEDIA / music['filename']
+        if not await asyncio.to_thread(_studio_has_audio, music_path, exe):
+            raise HTTPException(400, 'Das gewählte Hintergrundvideo enthält keine Tonspur.')
     if req.text_layers:
         layers = req.text_layers
     elif req.title.strip() or req.subtitle.strip() or req.badge.strip():
@@ -4570,6 +4598,8 @@ async def _render_video_studio(req, user, progress):
                 overlay_path = Path(temp_dir)/f'overlay_{index}.png'
                 await asyncio.to_thread(_video_studio_overlay, layer, (w,h), overlay_path)
                 cmd += ['-threads','1','-framerate','25','-i',str(overlay_path)]
+            if music_path:
+                cmd += ['-stream_loop','-1','-threads','1','-i',str(music_path)]
             chain = [f'[0:v]{base}[v0]']
             head = 'v0'
             for index, layer in enumerate(layers):
@@ -4585,17 +4615,23 @@ async def _render_video_studio(req, user, progress):
             if req.playback_speed != 1:
                 chain.append(f'[{head}]setpts=(PTS-STARTPTS)/{req.playback_speed:.4f},fps=25[sped]')
                 head = 'sped'
-            cmd += ['-filter_complex',';'.join(chain),'-map',f'[{head}]']
-            if is_video and req.audio_volume:
-                cmd += ['-map','0:a?','-c:a','aac','-b:a','128k']
-                # FFmpeg atempo accepts 0.5..2.0; match the changed video speed.
-                audio_effects = [f'atrim=duration={duration:.6f}', 'asetpts=PTS-STARTPTS']
+            audio_heads = []
+            if is_video and req.audio_volume and await asyncio.to_thread(_studio_has_audio, source_path, exe):
+                effects = [f'atrim=duration={duration:.6f}', 'asetpts=PTS-STARTPTS']
                 if req.playback_speed != 1:
-                    audio_effects.append(f'atempo={req.playback_speed:.4f}')
-                if req.audio_volume != 100:
-                    audio_effects.append(f'volume={req.audio_volume / 100:.2f}')
-                if audio_effects:
-                    cmd += ['-af', ','.join(audio_effects)]
+                    effects.append(f'atempo={req.playback_speed:.4f}')
+                effects += [f'volume={req.audio_volume / 100:.2f}', 'aresample=48000', 'aformat=channel_layouts=stereo', 'apad', f'atrim=duration={output_seconds:.6f}']
+                chain.append('[0:a:0]'+','.join(effects)+'[originalaudio]')
+                audio_heads.append('[originalaudio]')
+            if music_path:
+                chain.append(f'[{len(layers)+1}:a:0]asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,volume={req.music_volume/100:.2f},atrim=duration={output_seconds:.6f}[musicaudio]')
+                audio_heads.append('[musicaudio]')
+            if audio_heads:
+                mix = 'amix=inputs=2:duration=first:normalize=0,' if len(audio_heads)==2 else ''
+                chain.append(''.join(audio_heads)+mix+','.join(['alimiter=limit=0.95:level=0:latency=1']+_studio_audio_fades(req,output_seconds))+'[finalaudio]')
+            cmd += ['-filter_complex',';'.join(chain),'-map',f'[{head}]']
+            if audio_heads:
+                cmd += ['-map','[finalaudio]','-c:a','aac','-b:a','128k']
             # Bound all outputs, including full-length edits, to the measured clip.
             cmd += ['-t',f'{output_seconds:.3f}']
             cmd += ['-c:v','libx264','-threads','1','-preset','veryfast','-tune','zerolatency','-crf','25',

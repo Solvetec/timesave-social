@@ -358,3 +358,7 @@ Keine neuen Variablen. Im Stripe-Sandbox-Kundenpilot (`STRIPE_CUSTOMER_PILOT=tru
 
 ### V21.33 Kamera
 HD (720p) oder Full HD (1080p) in Kamera, Mikrofon & Qualität auswählen. Aufnahme nach dem Stoppen lokal prüfen, dann speichern oder verwerfen. Die Kamera kann eine niedrigere native Auflösung liefern; die Zielauflösung garantiert keine höhere Detailqualität. Bei fehlender Canvas-Aufnahme die native Handy-Kamera verwenden. Keine neuen Render-Variablen.
+
+
+### V21.34 Tonstudio
+Im Schnitt+ Menü Tonstudio öffnen. Originalton auf 0, 50 oder 100 Prozent setzen oder Regler verwenden. Ein-/Ausblenddauer in Ausgabesekunden; Hintergrundton aus einem eigenen MP4 mit Tonspur wählen. Hintergrundton wird wiederholt, nicht mit dem Originaltempo verändert. Zum Prüfen exportieren. Keine neuen Render-Variablen.
