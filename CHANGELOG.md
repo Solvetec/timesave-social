@@ -1,3 +1,10 @@
+## V21.50 – Lesbare Story-Tagesmappen
+
+- Tageskarten: neutrale Flächen, ausgewählter Tag in dunklem Violett mit weißer Schrift; Dateizahlen ohne reduzierte Deckkraft, größer und kräftiger.
+- Tagesstatistik, Storykarten und Begleittexte an beide Farbmodi angepasst.
+- 72 Chromium-Kontrastprüfungen der dynamisch erzeugten Tageskarten bei 320, 390 und 1280 Pixeln, Minimum 8,70:1.
+- Keine Änderung an Story-Freigabe, Audio, Stripe oder Tarifrechten.
+
 ## V21.49 – Story-Dialog & Live-Ton
 
 - Story-Teilen-Dialog mit hell/dunkel Farben, Bild-/Videovorschau und Abbruch veralteter Downloads. Dateifreigabe direkt aus dem Klick, Begleittext separat kopierbar.

@@ -3208,3 +3208,16 @@ button:disabled,button[aria-disabled=true]{opacity:1!important;filter:none!impor
 #v178Dialog .v178-media{display:grid;grid-template-columns:minmax(0,120px) minmax(0,1fr)}
 #v178Dialog .v178-media :is(video,img){width:100%;height:auto;max-height:180px;object-fit:contain;background:#16121c;border-radius:9px}
 @media(max-width:480px){#v178Dialog .v178-d-inner{padding:14px}#v178Dialog .v178-media{grid-template-columns:1fr}#v178Dialog .v178-media :is(video,img){max-height:200px}}
+
+/* V21.50 – Story day cards: override global small-text and button gradient rules. */
+#storykit .v175-daybtn{background:var(--v18-surface-2)!important;color:var(--v18-ink)!important;border:1px solid var(--ts-control-border)!important;min-width:110px;min-height:60px;padding:10px 12px;gap:4px;box-shadow:none!important;filter:none!important;transform:none!important}
+#storykit .v175-daybtn strong{color:inherit!important;font-size:13px;font-weight:750}
+#storykit .v175-daybtn small{color:inherit!important;opacity:1;font-size:12px;font-weight:650;line-height:1.35}
+#storykit .v175-daybtn:hover:not(.selected){background:var(--ts-selected)!important;color:var(--ts-selected-ink)!important}
+#storykit .v175-daybtn.selected{background:#5931a6!important;color:#fff!important;border-color:#5931a6!important}
+#storykit .v175-daybtn.selected small{color:#fff!important}
+html[data-theme="dark"] #storykit .v175-daybtn.selected{border-color:#d4b8ff!important}
+#storykit .v175-quickstats,#storykit .v175-card,#storykit .v175-card-caption{background:var(--v18-surface-2)!important;color:var(--v18-ink)!important;border-color:var(--ts-control-border)!important}
+#storykit .v175-card-caption{font-size:13px;line-height:1.55}
+#storykit .v175-disclaimer code{background:var(--ts-selected)!important;color:var(--ts-selected-ink)!important}
+#storykit .v175-daybar{padding:5px 5px 9px}

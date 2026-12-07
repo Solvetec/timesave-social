@@ -49,9 +49,9 @@ function v175RenderDays() {
   bar.innerHTML = v175Data.days.map(d => {
     const dt = new Date(d.date + 'T12:00:00');
     const open = d.whatsapp_open + d.tiktok_open;
-    return `<button type="button" class="v175-daybtn ${d.date === v175SelectedDay ? 'selected' : ''}" data-day="${esc(d.date)}">` +
+    return `<button type="button" class="v175-daybtn ${d.date === v175SelectedDay ? 'selected' : ''}" data-day="${esc(d.date)}" aria-pressed="${d.date === v175SelectedDay}">` +
       `<strong>${dt.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}</strong>` +
-      `<small>${d.total} Datei(en)${open ? ' · ' + open + ' offen' : ''}</small></button>`;
+      `<small>${d.total} ${d.total === 1 ? 'Datei' : 'Dateien'}${open ? ' · ' + open + ' offen' : ''}</small></button>`;
   }).join('');
   bar.querySelectorAll('[data-day]').forEach(b => b.addEventListener('click', () => {
     v175SelectedDay = b.dataset.day;
