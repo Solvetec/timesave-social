@@ -1,3 +1,11 @@
+## V21.40 – Medienvorschau Performance
+
+- Vorschaubilder erst bei sichtbaren Karten bzw. nahe am sichtbaren Bereich laden; maximal drei laufende Vorschauaufgaben gleichzeitig.
+- Lokale Videovorschauen als kleine Standbilder statt dauerhaft aktiver Videoplayer.
+- Suche um 180 ms entprellt; alte Vorschauanfragen beim Navigieren abbrechen.
+- Auswahlanzahl im Fußbereich, Ordner-Platzhalter und sichtbarer Tastaturfokus.
+- Keine Änderung an Tarifen, Stripe, Kamera oder Veröffentlichung. Browsertests und Render-Messung noch offen.
+
 ## V21.39 – Visuelle Medienauswahl
 
 - Gemeinsamer Medienwähler für Studio, Kalender, Veröffentlichungsauswahl, Auftragsbearbeitung und lokale Medienimporte.
