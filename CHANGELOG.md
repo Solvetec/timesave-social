@@ -1,3 +1,12 @@
+## V21.52 – Kamera Live Plus
+
+- Digitaler Zoom 1–3× im Sucher; identische Skalierung im Aufnahme-Canvas.
+- Individuelle Helligkeit, Kontrast und Farbstärke statt fertiger Looks.
+- Geräteabhängige Taschenlampe, Belichtung und Einzelfokus; nur bei gemeldeter Unterstützung sichtbar.
+- Bildberechnung bei neuen Kameraframes statt starrem Intervall, mit Intervall-Fallback.
+- HD/Full HD bleiben erhalten. Kein 4K, kein punktgenauer Touch-Fokus, keine neue Stabilisierung.
+- Keine Tarif- oder Stripe-Änderung. 74 Python-Tests erfolgreich, 38 Kamera-Testfälle; Browsernavigation durch Testumgebung blockiert, echte Hardware ungetestet.
+
 ## V21.51 – Kamera-Sucher & Mikrofonstatus
 
 - Kamera-Werkzeuge, Moduswahl und Auslöser direkt im Sucher; kompaktes scrollbares Optionsfenster, Teil des Livebilds bleibt sichtbar.

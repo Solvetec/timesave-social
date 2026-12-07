@@ -19,6 +19,8 @@
     chunks: [],
     mode: 'photo',
     quality: 'hd',
+    zoom: 1, brightness: 100, contrast: 100, saturation: 100,
+    hardwareBusy: false,
     opening: false,
     generation: 0,
     pendingFile: null,
@@ -93,6 +95,7 @@
   function stopStream() {
     stopMicMeter();
     camState.generation++;
+    camState.hardwareBusy = false;
     camState.countdownAbort = true;
     camState.countingDown = false;
     const cdEl = byId('v197CamCountdown');
@@ -151,7 +154,7 @@
   }
 
   function currentFilterCss() {
-    return (CAM_FILTERS[camState.filter] && CAM_FILTERS[camState.filter].css) || 'none';
+    return `brightness(${camState.brightness}%) contrast(${camState.contrast}%) saturate(${camState.saturation}%)`;
   }
 
   function applyStageAspect() {
@@ -171,7 +174,7 @@
       const w = frameBox.clientWidth, h = frameBox.clientHeight;
       vid.style.width = swapped && h ? h + 'px' : '100%';
       vid.style.height = swapped && w ? w + 'px' : '100%';
-      vid.style.transform = 'translate(-50%, -50%) ' + (camState.mirror ? 'scaleX(-1) ' : '') + 'rotate(' + camState.extraRotateDeg + 'deg)';
+      vid.style.transform = 'translate(-50%, -50%) ' + (camState.mirror ? 'scaleX(-1) ' : '') + 'rotate(' + camState.extraRotateDeg + 'deg) scale(' + camState.zoom + ')';
       vid.style.objectFit = 'cover';
       vid.style.filter = currentFilterCss();
     }
@@ -201,8 +204,9 @@
     if(settings && (camState.recording || camState.countingDown || !camState.stream)) settings.hidden=true;
     const toggle=byId('v2151SettingsToggle'); if(toggle){toggle.disabled=camState.recording||camState.countingDown||camState.opening;toggle.setAttribute('aria-expanded',String(!settings?.hidden));}
     ['v197ReviewSave','v197ReviewDiscard','v197NativePhotoInput','v197NativeVideoInput'].forEach(id => { const el=byId(id); if(el) el.disabled=camState.busy || (id.includes('Native') && (camState.recording || camState.opening || !!camState.pendingFile)); });
-    const locked = camState.recording || camState.countingDown || camState.busy || camState.opening || !!camState.pendingFile;
+    const locked = camState.hardwareBusy || camState.recording || camState.countingDown || camState.busy || camState.opening || !!camState.pendingFile;
     document.querySelectorAll('#v197CameraStudio select, #v197CameraStudio [data-v197-aspect], #v197CameraStudio [data-v197-filter], #v197CameraStudio [data-v197-timer], #v197ModePhotoBtn, #v197ModeVideoBtn, #v197CamMirrorBtn, #v197CamRotateBtn, #v197CamSwitchBtn, #v197OpenPhotoCamBtn, #v197OpenVideoCamBtn, #v197CamCloseBtn').forEach(el => { el.disabled = locked; });
+    syncHardwareControls(locked);
     const quality = byId('v197CamQualityInfo');
     if (quality) { const d = getOutputDimensions(camState.aspect); const v = byId('v197CamVideo'); quality.textContent = d.dw + ' × ' + d.dh + ' Ziel · ' + (camState.stream && v?.videoWidth ? v.videoWidth + ' × ' + v.videoHeight + ' Kamera' : '30 FPS Ziel') + (camState.mode === 'video' && camState.stream ? (camState.stream.getAudioTracks().length ? ' · Mikrofon verbunden' : ' · Ohne Ton') : ''); }
     applyStageAspect();
@@ -233,7 +237,7 @@
     if (recPill) recPill.hidden = !camState.recording;
 
     if (shutterBtn) {
-      shutterBtn.disabled = camState.busy || camState.opening || camState.countingDown || !!camState.pendingFile;
+      shutterBtn.disabled = camState.hardwareBusy || camState.busy || camState.opening || camState.countingDown || !!camState.pendingFile;
       shutterBtn.classList.toggle('video-idle', camState.mode === 'video' && !camState.recording);
       shutterBtn.classList.toggle('video-rec', camState.mode === 'video' && camState.recording);
       if (camState.mode === 'photo') shutterBtn.setAttribute('aria-label', 'Foto aufnehmen');
@@ -247,6 +251,36 @@
       else if (camState.recording) shutterCap.textContent = 'Tippen zum Stoppen';
       else shutterCap.textContent = camState.timerSec ? ('Video (' + camState.timerSec + 's Timer)') : 'Video starten';
     }
+  }
+
+  function cameraCapabilities() {
+    const track = camState.stream?.getVideoTracks()[0];
+    try { return {track, caps: track?.getCapabilities?.() || {}, settings: track?.getSettings?.() || {}}; }
+    catch (_) { return {track, caps:{}, settings:{}}; }
+  }
+  function syncHardwareControls(locked) {
+    const {caps,settings} = cameraCapabilities();
+    const torch=byId('v2152Torch'), exposure=byId('v2152Exposure'), focus=byId('v2152Focus');
+    if(torch){torch.hidden=caps.torch!==true;torch.disabled=locked;torch.textContent=settings.torch?'Licht aus':'Licht an';torch.setAttribute('aria-pressed',String(!!settings.torch));}
+    if(exposure){const c=caps.exposureCompensation; exposure.closest('label').hidden=!(c && Number.isFinite(c.min) && Number.isFinite(c.max) && c.max>c.min); exposure.disabled=locked; if(c && !exposure.closest('label').hidden){exposure.min=c.min;exposure.max=c.max;exposure.step=c.step||0.1;exposure.value=settings.exposureCompensation??0;}}
+    if(focus){focus.hidden=!Array.isArray(caps.focusMode)||!caps.focusMode.includes('single-shot');focus.disabled=locked;}
+    for(const id of ['v2152Zoom','v2152Brightness','v2152Contrast','v2152Saturation','v2152Reset']){const el=byId(id);if(el)el.disabled=locked;}
+    const z=byId('v2152ZoomValue');if(z)z.textContent=camState.zoom.toFixed(1)+'×';
+  }
+  async function applyHardware(key,value) {
+    const {track,caps}=cameraCapabilities();
+    if(!track || camState.hardwareBusy || camState.recording || camState.countingDown || camState.opening || camState.busy) return;
+    if(key==='torch' && caps.torch!==true)return;
+    if(key==='focusMode' && !caps.focusMode?.includes(value))return;
+    if(key==='exposureCompensation' && !(caps.exposureCompensation && Number.isFinite(value) && value>=caps.exposureCompensation.min && value<=caps.exposureCompensation.max))return;
+    const generation=camState.generation;
+    camState.hardwareBusy=true;syncCamUi();
+    try { await track.applyConstraints({advanced:[{[key]:value}]});
+      if(generation!==camState.generation)return;
+      const actual=track.getSettings?.()[key];
+      if((typeof value==='number'?Math.abs(actual-value)>0.11||!Number.isFinite(actual):actual!==value)) notify('Die Kamera hat diese Einstellung nicht übernommen.',true);
+    } catch (_) { if(generation===camState.generation)notify('Diese Einstellung wird von der Kamera nicht unterstützt.',true); }
+    finally {if(generation===camState.generation){camState.hardwareBusy=false;syncCamUi();}}
   }
 
   function buildVideoConstraints() {
@@ -315,6 +349,8 @@
 
     if (generation !== camState.generation) { camState.opening = false; stream.getTracks().forEach(t => t.stop()); syncCamUi(); return; }
     camState.stream = stream;
+    camState.zoom = 1;
+    if (byId('v2152Zoom')) byId('v2152Zoom').value = '1';
     startMicMeter(stream);
     stream.getAudioTracks().forEach(t=>{ for(const event of ['mute','unmute','ended']) t.addEventListener(event,syncCamUi); });
     syncCamUi();
@@ -393,7 +429,7 @@
     if (canvas.width !== dw || canvas.height !== dh) { canvas.width = dw; canvas.height = dh; }
     const ctx = canvas.getContext('2d');
     const swapped = camState.extraRotateDeg % 180 !== 0;
-    const scale = Math.max(dw / (swapped ? srcH : srcW), dh / (swapped ? srcW : srcH));
+    const scale = Math.max(dw / (swapped ? srcH : srcW), dh / (swapped ? srcW : srcH)) * camState.zoom;
     ctx.save();
     ctx.translate(dw / 2, dh / 2);
     if (camState.mirror) ctx.scale(-1, 1);
@@ -581,13 +617,16 @@
     if (!vid?.videoWidth || typeof canvas.captureStream !== 'function') { notify('Formatgerechte Aufnahme hier nicht verfügbar. Bitte die Handy-Kamera verwenden.', true); return; }
     drawVideoToCanvas(vid, canvas);
     let recordStream = camState.stream;
-    let drawTimer = null;
+    let drawTimer = null, frameRequest = null;
     if (typeof canvas.captureStream === 'function') {
       const canvasStream = canvas.captureStream(30);
       const audioTracks = camState.stream.getAudioTracks();
       if (audioTracks.length) canvasStream.addTrack(audioTracks[0]);
       recordStream = canvasStream;
-      drawTimer = setInterval(() => {
+      if (typeof vid.requestVideoFrameCallback==='function' && typeof vid.cancelVideoFrameCallback==='function') {
+        const draw = () => { if(generation!==camState.generation)return; if(vid.readyState>=2)drawVideoToCanvas(vid,canvas); frameRequest=vid.requestVideoFrameCallback(draw); };
+        frameRequest=vid.requestVideoFrameCallback(draw);
+      } else drawTimer = setInterval(() => {
         if (!camState.stream || !vid || vid.readyState < 2) return;
         drawVideoToCanvas(vid, canvas);
       }, 33);
@@ -596,7 +635,7 @@
     const chunks = [];
     const mimeType = pickRecorderMime();
     let rec;
-    const cleanup = () => { if (drawTimer) clearInterval(drawTimer); recordStream.getVideoTracks().forEach(t => t.stop()); stopTimer(); };
+    const cleanup = () => { if (drawTimer) clearInterval(drawTimer); if(frameRequest!==null)vid.cancelVideoFrameCallback(frameRequest); recordStream.getVideoTracks().forEach(t => t.stop()); stopTimer(); };
     try { rec = new MediaRecorder(recordStream, { ...(mimeType ? {mimeType} : {}), videoBitsPerSecond: camState.quality === 'fhd' ? 6500000 : 3000000, audioBitsPerSecond: 128000 }); }
     catch (_) { try { rec = new MediaRecorder(recordStream); } catch (e) { cleanup(); notify('Aufnahme nicht verfügbar: ' + e.message, true); return; } }
     camState.recorder = rec;
@@ -635,7 +674,7 @@
   }
 
   function handleShutterClick() {
-    if (camState.busy || camState.opening || camState.pendingFile || camState.countingDown) return;
+    if (camState.hardwareBusy || camState.busy || camState.opening || camState.pendingFile || camState.countingDown) return;
     if (camState.mode === 'photo') takePhoto();
     else if (camState.recording) stopVideoRecording();
     else startVideoRecording();
@@ -690,10 +729,6 @@
     if (!hub || byId('v197CameraStudio')) return;
     const firstSurface = hub.querySelector('.v17-surface');
     if (!firstSurface) return;
-
-    const filterChips = Object.entries(CAM_FILTERS)
-      .map(([k, v]) => '<button type="button" class="v197-chip' + (k === 'original' ? ' active' : '') + '" data-v197-filter="' + k + '">' + v.label + '</button>')
-      .join('');
 
     const card = document.createElement('div');
     card.className = 'v17-surface v197-cam-card';
@@ -750,9 +785,6 @@
       '<button type="button" class="v197-chip" data-v197-timer="5">5s</button>' +
       '</div>' +
       '</div>' +
-      '<div class="v197-cam-pill-row">' +
-      '<div class="v197-pill-group"><span class="v197-pill-label">Live-Look</span>' + filterChips + '</div>' +
-      '</div>' +
       '<div id="v197CamQualityInfo" class="v197-quality-info" role="status"></div>' +
       '<div class="v197-cam-viewport">' +
       '<div id="v197CamFrameBox">' +
@@ -802,12 +834,27 @@
     const details=card.querySelector('.v197-device-details'); details.open=true; panel.append(details);
     card.querySelectorAll('.v197-cam-pill-row').forEach(row=>panel.append(row));
     panel.querySelector('[data-v197-aspect]')?.closest('.v197-pill-group')?.remove();
+    const adjustments=document.createElement('details'); adjustments.className='v2152-adjustments';
+    adjustments.innerHTML='<summary>Farben individuell</summary><label>Helligkeit<input id="v2152Brightness" type="range" min="70" max="130" value="100"></label><label>Kontrast<input id="v2152Contrast" type="range" min="70" max="130" value="100"></label><label>Farbstärke<input id="v2152Saturation" type="range" min="0" max="160" value="100"></label><button type="button" id="v2152Reset">Standardfarben</button>';
+    panel.append(adjustments);
+    const hardware=document.createElement('div'); hardware.className='v2152-hardware';
+    hardware.innerHTML='<button type="button" id="v2152Torch" hidden>Licht an</button><button type="button" id="v2152Focus" hidden>Neu fokussieren</button><label hidden>Belichtung<input id="v2152Exposure" type="range" step="0.1"></label>';
+    panel.append(hardware);
+    for(const [id,key] of [['v2152Brightness','brightness'],['v2152Contrast','contrast'],['v2152Saturation','saturation']])panel.querySelector('#'+id).addEventListener('input',e=>{camState[key]=Number(e.target.value);applyStageAspect();});
+    panel.querySelector('#v2152Reset').addEventListener('click',()=>{for(const key of ['brightness','contrast','saturation']){camState[key]=100;byId('v2152'+key[0].toUpperCase()+key.slice(1)).value='100';}applyStageAspect();});
+    panel.querySelector('#v2152Torch').addEventListener('click',()=>applyHardware('torch',!cameraCapabilities().settings.torch));
+    panel.querySelector('#v2152Focus').addEventListener('click',()=>applyHardware('focusMode','single-shot'));
+    panel.querySelector('#v2152Exposure').addEventListener('change',e=>applyHardware('exposureCompensation',Number(e.target.value)));
+
     byId('v197CamCloseBtn').setAttribute('aria-label','Kamera schließen');
     panel.append(byId('v197CamQualityInfo'),card.querySelector('.v197-cam-auto-open'),byId('v197RefreshDevBtn'));
     frame.append(hud,bar,panel);
     const top=document.createElement('div'); top.className='v2151-top-tools';
     top.innerHTML='<button type="button" id="v2151SettingsToggle" aria-controls="v2151Settings" aria-expanded="false">⚙ Optionen</button><span id="v2151MicStatus" hidden></span><meter id="v2151MicLevel" min="0" max="1" value="0" aria-label="Mikrofonpegel" hidden></meter>';
     frame.append(top);
+    const zoomBar=document.createElement('label');zoomBar.className='v2152-zoom';
+    zoomBar.innerHTML='<span id="v2152ZoomValue">1.0×</span><input id="v2152Zoom" type="range" min="1" max="3" step="0.1" value="1" aria-label="Digitaler Zoom">';frame.append(zoomBar);
+    byId('v2152Zoom').addEventListener('input',e=>{camState.zoom=Math.max(1,Math.min(3,Number(e.target.value)||1));applyStageAspect();byId('v2152ZoomValue').textContent=camState.zoom.toFixed(1)+'×';});
     byId('v2151SettingsToggle').addEventListener('click',()=>{panel.hidden=!panel.hidden;byId('v2151SettingsToggle').setAttribute('aria-expanded',String(!panel.hidden));});
     byId('v2151SettingsClose').addEventListener('click',()=>{panel.hidden=true;byId('v2151SettingsToggle').setAttribute('aria-expanded','false');byId('v2151SettingsToggle').focus();});
     // Secondary tools belong to the same options panel; camera switch stays on the viewfinder.

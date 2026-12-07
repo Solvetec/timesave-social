@@ -3268,3 +3268,14 @@ html[data-theme="dark"] #storykit .v175-daybtn.selected{border-color:#d4b8ff!imp
 @media(max-width:400px){#v197CameraStudio #v197CamFrameBox .v197-cam-hud button{padding:4px;font-size:11px}#v197CameraStudio #v197CamCloseBtn{font-size:0!important}#v197CameraStudio #v197CamCloseBtn::before{content:'✕';font-size:16px}}
 #v197CameraStudio.v2151-recording .v197-cam-mode-switch,#v197CameraStudio.v2151-recording #v197CamCloseBtn,#v197CameraStudio.v2151-recording #v2151SettingsToggle,#v197CameraStudio.v2151-recording #v197CamSwitchBtn{display:none}
 #v197CameraStudio.v2151-recording .v197-cam-hud{justify-content:flex-end}
+/* V21.52 – camera live adjustment controls */
+#v197CameraStudio .v2152-zoom{position:absolute;z-index:5;bottom:88px;left:8px;right:8px;margin:auto;max-width:230px;display:flex;align-items:center;gap:8px;padding:4px 10px;background:#211a30;color:#fff!important;border:1px solid #827491;border-radius:20px;font-size:13px;font-weight:700}
+#v197CameraStudio .v2152-zoom input{width:100%;min-width:0;min-height:44px;accent-color:#c5a5ff}
+#v197CameraStudio #v197CamFrameBox:has(#v2151Settings:not([hidden])) .v2152-zoom,#v197CameraStudio.v2151-recording .v2152-zoom{display:none}
+#v2151Settings .v2152-adjustments{padding:8px 0;border-top:1px solid #827491}
+#v2151Settings .v2152-adjustments label,#v2151Settings .v2152-hardware label{display:block;color:white!important;margin:4px 0}
+#v2151Settings input[type=range]{width:100%;min-height:44px;accent-color:#c5a5ff}
+#v2151Settings .v2152-hardware{display:flex;flex-wrap:wrap;gap:6px}
+#v2151Settings .v2152-hardware label{flex:1 1 100%}
+#v197CameraStudio [hidden]{display:none!important}
+@media(max-width:480px){#v197CameraStudio .v2152-zoom{bottom:83px;max-width:190px;padding:2px 8px}}

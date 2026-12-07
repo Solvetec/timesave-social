@@ -21,4 +21,10 @@ for(const [quality,short] of [['hd',720],['fhd',1080]]) {
  }
  assert.equal(buildVideoConstraints().frameRate.ideal,30);
 }
-console.log('32 camera geometry cases and 2 quality constraint cases passed');
+for(const zoom of [1,1.5,2,3]) {
+ camState.zoom=zoom;camState.aspect='16:9';camState.extraRotateDeg=0;camState.quality='hd';camState.brightness=120;let args,filter;
+ const ctx={save(){},restore(){},translate(){},rotate(){},scale(){},drawImage(...a){args=a;filter=this.filter;}};
+ drawVideoToCanvas({videoWidth:1280,videoHeight:720},{width:0,height:0,getContext(){return ctx;}});
+ assert.equal(args[3],1280*zoom);assert.equal(args[4],720*zoom);assert.ok(filter.includes('brightness(120%)'));
+}
+console.log('32 camera geometry cases, 2 quality constraint cases and 4 zoom/color cases passed');

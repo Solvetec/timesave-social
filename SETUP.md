@@ -400,3 +400,7 @@ Keine neuen Variablen. Hell/Dunkel umschalten und insbesondere Anmeldung, Medien
 
 ### V21.51 Kamera
 Keine neuen Variablen. Foto oder Video starten; Optionen im Sucher öffnen, Aufnahmeformat wählen, Mikrofonstatus prüfen und Aufnahme lokal ansehen. Der Pegel hängt von Web Audio und der Browserfreigabe ab. Die Tonspur-Erkennung bereits gespeicherter Videos ist noch nicht enthalten.
+
+
+### V21.52 Kamera Live Plus
+Keine neuen Variablen. Zoom im Sucher, Farben in Optionen > Farben individuell. Licht, Belichtung und Neu fokussieren erscheinen nur bei unterstützten Geräten; digitaler Zoom kann Details reduzieren. Aufnahme und Mikrofon auf echten Geräten prüfen.
