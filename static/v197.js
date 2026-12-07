@@ -64,7 +64,34 @@
     }
   }
 
+  let micContext = null, micTimer = null;
+  function stopMicMeter() {
+    if (micTimer) clearInterval(micTimer);
+    micTimer = null;
+    if (micContext) micContext.close().catch(()=>{});
+    micContext = null;
+    const meter = byId('v2151MicLevel'); if(meter) meter.value=0;
+  }
+  function startMicMeter(stream) {
+    stopMicMeter();
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx || !stream.getAudioTracks().length) return;
+    try {
+      micContext = new AudioCtx();
+      const analyser = micContext.createAnalyser(); analyser.fftSize=512;
+      micContext.createMediaStreamSource(stream).connect(analyser);
+      const samples = new Float32Array(analyser.fftSize);
+      micContext.resume().catch(()=>{});
+      micTimer=setInterval(()=>{
+        const meter=byId('v2151MicLevel'); if(!meter)return;
+        analyser.getFloatTimeDomainData(samples);
+        const rms=Math.sqrt(samples.reduce((sum,v)=>sum+v*v,0)/samples.length);
+        meter.value=micContext?.state==='running'?Math.min(1,rms*5):0;
+      },150);
+    } catch (_) { stopMicMeter(); }
+  }
   function stopStream() {
+    stopMicMeter();
     camState.generation++;
     camState.countdownAbort = true;
     camState.countingDown = false;
@@ -136,7 +163,7 @@
 
     const ratio = getOutputDimensions(camState.aspect).ratio;
     frameBox.style.aspectRatio = String(ratio);
-    frameBox.style.maxWidth = Math.min(720, 520 * ratio) + 'px';
+    frameBox.style.maxWidth = Math.min(720, 640 * ratio) + 'px';
     frameBox.style.maxHeight = 'none';
     frameBox.style.margin = '0 auto';
     if (vid) {
@@ -162,11 +189,22 @@
     const gridBtn = byId('v197CamGridBtn');
 
     if (stage) stage.hidden = !camState.stream;
+    const card = byId('v197CameraStudio');
+    card?.classList.toggle('v2151-live',!!camState.stream);
+    card?.classList.toggle('v2151-recording',camState.recording);
+    const mic = byId('v2151MicStatus');
+    const tracks = camState.stream?.getAudioTracks() || [];
+    const hasAudio = tracks.some(t=>t.enabled && !t.muted && t.readyState==='live');
+    if(mic) { mic.hidden=camState.mode!=='video'; mic.textContent=hasAudio?'Mikrofon aktiv':'Ohne Ton'; mic.dataset.active=String(hasAudio); }
+    const meter=byId('v2151MicLevel'); if(meter)meter.hidden=camState.mode!=='video'||!hasAudio||!micContext;
+    const settings=byId('v2151Settings');
+    if(settings && (camState.recording || camState.countingDown || !camState.stream)) settings.hidden=true;
+    const toggle=byId('v2151SettingsToggle'); if(toggle){toggle.disabled=camState.recording||camState.countingDown||camState.opening;toggle.setAttribute('aria-expanded',String(!settings?.hidden));}
     ['v197ReviewSave','v197ReviewDiscard','v197NativePhotoInput','v197NativeVideoInput'].forEach(id => { const el=byId(id); if(el) el.disabled=camState.busy || (id.includes('Native') && (camState.recording || camState.opening || !!camState.pendingFile)); });
     const locked = camState.recording || camState.countingDown || camState.busy || camState.opening || !!camState.pendingFile;
     document.querySelectorAll('#v197CameraStudio select, #v197CameraStudio [data-v197-aspect], #v197CameraStudio [data-v197-filter], #v197CameraStudio [data-v197-timer], #v197ModePhotoBtn, #v197ModeVideoBtn, #v197CamMirrorBtn, #v197CamRotateBtn, #v197CamSwitchBtn, #v197OpenPhotoCamBtn, #v197OpenVideoCamBtn, #v197CamCloseBtn').forEach(el => { el.disabled = locked; });
     const quality = byId('v197CamQualityInfo');
-    if (quality) { const d = getOutputDimensions(camState.aspect); const v = byId('v197CamVideo'); quality.textContent = d.dw + ' × ' + d.dh + ' Ziel · ' + (camState.stream && v?.videoWidth ? v.videoWidth + ' × ' + v.videoHeight + ' Kamera' : '30 FPS Ziel') + (camState.mode === 'video' && camState.stream ? (camState.stream.getAudioTracks().length ? ' · Ton an' : ' · Ohne Ton') : ''); }
+    if (quality) { const d = getOutputDimensions(camState.aspect); const v = byId('v197CamVideo'); quality.textContent = d.dw + ' × ' + d.dh + ' Ziel · ' + (camState.stream && v?.videoWidth ? v.videoWidth + ' × ' + v.videoHeight + ' Kamera' : '30 FPS Ziel') + (camState.mode === 'video' && camState.stream ? (camState.stream.getAudioTracks().length ? ' · Mikrofon verbunden' : ' · Ohne Ton') : ''); }
     applyStageAspect();
 
     if (photoModeBtn) photoModeBtn.classList.toggle('active', camState.mode === 'photo');
@@ -277,6 +315,8 @@
 
     if (generation !== camState.generation) { camState.opening = false; stream.getTracks().forEach(t => t.stop()); syncCamUi(); return; }
     camState.stream = stream;
+    startMicMeter(stream);
+    stream.getAudioTracks().forEach(t=>{ for(const event of ['mute','unmute','ended']) t.addEventListener(event,syncCamUi); });
     syncCamUi();
     const vid = byId('v197CamVideo');
     if (vid) {
@@ -563,6 +603,7 @@
     rec.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
     rec.onstop = async () => {
       cleanup();
+      if (generation !== camState.generation) return;
       camState.recorder = null;
       camState.recording = false;
       syncCamUi();
@@ -662,7 +703,7 @@
       '<div>' +
       '<span class="v17-kicker">CREATOR KAMERA-STUDIO · PC &amp; HANDY</span>' +
       '<h3>📸 Foto &amp; Video direkt aufnehmen &amp; sofort bearbeiten</h3>' +
-      '<p class="v17-caption" style="margin:2px 0 0;">Moderner Sucher mit Live-Looks, Selbstauslöser, 9:16/4:5-Formaten sowie PC-Kamera- &amp; Mikrofon-Auswahl.</p>' +
+      '<p class="v17-caption" style="margin:2px 0 0;">Wähle Foto oder Video. Alle Werkzeuge findest du direkt im Sucher.</p>' +
       '</div>' +
       '<button type="button" class="outline tiny" id="v197RefreshDevBtn" title="Angeschlossene Kameras und Mikrofone neu einlesen">↻ Geräte suchen</button>' +
       '</div>' +
@@ -752,6 +793,25 @@
       '<div class="v197-cam-status" id="v197CamStatus" role="status" aria-live="polite">Bereit · Wähle deine Kamera und starte Foto- oder Videoaufnahme.</div>';
 
     firstSurface.parentNode.insertBefore(card, firstSurface);
+    // Reuse the original controls and event handlers in a single viewfinder overlay.
+    const frame=byId('v197CamFrameBox');
+    const hud=card.querySelector('.v197-cam-hud');
+    const bar=card.querySelector('.v197-cam-bar');
+    const panel=document.createElement('div'); panel.id='v2151Settings'; panel.hidden=true;
+    panel.innerHTML='<div class="v2151-panel-title"><strong>Kamera einstellen</strong><button type="button" id="v2151SettingsClose" aria-label="Einstellungen schließen">✕</button></div>';
+    const details=card.querySelector('.v197-device-details'); details.open=true; panel.append(details);
+    card.querySelectorAll('.v197-cam-pill-row').forEach(row=>panel.append(row));
+    panel.querySelector('[data-v197-aspect]')?.closest('.v197-pill-group')?.remove();
+    byId('v197CamCloseBtn').setAttribute('aria-label','Kamera schließen');
+    panel.append(byId('v197CamQualityInfo'),card.querySelector('.v197-cam-auto-open'),byId('v197RefreshDevBtn'));
+    frame.append(hud,bar,panel);
+    const top=document.createElement('div'); top.className='v2151-top-tools';
+    top.innerHTML='<button type="button" id="v2151SettingsToggle" aria-controls="v2151Settings" aria-expanded="false">⚙ Optionen</button><span id="v2151MicStatus" hidden></span><meter id="v2151MicLevel" min="0" max="1" value="0" aria-label="Mikrofonpegel" hidden></meter>';
+    frame.append(top);
+    byId('v2151SettingsToggle').addEventListener('click',()=>{panel.hidden=!panel.hidden;byId('v2151SettingsToggle').setAttribute('aria-expanded',String(!panel.hidden));});
+    byId('v2151SettingsClose').addEventListener('click',()=>{panel.hidden=true;byId('v2151SettingsToggle').setAttribute('aria-expanded','false');byId('v2151SettingsToggle').focus();});
+    // Secondary tools belong to the same options panel; camera switch stays on the viewfinder.
+    panel.append(byId('v197CamGridBtn'),byId('v197CamMirrorBtn'),byId('v197CamRotateBtn'));
     camState.aspect = byId('v197CamAspect')?.value || '9:16';
     camState.autoOpenEditor = !!byId('v197CamAutoOpen')?.checked;
     applyStageAspect();

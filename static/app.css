@@ -3221,3 +3221,50 @@ html[data-theme="dark"] #storykit .v175-daybtn.selected{border-color:#d4b8ff!imp
 #storykit .v175-card-caption{font-size:13px;line-height:1.55}
 #storykit .v175-disclaimer code{background:var(--ts-selected)!important;color:var(--ts-selected-ink)!important}
 #storykit .v175-daybar{padding:5px 5px 9px}
+
+/* V21.51 – camera viewfinder controls, independent of the media being captured. */
+#v197CameraStudio.v2151-live :is(.v197-cam-head,.v197-cam-actions,.v197-native-fallback){display:none}
+#v197CameraStudio #v197CamStage{background:#100d18;box-shadow:none;border:0;margin:0}
+#v197CameraStudio .v197-cam-viewport{padding:0}
+#v197CameraStudio #v197CamFrameBox{border-radius:16px;box-shadow:none;isolation:isolate;min-width:0}
+#v197CameraStudio #v197CamFrameBox .v197-cam-hud{position:absolute;inset:0 0 auto;z-index:4;padding:5px;flex-wrap:nowrap;background:rgba(17,12,28,.94);border:0;gap:4px}
+#v197CameraStudio #v197CamModeLabel{display:none}
+#v197CameraStudio .v197-cam-mode-switch{padding:0;gap:3px;background:none}
+#v197CameraStudio #v197CamFrameBox button:not(.v197-shutter-btn){background:#211a30!important;color:#fff!important;border:1px solid #827491!important;box-shadow:none!important;font-size:12px;padding:5px 8px;min-height:44px;white-space:normal}
+#v197CameraStudio #v197CamFrameBox button.active{background:#6036a8!important;color:white!important;border-color:#dbc4ff!important}
+#v197CameraStudio #v197CamFrameBox button:disabled{background:#292334!important;color:#bdb5cc!important;border-color:#776c86!important}
+#v197CameraStudio .v2151-top-tools{position:absolute;top:58px;right:6px;left:6px;display:flex;align-items:center;justify-content:flex-end;gap:6px;z-index:4;flex-wrap:wrap;pointer-events:none}
+#v197CameraStudio .v2151-top-tools>*{pointer-events:auto}
+#v2151MicStatus{background:#211a30;color:white;padding:5px 8px;border-radius:8px;font-size:12px;font-weight:700}
+#v2151MicStatus[data-active=false]{background:#73301f;color:#fff}
+#v2151MicLevel{width:48px;height:12px;accent-color:#69d998}
+#v197CameraStudio #v197CamFrameBox .v197-cam-bar{position:absolute;inset:auto 0 0;z-index:4;display:flex;justify-content:center;align-items:center;gap:8px;padding:6px;background:rgba(17,12,28,.94);border:0}
+#v197CameraStudio .v197-cam-bar-left:empty{display:none}
+#v197CameraStudio .v197-cam-bar-right{position:absolute;right:6px;width:auto;display:block}
+#v197CameraStudio #v197CamSwitchBtn{max-width:76px}
+#v197CameraStudio #v197ShutterBtn{width:54px;height:54px;border-color:#fff;background:#30243c!important;box-shadow:none!important}
+#v197CameraStudio #v197ShutterBtn .v197-shutter-inner{width:38px;height:38px}
+#v197CameraStudio #v197ShutterBtn.video-rec .v197-shutter-inner{width:22px;height:22px}
+#v197CameraStudio #v197ShutterCaption{color:#fff;font-size:11px}
+#v2151Settings{position:absolute;inset:56px 5px 5px;z-index:8;overflow:auto;overscroll-behavior:contain;background:#211a30;color:#fff;border:1px solid #b6a2d0;border-radius:12px;padding:8px;}
+#v2151Settings .v2151-panel-title{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:#211a30;z-index:1}
+#v2151Settings :is(label,summary,small,strong,.v197-pill-label,.v197-quality-info){color:#fff!important}
+#v2151Settings select{background:#332843!important;color:white!important;border:1px solid #b6a2d0!important;min-width:0;width:100%;font-size:16px}
+#v2151Settings .v197-cam-controls-grid{display:grid;grid-template-columns:1fr;gap:8px}
+#v2151Settings .v197-cam-pill-row{background:none;padding:4px 0}
+#v2151Settings .v197-pill-group{flex-wrap:wrap}
+#v2151Settings .v197-cam-auto-open{display:flex;gap:6px;margin:6px 0}
+#v197CameraStudio .v197-cam-countdown{z-index:6;pointer-events:none}
+#v197CameraStudio .v197-cam-flash{z-index:7;pointer-events:none}
+/* Keep the upper part of the live image visible while adjusting options. */
+#v2151Settings{inset:auto 5px 5px;max-height:55%;min-height:0;}
+#v2151Settings .v2151-panel-title{gap:4px;font-size:12px;}
+#v2151Settings .v197-device-details{margin:0}
+#v197CameraStudio #v197CamFrameBox:has(#v2151Settings:not([hidden])) .v197-cam-bar{visibility:hidden}
+#v197CameraStudio #v197CamFrameBox:has(#v2151Settings:not([hidden])) .v2151-top-tools{z-index:4}
+#v197CameraStudio #v197CamFrameBox .v197-cam-rec-pill{background:#a31838;color:#fff;white-space:nowrap;font-size:11px;padding:4px}
+#v197CameraStudio #v197CamFrameBox .v197-cam-hud>div:last-child{gap:3px!important}
+#v197CameraStudio #v197CamFrameBox .v197-cam-hud-left{min-width:0}
+@media(max-width:400px){#v197CameraStudio #v197CamFrameBox .v197-cam-hud button{padding:4px;font-size:11px}#v197CameraStudio #v197CamCloseBtn{font-size:0!important}#v197CameraStudio #v197CamCloseBtn::before{content:'✕';font-size:16px}}
+#v197CameraStudio.v2151-recording .v197-cam-mode-switch,#v197CameraStudio.v2151-recording #v197CamCloseBtn,#v197CameraStudio.v2151-recording #v2151SettingsToggle,#v197CameraStudio.v2151-recording #v197CamSwitchBtn{display:none}
+#v197CameraStudio.v2151-recording .v197-cam-hud{justify-content:flex-end}

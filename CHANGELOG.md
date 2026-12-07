@@ -1,3 +1,10 @@
+## V21.51 – Kamera-Sucher & Mikrofonstatus
+
+- Kamera-Werkzeuge, Moduswahl und Auslöser direkt im Sucher; kompaktes scrollbares Optionsfenster, Teil des Livebilds bleibt sichtbar.
+- Mikrofonstatus und optionaler lokaler Web-Audio-Pegel ohne Lautsprecher-Monitoring; Pegel wird beim Schließen freigegeben.
+- Aufnahme blendet nicht benötigte Bedienelemente aus. Keine Änderungen an Tarifrechten, Stripe oder Backend.
+- 74 Python-Tests, 34 Kamerageometrie-/Qualitätstests, 2 Bildgestaltungstests und 24 simulierte Browser-Format-/Theme-/Breitentests. Reale Geräte und hörbare Mikrofonaufnahme noch offen.
+
 ## V21.50 – Lesbare Story-Tagesmappen
 
 - Tageskarten: neutrale Flächen, ausgewählter Tag in dunklem Violett mit weißer Schrift; Dateizahlen ohne reduzierte Deckkraft, größer und kräftiger.

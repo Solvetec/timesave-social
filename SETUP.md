@@ -396,3 +396,7 @@ Kreativstudio öffnen, Aufgabe auswählen, bei Bild/Video über die visuelle Med
 
 ### V21.47 – Darstellung
 Keine neuen Variablen. Hell/Dunkel umschalten und insbesondere Anmeldung, Medienauswahl, Kreativstudio, Abo-Dialog und Veröffentlichung prüfen. Benutzerdefinierte Medienfarben werden nicht verändert.
+
+
+### V21.51 Kamera
+Keine neuen Variablen. Foto oder Video starten; Optionen im Sucher öffnen, Aufnahmeformat wählen, Mikrofonstatus prüfen und Aufnahme lokal ansehen. Der Pegel hängt von Web Audio und der Browserfreigabe ab. Die Tonspur-Erkennung bereits gespeicherter Videos ist noch nicht enthalten.
