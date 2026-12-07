@@ -3000,3 +3000,14 @@ html body #v211Plans .v211-plan button.v213-paypal { background:#ffc439 !importa
 .v2134-audio-presets button{flex:1 1 80px;min-height:44px;}
 .v2134-audio input,.v2134-audio select{min-height:44px;max-width:100%;}
 @media(max-width:600px){.v177-playback-controls{display:flex;flex-wrap:wrap;gap:6px;}.v177-playback-controls button{flex:1 1 54px;min-height:44px;}.v177-playback-controls span{flex-basis:100%;}.v2134-audio .fields{grid-template-columns:1fr;}}
+
+/* V21.35: simple touch-friendly creative tools */
+#videoStudio .v2135-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin:10px 0;}
+#videoStudio .v2135-options button{min-height:44px;background:var(--card,#fff);color:var(--text,#27183e);border:1px solid #aa91cc;white-space:normal;padding:8px;border-radius:10px;}
+#videoStudio .v2135-options button[aria-pressed="true"]{background:#7c3aed;color:white;border-color:#7c3aed;}
+#videoStudio .v2135-look{padding:12px;border:1px solid #bba8d5;border-radius:14px;min-width:0;}
+#videoStudio .v2135-look summary{cursor:pointer;padding:10px 0;}
+#videoStudio .v2135-adjust label{display:block;margin:10px 0;}
+#videoStudio .v2135-adjust input{display:block;width:100%;min-height:44px;}
+#videoStudio .v1725-vtabs button{min-height:44px;white-space:normal;}
+@media(max-width:600px){#videoStudio .v1725-vtabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}#videoStudio .v2135-options{grid-template-columns:repeat(2,minmax(0,1fr));}#videoStudio .v177-easy-timing button{min-height:44px;white-space:normal;}}

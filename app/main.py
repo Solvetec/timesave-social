@@ -4357,6 +4357,9 @@ class VideoStudioRequest(BaseModel):
     format: str = Field('story', pattern='^(story|portrait|square|landscape)$')
     motion: str = Field('static', pattern='^(static|zoom)$')
     filter: str = Field('normal', pattern='^(normal|warm|cool|vivid|mono)$')
+    brightness: int = Field(0, ge=-30, le=30)
+    contrast: int = Field(100, ge=70, le=130)
+    saturation: int = Field(100, ge=0, le=160)
     background_mode: str = Field('cover', pattern='^(cover|blur|solid)$')
     background_color: str = Field('#221828', pattern=r'^#[0-9a-fA-F]{6}$')
     title: str = Field('', max_length=2000)
@@ -4577,6 +4580,9 @@ async def _render_video_studio(req, user, progress):
         base = (f'{transform}scale={zw}:{zh}:force_original_aspect_ratio=increase:force_divisible_by=2,'
                 f'crop={zw}:{zh},setsar=1,'
                 f"zoompan=z='min(zoom+0.0007,1.12)':d=1:s={w}x{h}:fps=25,{filters[req.filter]}")
+    # Apply bounded manual color adjustments before text overlays.
+    if (req.brightness, req.contrast, req.saturation) != (0, 100, 100):
+        base += f',eq=brightness={req.brightness/100:.3f}:contrast={req.contrast/100:.3f}:saturation={req.saturation/100:.3f}'
     # Trim before changing speed: otherwise slow-motion can read beyond the selected clip.
     base += f',trim=duration={duration:.6f},fps=25,format=yuv420p,setpts=PTS-STARTPTS'
     if req.fade:

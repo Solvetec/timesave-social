@@ -1,3 +1,10 @@
+## V21.35 – Einfach kreativ
+
+- Farblooks per Touch-Schaltfläche; optionale Helligkeit, Kontrast und Farbstärke in Vorschau und Export.
+- Vier Textstile und Schnellwahl für die Textdauer. Neue Texte bleiben standardmäßig ab gewählter Stelle bis zum Ende sichtbar.
+- Tonstudio standardmäßig eingeklappt, größere mobile Bedienelemente.
+- Keine Änderungen an Stripe, Tarifrechten oder Kamera. Farbwirkung in CSS und FFmpeg kann abweichen; kein realer Browsertest.
+
 ## V21.34 – Video & Audio Studio
 
 - Tonstudio mit Schnellwahl, Ein-/Ausblenden und wiederholtem Hintergrundton aus eigenen MP4-Dateien. Originaltempo und Schnitt werden bei der Mischung berücksichtigt; Pegelbegrenzung schützt vor digitalem Clipping.

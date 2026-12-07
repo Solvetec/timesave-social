@@ -350,6 +350,7 @@ function v1725VideoPreset(name) {
   const p = presets[name];
   if (!p) return;
   if ($('v9VideoFilter')) $('v9VideoFilter').value = p.filter;
+  if (typeof v2135RefreshColors === 'function') v2135RefreshColors();
   if ($('v179BackgroundMode')) $('v179BackgroundMode').value = p.bg;
   if ($('v9VideoColor')) $('v9VideoColor').value = p.color;
   if ($('v179BoxOpacity')) $('v179BoxOpacity').value = p.opacity;
@@ -361,6 +362,7 @@ function v1725VideoPreset(name) {
 
 function v1725VideoReset() {
   if ($('v9VideoFilter')) $('v9VideoFilter').value = 'normal';
+  if (typeof v2135ResetColors === 'function') v2135ResetColors();
   if ($('v179BackgroundMode')) $('v179BackgroundMode').value = 'cover';
   if ($('v1724Speed')) $('v1724Speed').value = '1';
   if ($('v1724Volume')) $('v1724Volume').value = '100';
@@ -380,6 +382,7 @@ function v1725DuplicateLayer() {
   if (!window.v177State) return;
   v177SyncInputsToLayer();
   const cur = v177CurrentLayer();
+  if (!cur || v177State.layers.length >= 50) return;
   const nextStart = Math.round(((cur.end_seconds != null ? cur.end_seconds : (cur.start_seconds + 5)) + 0.2) * 10) / 10;
   const durCap = v177State.isVideo && v177State.duration > 0 ? v177State.duration : 14400;
   const safeStart = Math.min(Math.max(0, durCap - 1), nextStart);

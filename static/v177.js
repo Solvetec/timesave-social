@@ -72,7 +72,7 @@ function v177LoadLayerToInputs() {
   if (dupBtn) dupBtn.hidden = false;
   if ($('v177ActiveLayer')) $('v177ActiveLayer').textContent = 'Text ' + (v177State.activeIndex + 1) + ' bearbeiten';
   if ($('v177TextStart')) $('v177TextStart').value = String(layer.start_seconds ?? 0);
-  if ($('v177TextEnd')) $('v177TextEnd').value = String(layer.end_seconds ?? 5);
+  if ($('v177TextEnd')) $('v177TextEnd').value = layer.end_seconds == null ? '' : String(layer.end_seconds);
   if ($('v9VideoTitle')) $('v9VideoTitle').value = layer.title || '';
   if ($('v9VideoSubtitle')) $('v9VideoSubtitle').value = layer.subtitle || '';
   if ($('v9VideoBadge')) $('v9VideoBadge').value = layer.badge || '';
@@ -183,7 +183,8 @@ function v177PaintOverlay() {
   // While paused, keep the selected layer editable even outside its time window.
   const active = vid && !vid.paused && t !== null ? visible.at(-1) : selected;
   const extra = visible.filter(l => l !== active);
-  const key = JSON.stringify([fmt,bgMode,bgColor,look,active,extra]);
+  const adjustments = v2135ColorValues();
+  const key = JSON.stringify([fmt,bgMode,bgColor,look,active,extra,adjustments]);
   if (key === v177PaintKey) return;
   v177PaintKey = key;
   frame.classList.toggle('square', fmt === 'square');
@@ -194,7 +195,7 @@ function v177PaintOverlay() {
   if (vid) vid.style.objectFit = fit;
   frame.style.background = bgMode === 'solid' ? bgColor : '';
   const filters = {normal:'none',warm:'sepia(.18) saturate(1.2) brightness(1.07)',cool:'hue-rotate(8deg) saturate(1.15)',vivid:'saturate(1.4) contrast(1.08)',mono:'grayscale(1)'};
-  const fCss = filters[look] || 'none';
+  const fCss = [filters[look] === 'none' ? '' : filters[look], `brightness(${1+adjustments.brightness/100}) contrast(${adjustments.contrast/100}) saturate(${adjustments.saturation/100})`].filter(Boolean).join(' ');
   if ($('v9PreviewImage')) $('v9PreviewImage').style.filter = fCss;
   if (vid) vid.style.filter = fCss;
   const overlay = $('v9PreviewOverlay'), badgeEl = $('v9PreviewBadge');
@@ -331,8 +332,9 @@ $('v177PhotoSeconds')?.addEventListener('input', () => { v177UpdateLengthPanels(
 
 $('v177AddLayer')?.addEventListener('click', () => {
   const start = v177State.isVideo && v177Vid ? Math.max(0,Math.round((v177Vid.currentTime-v177TrimOffset()) * 10) / 10) : 0;
-  const end = v177State.duration > 0 ? Math.min(v177ClipLength(), start + 5) : start + 5;
-  v177State.layers.push(v177MakeLayer(start, Math.round(end * 10) / 10));
+  if (v177State.layers.length >= 50) { toast('Maximal 50 Texte möglich.',true); return; }
+  const limit = v177ClipLength();
+  v177State.layers.push(v177MakeLayer(limit > 0 && start >= limit - 0.1 ? 0 : start, null));
   v177State.activeIndex = v177State.layers.length - 1;
   v177LoadLayerToInputs();
 });
@@ -345,7 +347,7 @@ $('v177RemoveLayer')?.addEventListener('click', () => {
 $('v177UsePlayhead')?.addEventListener('click', () => {
   const t = v177State.isVideo && v177Vid ? Math.max(0,Math.round((v177Vid.currentTime-v177TrimOffset()) * 10) / 10) : 0;
   if ($('v177TextStart')) $('v177TextStart').value = String(t);
-  if ($('v177TextEnd') && Number($('v177TextEnd').value) <= t) {
+  if ($('v177TextEnd') && $('v177TextEnd').value !== '' && Number($('v177TextEnd').value) <= t) {
     const maxD = v177ClipLength() || (t + 5);
     $('v177TextEnd').value = String(Math.round(Math.min(maxD, t + 5) * 10) / 10);
   }
@@ -487,6 +489,7 @@ v9RenderVideo = async function(continuePlanning) {
     format: $('v9VideoFormat')?.value || 'story',
     motion: $('v9VideoMotion')?.value || 'static',
     filter: $('v9VideoFilter')?.value || 'normal',
+    ...v2135ColorValues(),
     background_mode: $('v179BackgroundMode')?.value || 'cover',
     background_color: $('v179BackgroundColor')?.value || '#221828',
     fade: !!$('v9VideoFade')?.checked,
@@ -548,3 +551,22 @@ v177LoadLayerToInputs();
 v177UpdateLengthPanels();
 
 for(const id of ['v9VideoTrim','v9VideoDuration']) $(id)?.addEventListener('input',()=>{v177RenderTimeline();v177PaintOverlay();});
+
+// Simple, non-destructive creative controls.
+function v2135ColorValues(){return {brightness:Number($('v2135Brightness')?.value ?? 0),contrast:Number($('v2135Contrast')?.value ?? 100),saturation:Number($('v2135Saturation')?.value ?? 100)};}
+function v2135RefreshColors(){
+ const a=v2135ColorValues();
+ for(const [id,value] of [['Brightness',a.brightness],['Contrast',a.contrast+' %'],['Saturation',a.saturation+' %']]) if($('v2135'+id+'Value')) $('v2135'+id+'Value').textContent=String(value);
+ document.querySelectorAll('[data-look]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.look===$('v9VideoFilter').value)));
+ v177PaintOverlay();
+}
+function v2135ResetColors(){for(const [id,v] of [['Brightness',0],['Contrast',100],['Saturation',100]]) if($('v2135'+id)) $('v2135'+id).value=String(v);v2135RefreshColors();}
+for(const id of ['Brightness','Contrast','Saturation']) $('v2135'+id)?.addEventListener('input',v2135RefreshColors);
+$('v2135ResetColor')?.addEventListener('click',v2135ResetColors);
+$('v9VideoFilter')?.addEventListener('change',v2135RefreshColors);
+document.querySelectorAll('[data-look]').forEach(b=>b.addEventListener('click',()=>{$('v9VideoFilter').value=b.dataset.look;v2135RefreshColors();}));
+$('v2135TextFull')?.addEventListener('click',()=>{$('v177TextStart').value='0';$('v177TextEnd').value='';v177SyncInputsToLayer();});
+$('v2135TextTen')?.addEventListener('click',()=>{const start=Number($('v177TextStart').value)||0; const max=v177State.isVideo?v177ClipLength():Number($('v177PhotoSeconds')?.value)||8; $('v177TextEnd').value=String(Math.min(start+10,max||start+10));v177SyncInputsToLayer();});
+const v2135TextStyles={clear:['Arial','#ffffff','#111111',0,true,true],gold:['Georgia','#f5c451','#160f2c',65,true,true],soft:['Georgia','#ffffff','#65507d',55,false,true],bold:['Impact','#ffffff','#111111',90,true,false]};
+document.querySelectorAll('[data-textstyle]').forEach(b=>b.addEventListener('click',()=>{const a=v2135TextStyles[b.dataset.textstyle];if(!a||!v177CurrentLayer())return; for(const [id,value] of [['v210VideoFont',a[0]],['v9VideoColor',a[1]],['v210VideoBoxColor',a[2]],['v179BoxOpacity',a[3]]]) $(id).value=String(value);$('v210VideoBold').checked=a[4];$('v210VideoStroke').checked=a[5];v177SyncInputsToLayer();}));
+v2135RefreshColors();
