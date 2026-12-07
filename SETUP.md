@@ -370,3 +370,7 @@ Keine neuen Render-Variablen. Nach Deployment Seite neu laden. Im Videostudio ei
 
 ### V21.37 – Ein einziges Videomenü
 Im Einzelvideo-Studio über „Medium“ ein Video auswählen. Alle Einstellungen öffnen sich innerhalb der Vorschau; „Fertig“ im Einstellungsfenster schließt es, „Ansicht“ blendet die Werkzeugleiste aus. Bei Querformat und kleinen Displays kann sich die Vorschaufläche beim Öffnen vergrößern. Keine neuen Render-Variablen.
+
+
+### V21.39
+Medienfeld öffnen, Ordner oder Datei anhand der Vorschau auswählen und bestätigen. Lokale Ordner müssen zunächst vom Betriebssystem freigegeben werden. Ordnerimport hängt vom Browser ab; Systemauswahl bleibt verfügbar. Keine neuen Render-Variablen.

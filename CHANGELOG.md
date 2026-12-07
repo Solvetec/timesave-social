@@ -1,3 +1,10 @@
+## V21.39 – Visuelle Medienauswahl
+
+- Gemeinsamer Medienwähler für Studio, Kalender, Veröffentlichungsauswahl, Auftragsbearbeitung und lokale Medienimporte.
+- Virtuelle Mediathek-Ordner Bilder/Videos mit bis zu vier Vorschauen, Suche und Typfilter. Geräteordner nach Systemfreigabe durchsuchen und Dateien vor Übernahme ansehen.
+- Native Systemauswahl als Alternative; Kameraaufnahme und Backup-Auswahl bleiben nativ. Bestehende Galerien und Uploadlogik bleiben erhalten.
+- 70 Python-Tests und isolierte Chromium-UI-Tests bei 320/390/1280 px bestanden. Reale Geräte und vollständige Produktionsabläufe noch nicht getestet.
+
 ## V21.38 – Einfache Live-Bearbeitung
 
 - Eine Werkzeugleiste auf dem Video; bei geöffneten Werkzeugen bleibt die vollständige Vorschau in derselben Oberfläche oberhalb der kompakten Einstellungen sichtbar.
