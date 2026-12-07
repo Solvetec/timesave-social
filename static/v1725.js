@@ -317,7 +317,7 @@ function v1725UpdateExportSummary() {
   const id = $('v9VideoSource')?.value;
   const item = media.find(m => m.id === id);
   if (!item) {
-    el.innerHTML = '<b>Noch kein Medium gewählt.</b> Wähle unter „Medium“ zuerst ein Video oder Bild aus.';
+    el.innerHTML = '<b>Noch kein Medium gewählt.</b> Wähle unter „Format & Medium“ zuerst ein Video oder Bild aus.';
     return;
   }
   const fmtNamesLocal = { story: '9:16 Hochkant', square: '1:1 Quadrat', portrait: '4:5 Feed', landscape: '16:9 Querformat' };
@@ -448,7 +448,7 @@ setInterval(async()=>{
   const studio=$('videoStudio'), panel=$('v1725VideoControls'), rail=studio?.querySelector('.v2136-rail');
   if(!studio || !panel || !rail) return;
   const stage=studio.querySelector('.v2137-stage'), clean=$('v2136Clean'), restore=$('v2137Restore');
-  const names={basis:'Medium',text:'Text',look:'Farben',cut:'Ton & Schnitt',export:'Speichern'};
+  const names={basis:'Format & Medium',text:'Text',look:'Farben',cut:'Ton & Schnitt',export:'Speichern'};
   let tool=null, cleanMode=false;
   function sync(){
     panel.hidden=!tool || cleanMode;

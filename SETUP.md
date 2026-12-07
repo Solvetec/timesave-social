@@ -389,3 +389,6 @@ Karussell aus JPGs erstellen, Reihenfolge ändern, Browser neu laden und mit dem
 
 ### V21.45
 Keine neuen Variablen. Im Kreativstudio neue Bildfarbe wählen, Bild erstellen und Text > Kontur & Texteffekte sowie Farben > Individueller Rahmen ausprobieren. JPG speichern und Ergebnis prüfen. Karussell-Einzelbildbearbeitung startet neutral; Original bleibt erhalten.
+
+### V21.46 – Kreativstudio
+Kreativstudio öffnen, Aufgabe auswählen, bei Bild/Video über die visuelle Mediathek bestätigen. Im Editor über Format → Medium wechseln. Über Übersicht zurück zur Aufgabenauswahl. Fotovideo ist eine manuelle MP4-Montage aus mindestens zwei Bildern, keine KI-Erstellung. Leere Farbfläche optional. Keine neuen Render-Variablen.

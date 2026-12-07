@@ -1,3 +1,11 @@
+## V21.46 – Kreativstudio Übersicht & klare Arbeitsabläufe
+
+- Aufgabenorientierte Startseite mit vier Aktionen: Medium bearbeiten, Karussell, Fotovideo, Kamera/Upload. Keine Erstellungsleiste oberhalb der Vorschau.
+- Manuelle leere Farbfläche als optionale, erklärte Funktion; keine KI-Bilderzeugung suggeriert.
+- Während der Bearbeitung nur Rückkehr zur Übersicht und die vorhandene Werkzeugleiste. Gemeinsame visuelle Medienauswahl im Format-Werkzeug beider Editoren.
+- Beim Wechsel zu einem anderen Bild neutrale Gestaltung; Fotovideo und Karussell getrennt und klar bezeichnet.
+- Keine Änderung an Server, Stripe, Tarifen oder Publishing. Chromium-Test mit inline geladenem Original-HTML und simulierten Mediendaten; kein echter Upload/Render/Smartphone-Test.
+
 ## V21.45 – Gemeinsame kreative Bildgestaltung
 
 - Bildstudio erhält individuelle Konturfarbe und -stärke, Schatten und Leuchten pro Text sowie optionalen farbigen Rahmen. Vorschau und JPG-Export verwenden dieselbe Canvas-Zeichenfunktion.
