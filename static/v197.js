@@ -95,6 +95,7 @@
   function stopStream() {
     stopMicMeter();
     camState.generation++;
+    const focusRing=byId('v2153FocusRing');if(focusRing)focusRing.hidden=true;
     camState.hardwareBusy = false;
     camState.countdownAbort = true;
     camState.countingDown = false;
@@ -283,6 +284,35 @@
     finally {if(generation===camState.generation){camState.hardwareBusy=false;syncCamUi();}}
   }
 
+  // Convert viewfinder coordinates back to the unrotated camera image.
+  function focusPoint(x,y,w,h,srcW,srcH,angle,mirror,zoom) {
+    const swapped=angle%180!==0;
+    const scale=Math.max(w/(swapped?srcH:srcW),h/(swapped?srcW:srcH))*zoom;
+    const dx=(x-w/2)*(mirror?-1:1),dy=y-h/2,rad=angle*Math.PI/180;
+    const clamp=v=>Math.max(0,Math.min(1,v));
+    return {x:clamp(.5+(dx*Math.cos(rad)+dy*Math.sin(rad))/(scale*srcW)),y:clamp(.5+(-dx*Math.sin(rad)+dy*Math.cos(rad))/(scale*srcH))};
+  }
+  async function tapFocus(event) {
+    if(event.target!==byId('v197CamVideo') && event.target!==byId('v197CamFrameBox'))return;
+    if(camState.hardwareBusy||camState.recording||camState.countingDown||camState.opening||camState.busy)return;
+    const {track,caps}=cameraCapabilities();
+    if(!track || !caps.focusMode?.includes('single-shot'))return;
+    const frame=byId('v197CamFrameBox'),vid=byId('v197CamVideo'),rect=frame.getBoundingClientRect();
+    if(!vid.videoWidth||!rect.width||!rect.height)return;
+    const x=event.clientX-rect.left,y=event.clientY-rect.top;
+    const point=focusPoint(x,y,rect.width,rect.height,vid.videoWidth,vid.videoHeight,camState.extraRotateDeg,camState.mirror,camState.zoom);
+    const ring=byId('v2153FocusRing');ring.style.left=x+'px';ring.style.top=y+'px';ring.hidden=false;
+    ring.dataset.state='pending';
+    const generation=camState.generation;camState.hardwareBusy=true;syncCamUi();
+    try {
+      await track.applyConstraints({advanced:[{focusMode:'single-shot',pointsOfInterest:[point]}]});
+      if(generation!==camState.generation)return;
+      ring.dataset.state='requested';
+      ring.title='Fokus angefragt – Ergebnis abhängig von der Kamera';
+    } catch (_) {if(generation===camState.generation){ring.dataset.state='failed';notify('Punktfokus wird von dieser Kamera nicht unterstützt.',true);}}
+    finally {if(generation===camState.generation){camState.hardwareBusy=false;syncCamUi();setTimeout(()=>{if(generation===camState.generation&&!camState.hardwareBusy)ring.hidden=true;},1300);}}
+  }
+
   function buildVideoConstraints() {
     const base = {};
     if (camState.deviceId) base.deviceId = { exact: camState.deviceId };
@@ -321,7 +351,9 @@
       });
     } catch (err) {
       if (wantAudio) {
-        try {
+        // Retry with the default microphone before falling back to silent video.
+        try { stream = await navigator.mediaDevices.getUserMedia({video:videoConstraint,audio:true}); camState.audioDeviceId=''; } catch (_) {}
+        if (!stream) try {
           stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraint, audio: false });
           notify('Kein Mikrofon verfügbar – Video-Kamera wurde ohne Ton gestartet.');
         } catch (err2) {
@@ -372,6 +404,7 @@
       }
     } catch (_) {}
 
+    if(generation!==camState.generation)return;
     camState.opening = false;
     syncCamUi();
     const stage = byId('v197CamStage');
@@ -620,8 +653,9 @@
     let drawTimer = null, frameRequest = null;
     if (typeof canvas.captureStream === 'function') {
       const canvasStream = canvas.captureStream(30);
-      const audioTracks = camState.stream.getAudioTracks();
+      const audioTracks = camState.stream.getAudioTracks().filter(t=>t.enabled && t.readyState==='live');
       if (audioTracks.length) canvasStream.addTrack(audioTracks[0]);
+      else notify('Videoaufnahme ohne Mikrofonspur.');
       recordStream = canvasStream;
       if (typeof vid.requestVideoFrameCallback==='function' && typeof vid.cancelVideoFrameCallback==='function') {
         const draw = () => { if(generation!==camState.generation)return; if(vid.readyState>=2)drawVideoToCanvas(vid,canvas); frameRequest=vid.requestVideoFrameCallback(draw); };
@@ -654,7 +688,7 @@
       const file = new File([blob], 'kamera-video-' + ts + '.' + ext, { type: finalMime });
       reviewCapture(file, 'video');
     };
-    rec.onerror = () => { cleanup(); camState.recorder = null; camState.recording = false; syncCamUi(); notify('Aufnahmefehler – bitte erneut versuchen.', true); };
+    rec.onerror = () => { rec.onstop=null; cleanup(); camState.recorder = null; camState.recording = false; syncCamUi(); notify('Aufnahmefehler – bitte erneut versuchen.', true); };
     try { rec.start(1000); } catch (e) { cleanup(); camState.recorder = null; notify('Aufnahme konnte nicht gestartet werden.', true); return; }
     camState.recording = true;
     camState.startedAt = Date.now();
@@ -852,6 +886,8 @@
     const top=document.createElement('div'); top.className='v2151-top-tools';
     top.innerHTML='<button type="button" id="v2151SettingsToggle" aria-controls="v2151Settings" aria-expanded="false">⚙ Optionen</button><span id="v2151MicStatus" hidden></span><meter id="v2151MicLevel" min="0" max="1" value="0" aria-label="Mikrofonpegel" hidden></meter>';
     frame.append(top);
+    const ring=document.createElement('span');ring.id='v2153FocusRing';ring.hidden=true;ring.setAttribute('aria-hidden','true');frame.append(ring);
+    frame.addEventListener('click',tapFocus);
     const zoomBar=document.createElement('label');zoomBar.className='v2152-zoom';
     zoomBar.innerHTML='<span id="v2152ZoomValue">1.0×</span><input id="v2152Zoom" type="range" min="1" max="3" step="0.1" value="1" aria-label="Digitaler Zoom">';frame.append(zoomBar);
     byId('v2152Zoom').addEventListener('input',e=>{camState.zoom=Math.max(1,Math.min(3,Number(e.target.value)||1));applyStageAspect();byId('v2152ZoomValue').textContent=camState.zoom.toFixed(1)+'×';});

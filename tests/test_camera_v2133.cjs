@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 let code = fs.readFileSync('static/v197.js','utf8');
-code = code.replace("  window.addEventListener('beforeunload', stopStream);", "  globalThis.testCamera = { camState, getOutputDimensions, drawVideoToCanvas, buildVideoConstraints };\n  window.addEventListener('beforeunload', stopStream);");
+code = code.replace("  window.addEventListener('beforeunload', stopStream);", "  globalThis.testCamera = { camState, getOutputDimensions, drawVideoToCanvas, buildVideoConstraints, focusPoint };\n  window.addEventListener('beforeunload', stopStream);");
 const context = {window:{addEventListener(){}}, document:{readyState:'loading',addEventListener(){}}};
 vm.createContext(context); vm.runInContext(code,context);
 const {camState,getOutputDimensions,drawVideoToCanvas,buildVideoConstraints}=context.testCamera;
@@ -28,3 +28,12 @@ for(const zoom of [1,1.5,2,3]) {
  assert.equal(args[3],1280*zoom);assert.equal(args[4],720*zoom);assert.ok(filter.includes('brightness(120%)'));
 }
 console.log('32 camera geometry cases, 2 quality constraint cases and 4 zoom/color cases passed');
+
+const {focusPoint}=context.testCamera;
+for(const angle of [0,90,180,270])for(const mirror of [true,false]){
+ const p=focusPoint(100,100,200,200,1920,1080,angle,mirror,2);assert.equal(p.x,.5);assert.equal(p.y,.5);
+}
+assert.ok(focusPoint(150,100,200,200,1920,1080,0,false,1).x>.5);
+assert.ok(focusPoint(150,100,200,200,1920,1080,0,true,1).x<.5);
+assert.ok(focusPoint(150,100,200,200,1920,1080,90,false,1).y<.5);
+console.log('11 focus coordinate cases passed');

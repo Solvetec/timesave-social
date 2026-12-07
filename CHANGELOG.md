@@ -1,3 +1,10 @@
+## V21.53 – Kamera Fokus & Ton
+
+- Antippen der Vorschau fordert bei unterstützten Kameras Punktfokus an; Koordinaten berücksichtigen Zuschnitt, Spiegelung, Drehung und Zoom. Anzeige bestätigt nur die Anfrage, nicht die tatsächliche Schärfe.
+- Bei fehlgeschlagener Mikrofonwahl zunächst Standardmikrofon versuchen, bevor ohne Ton gestartet wird.
+- Nur aktive, eingeschaltete Mikrofonspuren aufnehmen; Hinweis bei fehlender Spur. Fehlerhafte Recorder-Aufnahmen nicht als fertige Aufnahme anzeigen.
+- 74 Python-Tests und 49 Kamera-Testfälle erfolgreich; keine reale Hardwareprüfung. Keine Änderung an Tarifen oder Stripe.
+
 ## V21.52 – Kamera Live Plus
 
 - Digitaler Zoom 1–3× im Sucher; identische Skalierung im Aufnahme-Canvas.
