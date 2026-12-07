@@ -401,11 +401,11 @@ function v210UpdateVidSnapGuides(xSnap, ySnap) {
 
 const v177Overlay = $('v9PreviewOverlay');
 if (v177Overlay) {
-  let dragging = false;
+  let dragging = false, dragOrigin = null;
   const setFromEvent = ev => {
     const rect = $('v9PreviewFrame').getBoundingClientRect();
-    let x = Math.max(5, Math.min(95, Math.round(((ev.clientX - rect.left) / rect.width) * 100)));
-    let y = Math.max(5, Math.min(95, Math.round(((ev.clientY - rect.top) / rect.height) * 100)));
+    let x = Math.max(5, Math.min(95, Math.round(dragOrigin.x + (ev.clientX - dragOrigin.clientX) / rect.width * 100)));
+    let y = Math.max(5, Math.min(95, Math.round(dragOrigin.y + (ev.clientY - dragOrigin.clientY) / rect.height * 100)));
     let snapX = null, snapY = null;
     const xTargets = [50, ...v177State.layers.filter((_, i) => i !== v177State.activeIndex).map(l => l.x_pct ?? 50)];
     const yTargets = [50, 25, 75, ...v177State.layers.filter((_, i) => i !== v177State.activeIndex).map(l => l.y_pct ?? 50)];
@@ -417,15 +417,26 @@ if (v177Overlay) {
     v177SyncInputsToLayer();
   };
   v177Overlay.addEventListener('pointerdown', ev => {
+    if (!ev.isPrimary || ev.button !== 0) return;
     if (v177Vid && !v177Vid.paused) { v177Vid.pause(); return; }
-    dragging = true;
+    dragging = false;
+    dragOrigin = {id:ev.pointerId,clientX:ev.clientX,clientY:ev.clientY,x:Number($('v179X')?.value || 50),y:Number($('v179Y')?.value || 50)};
     v177Overlay.setPointerCapture(ev.pointerId);
-    setFromEvent(ev);
   });
-  v177Overlay.addEventListener('pointermove', ev => { if (dragging) setFromEvent(ev); });
-  v177Overlay.addEventListener('pointerup', () => { dragging = false; v210UpdateVidSnapGuides(null, null); });
-  v177Overlay.addEventListener('pointercancel', () => { dragging = false; v210UpdateVidSnapGuides(null, null); });
+  v177Overlay.addEventListener('pointermove', ev => {
+    if (!dragOrigin || dragOrigin.id !== ev.pointerId) return;
+    if (!dragging && Math.hypot(ev.clientX-dragOrigin.clientX,ev.clientY-dragOrigin.clientY) >= 6) dragging = true;
+    if (dragging) setFromEvent(ev);
+  });
+  v177Overlay.addEventListener('pointerup', ev => {
+    if (dragOrigin?.id !== ev.pointerId) return;
+    const tap = !dragging;
+    dragging = false; dragOrigin = null; v210UpdateVidSnapGuides(null, null);
+    if (tap) v177Overlay.dispatchEvent(new Event('v2136-edit-text'));
+  });
+  v177Overlay.addEventListener('pointercancel', () => { dragging = false; dragOrigin = null; v210UpdateVidSnapGuides(null, null); });
   v177Overlay.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter' || ev.key === ' ') {ev.preventDefault();ev.stopPropagation();v177Overlay.dispatchEvent(new Event('v2136-edit-text'));return;}
     const step = ev.shiftKey ? 5 : 2;
     let x = Number($('v179X')?.value || 50), y = Number($('v179Y')?.value || 50);
     if (ev.key === 'ArrowLeft') x = Math.max(5, x - step);
@@ -433,7 +444,7 @@ if (v177Overlay) {
     else if (ev.key === 'ArrowUp') y = Math.max(5, y - step);
     else if (ev.key === 'ArrowDown') y = Math.min(95, y + step);
     else return;
-    ev.preventDefault();
+    ev.preventDefault(); ev.stopPropagation();
     if ($('v179X')) $('v179X').value = String(x);
     if ($('v179Y')) $('v179Y').value = String(y);
     v177SyncInputsToLayer();

@@ -3011,3 +3011,37 @@ html body #v211Plans .v211-plan button.v213-paypal { background:#ffc439 !importa
 #videoStudio .v2135-adjust input{display:block;width:100%;min-height:44px;}
 #videoStudio .v1725-vtabs button{min-height:44px;white-space:normal;}
 @media(max-width:600px){#videoStudio .v1725-vtabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}#videoStudio .v2135-options{grid-template-columns:repeat(2,minmax(0,1fr));}#videoStudio .v177-easy-timing button{min-height:44px;white-space:normal;}}
+
+/* V21.36: TikTok-inspired tool rail, without putting UI inside exported content. */
+#videoStudio .v2136-stage{position:relative;padding:12px 76px 12px 12px;min-height:0;}
+#videoStudio .v2136-rail{position:absolute;right:8px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:5px;z-index:8;width:62px;}
+#videoStudio .v2136-rail button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:48px;padding:4px 2px;background:#1a102de8;color:#fff;border:1px solid #ffffff50;border-radius:12px;font-size:11px;line-height:1.1;box-shadow:none;touch-action:manipulation;}
+#videoStudio .v2136-rail button span{font-size:20px;line-height:1;font-weight:800;}
+#videoStudio .v2136-rail button[aria-pressed=true]{background:#7c3aed;border-color:#e7d6ff;}
+#videoStudio .v2136-preview-actions{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;}
+#videoStudio .v2136-preview-actions button{flex:1 1 120px;min-height:44px;white-space:normal;}
+#videoStudio.v2136-clean .v2136-rail{display:none;}
+#videoStudio.v2136-clean .v2136-stage{padding:12px;}
+#videoStudio.v2136-clean #v1725VideoControls{display:none!important;}
+#videoStudio.v2136-clean .v177-editor-layout{grid-template-columns:minmax(0,1fr);}
+#videoStudio #v2136MobileTools:empty{display:none;}
+#videoStudio .v2136-stage .video-preview-frame{max-width:100%;}
+/* Landscape / short viewfinders use a horizontal rail so nothing covers the picture. */
+#videoStudio .v2136-stage:has(.video-preview-frame.landscape),#videoStudio .v2136-stage:has(.video-preview-frame.square){padding:12px;}
+#videoStudio .v2136-stage:has(.video-preview-frame.landscape) .v2136-rail,#videoStudio .v2136-stage:has(.video-preview-frame.square) .v2136-rail{position:static;transform:none;width:100%;flex-direction:row;margin-top:8px;}
+#videoStudio .v2136-stage:has(.video-preview-frame.landscape) .v2136-rail button,#videoStudio .v2136-stage:has(.video-preview-frame.square) .v2136-rail button{flex:1;min-width:0;}
+@media(max-width:1050px){
+ #videoStudio .v177-preview-panel{position:static!important;}
+ #videoStudio #v2136MobileTools #v1725VideoControls{position:relative;max-height: min(42dvh,420px);overflow-y:auto;overscroll-behavior:contain;background:var(--v18-surface,#fff);color:var(--v18-ink,#302344);margin:8px 0;padding:12px;box-shadow:none;border-radius:14px;}
+ #videoStudio #v2136MobileTools #v1725VideoControls .v1725-vtabs{display:none;}
+ #videoStudio .v2136-stage .video-preview-frame:not(.landscape):not(.square):not(.portrait){width:min(100%, 24dvh);}
+ #videoStudio .v2136-stage .video-preview-frame.portrait{width:min(100%,34dvh);}
+ #videoStudio .v2136-stage .video-preview-frame.square{width:min(100%,42dvh);}
+ #videoStudio .v2136-stage{min-height:276px;}
+ #videoStudio .v2136-stage:has(.video-preview-frame.landscape),#videoStudio .v2136-stage:has(.video-preview-frame.square){min-height:0;}
+ #videoStudio.v2136-clean .v2136-stage .video-preview-frame:not(.landscape):not(.square):not(.portrait){width:min(100%,35dvh);}
+}
+
+#videoStudio.v2136-clean #v2136AddText{display:none!important;}
+#videoStudio .v2136-stage{scroll-margin-top:12px;}
+#videoStudio .v2136-rail button{overflow-wrap:anywhere;}

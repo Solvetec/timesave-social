@@ -1,3 +1,12 @@
+## V21.36 – Direct Creative Studio
+
+- Werkzeugleiste direkt am Video: Medium, Text, Look, Ton/Schnitt und Fertig.
+- Mobil erscheinen die bestehenden Einstellungen unter der Vorschau, am Desktop daneben. Keine doppelten Eingabefelder.
+- Text direkt antippen und verschieben, neue Texte per Schnellaktion hinzufügen. Menü für freie Vorschau ausblendbar.
+- Querformat und Quadrat mit horizontaler Werkzeugleiste. Oberfläche wird nicht exportiert.
+- Chromium-UI-Tests bei 320, 390 und 1280 px mit simulierten API-Antworten; 70 Python-Tests und 34 Kamera-Testfälle bestanden. Echte Smartphone- und Video-Praxistests offen.
+- Keine Änderung an Backend, Stripe oder Tarifberechtigungen.
+
 ## V21.35 – Einfach kreativ
 
 - Farblooks per Touch-Schaltfläche; optionale Helligkeit, Kontrast und Farbstärke in Vorschau und Export.

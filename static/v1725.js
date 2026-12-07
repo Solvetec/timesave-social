@@ -407,7 +407,7 @@ $('v1725Next1')?.addEventListener('click', () => {
 document.addEventListener('keydown', ev => {
   if (!$('videoStudio')?.classList.contains('active')) return;
   const tag = (document.activeElement?.tagName || '').toLowerCase();
-  if (tag === 'input' || tag === 'textarea' || tag === 'select' || document.activeElement?.isContentEditable) return;
+  if (ev.defaultPrevented || ['input','textarea','select','button','a','summary','video'].includes(tag) || document.activeElement?.isContentEditable) return;
   const vid = $('v9PreviewVideo');
   if (!vid || !v177State?.isVideo) return;
   if (ev.code === 'Space') {
@@ -443,3 +443,57 @@ setInterval(async()=>{
  v188QueuePolling=true;
  try { jobs=await api('/api/jobs'); renderJobs(); } catch(e) { /* next poll; no duplicate submission */ } finally {v188QueuePolling=false;}
 },3000);
+
+// V21.36: direct preview tools reuse the existing editor controls and state.
+(function v2136DirectTools(){
+  const studio = $('videoStudio'), panel = $('v1725VideoControls'), slot = $('v2136MobileTools');
+  if (!studio || !panel || !slot) return;
+  const rail = studio.querySelector('.v2136-rail'), clean = $('v2136Clean');
+  const home = document.createComment('video editor desktop position');
+  panel.before(home);
+  const mobile = window.matchMedia('(max-width: 1050px)');
+  let tool = 'basis', cleanMode = false;
+  function syncRail(){
+    rail.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(!cleanMode && b.dataset.v2136Tool===tool)));
+    studio.classList.toggle('v2136-clean',cleanMode);
+    clean.setAttribute('aria-pressed',String(cleanMode));
+    clean.textContent = cleanMode ? 'Werkzeuge einblenden' : 'Vorschau ohne Menü';
+    panel.hidden = cleanMode;
+  }
+  function placePanel(){
+    if(mobile.matches) slot.append(panel); else home.after(panel);
+    syncRail();
+  }
+  function openTool(next, addText=false, revealText=false){
+    cleanMode=false; tool=next; syncRail();
+    v1725TagVideoGroups();
+    v1725VideoTab(next==='look'?'basis':next);
+    if (addText) {
+      $('v9PreviewVideo')?.pause();
+      $('v177AddLayer')?.click();
+    }
+    if(mobile.matches){
+      panel.scrollTop=0;
+      if(next==='look'){
+        const look=panel.querySelector('.v2135-look');
+        if(look) panel.scrollTop=Math.max(0,look.getBoundingClientRect().top-panel.getBoundingClientRect().top+panel.scrollTop-12);
+      }
+      if(addText || revealText){
+        const input=$('v9VideoTitle');
+        if(input) panel.scrollTop=Math.max(0,input.getBoundingClientRect().top-panel.getBoundingClientRect().top+panel.scrollTop-12);
+      }
+      studio.querySelector('.v2136-stage')?.scrollIntoView({block:'start',behavior:'instant'});
+    } else if (next==='look') {
+      panel.querySelector('.v2135-look')?.scrollIntoView({block:'nearest'});
+    }
+  }
+  rail.addEventListener('click',e=>{const b=e.target.closest('button[data-v2136-tool]'); if(b)openTool(b.dataset.v2136Tool);});
+  clean.addEventListener('click',()=>{cleanMode=!cleanMode;syncRail();});
+  $('v2136AddText').addEventListener('click',()=>openTool('text',true));
+  $('v9PreviewOverlay')?.addEventListener('v2136-edit-text',()=>openTool('text',false,true));
+  $('v1725VideoTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-vtab]');if(b){tool=b.dataset.vtab;syncRail();}});
+  // Timeline re-renders its bars on selection; check the captured target before that happens.
+  $('v177Timeline')?.addEventListener('click',e=>{if(e.target.closest('[data-tl-idx]'))openTool('text');},true);
+  if(mobile.addEventListener) mobile.addEventListener('change',placePanel); else mobile.addListener(placePanel);
+  placePanel();
+})();

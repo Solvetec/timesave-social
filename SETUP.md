@@ -362,3 +362,7 @@ HD (720p) oder Full HD (1080p) in Kamera, Mikrofon & Qualität auswählen. Aufna
 
 ### V21.34 Tonstudio
 Im Schnitt+ Menü Tonstudio öffnen. Originalton auf 0, 50 oder 100 Prozent setzen oder Regler verwenden. Ein-/Ausblenddauer in Ausgabesekunden; Hintergrundton aus einem eigenen MP4 mit Tonspur wählen. Hintergrundton wird wiederholt, nicht mit dem Originaltempo verändert. Zum Prüfen exportieren. Keine neuen Render-Variablen.
+
+
+### V21.36 – Direct Creative Studio
+Keine neuen Render-Variablen. Nach Deployment Seite neu laden. Im Videostudio ein Medium auswählen und die Werkzeuge direkt an der Vorschau testen. Text hinzufügen, antippen, verschieben und exportieren. Im Querformat sowie auf dem Handy prüfen. Die bestehende Exportlogik bleibt unverändert.
