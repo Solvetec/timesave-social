@@ -1,3 +1,10 @@
+## V21.47 – Helles und dunkles Design
+
+- Gemeinsame Kontrastfarben für Text, Links, Formulare, Statusmeldungen und Fokus.
+- Überarbeitet: Anmeldung, Dashboard, Kreativstudio, Mediathek-Dialog, Kamera, Veröffentlichung, Planung, Konten, Einstellungen und Abo-Karten.
+- Kreative Medienfarben und Exportlogik unverändert.
+- Statische Chromium-Prüfung in beiden Themes: 51 erkannte Textkontrastprobleme vor der Änderung, 0 danach im geprüften Teil (einfarbige Hintergründe, sichtbare Textknoten). Kein vollständiger Accessibility-Audit; dynamische Zustände, Verläufe und echte Medien nicht vollständig geprüft.
+
 ## V21.46 – Kreativstudio Übersicht & klare Arbeitsabläufe
 
 - Aufgabenorientierte Startseite mit vier Aktionen: Medium bearbeiten, Karussell, Fotovideo, Kamera/Upload. Keine Erstellungsleiste oberhalb der Vorschau.

@@ -392,3 +392,7 @@ Keine neuen Variablen. Im Kreativstudio neue Bildfarbe wählen, Bild erstellen u
 
 ### V21.46 – Kreativstudio
 Kreativstudio öffnen, Aufgabe auswählen, bei Bild/Video über die visuelle Mediathek bestätigen. Im Editor über Format → Medium wechseln. Über Übersicht zurück zur Aufgabenauswahl. Fotovideo ist eine manuelle MP4-Montage aus mindestens zwei Bildern, keine KI-Erstellung. Leere Farbfläche optional. Keine neuen Render-Variablen.
+
+
+### V21.47 – Darstellung
+Keine neuen Variablen. Hell/Dunkel umschalten und insbesondere Anmeldung, Medienauswahl, Kreativstudio, Abo-Dialog und Veröffentlichung prüfen. Benutzerdefinierte Medienfarben werden nicht verändert.
