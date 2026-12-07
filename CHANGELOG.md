@@ -1,3 +1,11 @@
+## V21.54 – Kamera Start & Aufnahme Fix
+
+- Kamera- und Mikrofonwahl vor Start wieder sichtbar; dieselben Einstellungen wandern in die Live-Vorschau.
+- Kamerastart wartet nicht mehr auf Wiedergabe oder Geräteliste; Abbruch setzt Startsperre zurück.
+- Hardware-Fokus blockiert Auslöser und Kamerawechsel nicht mehr.
+- Berechtigungsfehler werden angezeigt; Start abbrechbar.
+- 49 bestehende Kamera-Testfälle erfolgreich. Browsertest durch Umgebung blockiert.
+
 ## V21.53 – Kamera Fokus & Ton
 
 - Antippen der Vorschau fordert bei unterstützten Kameras Punktfokus an; Koordinaten berücksichtigen Zuschnitt, Spiegelung, Drehung und Zoom. Anzeige bestätigt nur die Anfrage, nicht die tatsächliche Schärfe.

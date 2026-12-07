@@ -95,6 +95,7 @@
   function stopStream() {
     stopMicMeter();
     camState.generation++;
+    camState.opening = false;
     const focusRing=byId('v2153FocusRing');if(focusRing)focusRing.hidden=true;
     camState.hardwareBusy = false;
     camState.countdownAbort = true;
@@ -205,11 +206,14 @@
     if(settings && (camState.recording || camState.countingDown || !camState.stream)) settings.hidden=true;
     const toggle=byId('v2151SettingsToggle'); if(toggle){toggle.disabled=camState.recording||camState.countingDown||camState.opening;toggle.setAttribute('aria-expanded',String(!settings?.hidden));}
     ['v197ReviewSave','v197ReviewDiscard','v197NativePhotoInput','v197NativeVideoInput'].forEach(id => { const el=byId(id); if(el) el.disabled=camState.busy || (id.includes('Native') && (camState.recording || camState.opening || !!camState.pendingFile)); });
-    const locked = camState.hardwareBusy || camState.recording || camState.countingDown || camState.busy || camState.opening || !!camState.pendingFile;
+    const locked = camState.recording || camState.countingDown || camState.busy || camState.opening || !!camState.pendingFile;
     document.querySelectorAll('#v197CameraStudio select, #v197CameraStudio [data-v197-aspect], #v197CameraStudio [data-v197-filter], #v197CameraStudio [data-v197-timer], #v197ModePhotoBtn, #v197ModeVideoBtn, #v197CamMirrorBtn, #v197CamRotateBtn, #v197CamSwitchBtn, #v197OpenPhotoCamBtn, #v197OpenVideoCamBtn, #v197CamCloseBtn').forEach(el => { el.disabled = locked; });
-    syncHardwareControls(locked);
+    syncHardwareControls(locked || camState.hardwareBusy);
+    const cancel=byId('v2154CancelOpen');if(cancel)cancel.hidden=!camState.opening;
+    const close=byId('v197CamCloseBtn');if(close)close.disabled=camState.recording||camState.busy;
     const quality = byId('v197CamQualityInfo');
     if (quality) { const d = getOutputDimensions(camState.aspect); const v = byId('v197CamVideo'); quality.textContent = d.dw + ' × ' + d.dh + ' Ziel · ' + (camState.stream && v?.videoWidth ? v.videoWidth + ' × ' + v.videoHeight + ' Kamera' : '30 FPS Ziel') + (camState.mode === 'video' && camState.stream ? (camState.stream.getAudioTracks().length ? ' · Mikrofon verbunden' : ' · Ohne Ton') : ''); }
+    card?.dispatchEvent(new Event('camera-state'));
     applyStageAspect();
 
     if (photoModeBtn) photoModeBtn.classList.toggle('active', camState.mode === 'photo');
@@ -238,7 +242,7 @@
     if (recPill) recPill.hidden = !camState.recording;
 
     if (shutterBtn) {
-      shutterBtn.disabled = camState.hardwareBusy || camState.busy || camState.opening || camState.countingDown || !!camState.pendingFile;
+      shutterBtn.disabled = camState.busy || camState.opening || camState.countingDown || !!camState.pendingFile;
       shutterBtn.classList.toggle('video-idle', camState.mode === 'video' && !camState.recording);
       shutterBtn.classList.toggle('video-rec', camState.mode === 'video' && camState.recording);
       if (camState.mode === 'photo') shutterBtn.setAttribute('aria-label', 'Foto aufnehmen');
@@ -337,12 +341,13 @@
       return;
     }
     stopStream();
+    camState.mode = mode === "video" ? "video" : "photo";
     camState.opening = true;
     const generation = camState.generation;
     syncCamUi();
-    camState.mode = mode === 'video' ? 'video' : 'photo';
     const wantAudio = camState.mode === 'video' && camState.audioDeviceId !== 'none';
     const videoConstraint = buildVideoConstraints();
+    notify('Kamera wird geöffnet … bitte Kamerazugriff erlauben.');
     let stream = null;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
@@ -350,6 +355,8 @@
         audio: wantAudio ? buildAudioConstraints() : false,
       });
     } catch (err) {
+      if (generation !== camState.generation) return;
+      if (err?.name === 'NotAllowedError' || err?.name === 'SecurityError') { camState.opening=false; syncCamUi(); notify('Kamerazugriff verweigert. Bitte Kamera und Mikrofon in den Website-Berechtigungen erlauben.',true); return; }
       if (wantAudio) {
         // Retry with the default microphone before falling back to silent video.
         try { stream = await navigator.mediaDevices.getUserMedia({video:videoConstraint,audio:true}); camState.audioDeviceId=''; } catch (_) {}
@@ -362,6 +369,7 @@
             camState.deviceId = '';
             notify('Standard-Kamera ohne Ton gestartet.');
           } catch (err3) {
+            if(generation!==camState.generation)return;
             camState.opening = false; syncCamUi();
             notify('Kamera konnte nicht gestartet werden: ' + (err3?.message || 'Berechtigung prüfen'), true);
             return;
@@ -372,14 +380,15 @@
           stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
           camState.deviceId = '';
         } catch (err2) {
-          camState.opening = false; syncCamUi();
+          if(generation!==camState.generation)return;
+            camState.opening = false; syncCamUi();
             notify('Kamera konnte nicht gestartet werden: ' + (err2?.message || 'Berechtigung prüfen'), true);
           return;
         }
       }
     }
 
-    if (generation !== camState.generation) { camState.opening = false; stream.getTracks().forEach(t => t.stop()); syncCamUi(); return; }
+    if (generation !== camState.generation) { stream.getTracks().forEach(t => t.stop()); return; }
     camState.stream = stream;
     camState.zoom = 1;
     if (byId('v2152Zoom')) byId('v2152Zoom').value = '1';
@@ -389,10 +398,11 @@
     const vid = byId('v197CamVideo');
     if (vid) {
       vid.srcObject = stream;
-      try { await vid.play(); } catch (_) {}
+      vid.muted = true;
+      try { Promise.resolve(vid.play()).catch(()=>notify("Kameravorschau konnte nicht automatisch starten. Bitte erneut öffnen.",true)); } catch (_) {}
     }
 
-    await refreshDevices();
+    refreshDevices();
     try {
       const track = stream.getVideoTracks()[0];
       const settings = track && typeof track.getSettings === 'function' ? track.getSettings() : {};
@@ -415,7 +425,7 @@
 
   async function openCameraFromAnywhere(mode) {
     if (typeof nav === 'function') nav('mediaHub');
-    setTimeout(() => openCamera(mode), 120);
+    return openCamera(mode);
   }
   window.v197OpenCamera = openCameraFromAnywhere;
 
@@ -708,7 +718,7 @@
   }
 
   function handleShutterClick() {
-    if (camState.hardwareBusy || camState.busy || camState.opening || camState.pendingFile || camState.countingDown) return;
+    if (camState.busy || camState.opening || camState.pendingFile || camState.countingDown) return;
     if (camState.mode === 'photo') takePhoto();
     else if (camState.recording) stopVideoRecording();
     else startVideoRecording();
@@ -865,7 +875,12 @@
     const bar=card.querySelector('.v197-cam-bar');
     const panel=document.createElement('div'); panel.id='v2151Settings'; panel.hidden=true;
     panel.innerHTML='<div class="v2151-panel-title"><strong>Kamera einstellen</strong><button type="button" id="v2151SettingsClose" aria-label="Einstellungen schließen">✕</button></div>';
-    const details=card.querySelector('.v197-device-details'); details.open=true; panel.append(details);
+    const details=card.querySelector('.v197-device-details'); details.open=true;
+    // Same controls are available before opening and inside the viewfinder afterwards.
+    const home = document.createElement('div'); home.id='v2154DeviceHome';
+    details.before(home); home.append(details);
+    const placeDevices=()=>{const destination=camState.stream?panel:home;if(details.parentNode!==destination)destination.append(details);};
+    card.addEventListener('camera-state',placeDevices);
     card.querySelectorAll('.v197-cam-pill-row').forEach(row=>panel.append(row));
     panel.querySelector('[data-v197-aspect]')?.closest('.v197-pill-group')?.remove();
     const adjustments=document.createElement('details'); adjustments.className='v2152-adjustments';
@@ -926,6 +941,7 @@
     });
     byId('v197CamAutoOpen')?.addEventListener('change', (e) => { camState.autoOpenEditor = !!e.target.checked; });
 
+    const cancelOpen=document.createElement('button');cancelOpen.type='button';cancelOpen.id='v2154CancelOpen';cancelOpen.textContent='Kamerastart abbrechen';cancelOpen.hidden=true;card.querySelector('.v197-cam-actions').append(cancelOpen);cancelOpen.addEventListener('click',closeCamera);
     byId('v197OpenPhotoCamBtn')?.addEventListener('click', () => openCamera('photo'));
     byId('v197OpenVideoCamBtn')?.addEventListener('click', () => openCamera('video'));
     byId('v197ModePhotoBtn')?.addEventListener('click', () => { if (!camState.recording && camState.mode !== 'photo') openCamera('photo'); });
@@ -972,6 +988,7 @@
 
     new MutationObserver(() => { if (!hub.classList.contains('active') && (camState.stream || camState.opening)) { stopStream(); syncCamUi(); } }).observe(hub, {attributes:true, attributeFilter:['class']});
     injectDirectAppButtons();
+    syncCamUi();
   }
 
   window.addEventListener('beforeunload', stopStream);
