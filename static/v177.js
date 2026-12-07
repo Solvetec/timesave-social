@@ -7,14 +7,14 @@ function v177MakeLayer(start = 0, end = 5) {
     subtitle: '',
     badge: '',
     title_color: '#ffffff',
-    box_color: '#0f1b33',
+    box_color: '#000000',
     font_family: 'Arial',
     bold: true,
     stroke: true,
     position: 'center',
     x_pct: 50,
     y_pct: 50,
-    box_opacity: 78,
+    box_opacity: 0,
     text_scale: 100,
     start_seconds: start,
     end_seconds: end,
@@ -571,13 +571,8 @@ function v2135RefreshColors(){
  document.querySelectorAll('[data-look]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.look===$('v9VideoFilter').value)));
  v177PaintOverlay();
 }
-function v2135ResetColors(){for(const [id,v] of [['Brightness',0],['Contrast',100],['Saturation',100]]) if($('v2135'+id)) $('v2135'+id).value=String(v);v2135RefreshColors();}
+function v2135ResetColors(){if($('v9VideoFilter')) $('v9VideoFilter').value='normal';for(const [id,v] of [['Brightness',0],['Contrast',100],['Saturation',100]]) if($('v2135'+id)) $('v2135'+id).value=String(v);v2135RefreshColors();}
 for(const id of ['Brightness','Contrast','Saturation']) $('v2135'+id)?.addEventListener('input',v2135RefreshColors);
 $('v2135ResetColor')?.addEventListener('click',v2135ResetColors);
 $('v9VideoFilter')?.addEventListener('change',v2135RefreshColors);
-document.querySelectorAll('[data-look]').forEach(b=>b.addEventListener('click',()=>{$('v9VideoFilter').value=b.dataset.look;v2135RefreshColors();}));
-$('v2135TextFull')?.addEventListener('click',()=>{$('v177TextStart').value='0';$('v177TextEnd').value='';v177SyncInputsToLayer();});
-$('v2135TextTen')?.addEventListener('click',()=>{const start=Number($('v177TextStart').value)||0; const max=v177State.isVideo?v177ClipLength():Number($('v177PhotoSeconds')?.value)||8; $('v177TextEnd').value=String(Math.min(start+10,max||start+10));v177SyncInputsToLayer();});
-const v2135TextStyles={clear:['Arial','#ffffff','#111111',0,true,true],gold:['Georgia','#f5c451','#160f2c',65,true,true],soft:['Georgia','#ffffff','#65507d',55,false,true],bold:['Impact','#ffffff','#111111',90,true,false]};
-document.querySelectorAll('[data-textstyle]').forEach(b=>b.addEventListener('click',()=>{const a=v2135TextStyles[b.dataset.textstyle];if(!a||!v177CurrentLayer())return; for(const [id,value] of [['v210VideoFont',a[0]],['v9VideoColor',a[1]],['v210VideoBoxColor',a[2]],['v179BoxOpacity',a[3]]]) $(id).value=String(value);$('v210VideoBold').checked=a[4];$('v210VideoStroke').checked=a[5];v177SyncInputsToLayer();}));
 v2135RefreshColors();

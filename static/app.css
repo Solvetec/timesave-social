@@ -3061,3 +3061,38 @@ html body #v211Plans .v211-plan button.v213-paypal { background:#ffc439 !importa
 #videoStudio .v2137-sheet-head{background:var(--v18-surface,#fff);color:var(--v18-ink,#302344);border-color:var(--v18-border,#ded5ee);}
 #videoStudio .v2137-sheet .v177-section-head strong{color:var(--v18-ink,#302344);}
 #videoStudio .v2137-sheet .v177-section-head small{color:var(--v18-muted,#655b73);}
+
+/* V21.38: one compact editor surface; the full picture remains visible above the control dock. */
+#videoStudio .v2138-retired,#videoStudio #v19PresetsCard,#videoStudio #v195ReframeCard,#videoStudio #v195CaptionsCard,#videoStudio #v19SilenceCard,#videoStudio #v19HookCheck{display:none!important;}
+#videoStudio .v2137-stage{--preview-ratio:0.5625;--preview-height: min(60dvh,560px);width:min(100%,max(320px,calc(var(--preview-height) * var(--preview-ratio))));display:flex;flex-direction:column;align-items:center;gap:0;min-height:0;background:#171020;}
+#videoStudio .v2137-stage:has(.portrait){--preview-ratio:0.8;}
+#videoStudio .v2137-stage:has(.square){--preview-ratio:1;}
+#videoStudio .v2137-stage:has(.landscape){--preview-ratio:1.777778;}
+#videoStudio .v2137-stage .video-preview-frame,#videoStudio .v2137-stage .video-preview-frame.landscape,#videoStudio .v2137-stage .video-preview-frame.square,#videoStudio .v2137-stage .video-preview-frame.portrait{flex:none;width:min(100%,calc(var(--preview-height) * var(--preview-ratio)));max-width:100%;margin:0;}
+#videoStudio .v2137-stage.v2137-open{--preview-height:min(39dvh,420px);width:min(100%,max(340px,calc(var(--preview-height) * var(--preview-ratio))));min-height:0;}
+#videoStudio .v2137-stage.v2137-open .v2136-rail,#videoStudio .v2137-stage .v2136-rail{position:relative;inset:auto;order:-1;width:100%;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-flow:row;gap:3px;padding:5px;overflow:visible;}
+#videoStudio .v2136-rail button{font-size:11px;min-height:46px;border:0;background:#332744;border-radius:8px;}
+#videoStudio .v2136-rail button[aria-pressed=true]{background:#7c3aed;}
+#videoStudio .v2137-sheet{position:relative;inset:auto;order:1;width:100%;max-width:100%;height:auto;max-height:min(34dvh,310px);min-height:0;overflow:auto;box-shadow:none;border-radius:0;padding:0 12px 10px;background:var(--v18-surface,#fff);}
+#videoStudio .v2137-sheet-head{padding:3px 0;}
+#videoStudio .v2137-sheet-head button{min-height:44px;background:transparent;color:inherit;box-shadow:none;border:0;}
+#videoStudio .v2135-look{border:0;padding:0;}
+#videoStudio .v2135-adjust label{margin:5px 0 0;display:block;font-size:13px;font-weight:600;}
+#videoStudio .v2135-adjust output{float:right;}
+#videoStudio .v2135-adjust input{min-height:32px;margin:0;padding:0;}
+#videoStudio .v2137-sheet .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+#videoStudio .v2137-sheet .fields:has(> :only-child){grid-template-columns:1fr;}
+#videoStudio .v2137-sheet label{font-size:13px;}
+#videoStudio .v2137-sheet textarea{min-height:54px;resize:vertical;}
+#videoStudio .v2137-sheet input[type=color]{width:100%!important;height:44px!important;}
+#videoStudio .v2138-more{margin-top:8px;}
+#videoStudio .v2138-more summary{min-height:44px;display:flex;align-items:center;cursor:pointer;}
+#videoStudio .v177-video-heading{padding:8px 0;}
+#videoStudio .v177-video-heading h2{font-size:20px;margin:0;}
+#videoStudio .v177-preview-head{margin-bottom:5px;}
+#videoStudio .v177-preview-head h2{font-size:16px;margin:0;}
+#videoStudio #v9VideoProgress:not(:empty){position:relative;inset:auto;width:100%;order:2;}
+@media(max-width:600px){#videoStudio .v2137-stage,#videoStudio .v2137-stage.v2137-open{width:100%;}#videoStudio .v2137-sheet{max-height:min(36dvh,310px);}#videoStudio .v2136-rail button{font-size:10px;}}
+/* Closed tools stay directly on the preview; open tools reserve their own area inside the same stage. */
+#videoStudio .v2137-stage:not(.v2137-open) .v2136-rail{position:absolute;top:5px;left:5px;right:5px;width:auto;padding:0;}
+#videoStudio .v2137-stage:not(.v2137-open) .v2136-rail button{background:#21152ddd;border:1px solid #ffffff44;}

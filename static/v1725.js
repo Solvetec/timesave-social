@@ -448,7 +448,7 @@ setInterval(async()=>{
   const studio=$('videoStudio'), panel=$('v1725VideoControls'), rail=studio?.querySelector('.v2136-rail');
   if(!studio || !panel || !rail) return;
   const stage=studio.querySelector('.v2137-stage'), clean=$('v2136Clean'), restore=$('v2137Restore');
-  const names={basis:'Medium & Format',text:'Texte & Design',look:'Farben & Filter',cut:'Ton & Schnitt',export:'Effekte & Speichern'};
+  const names={basis:'Medium',text:'Text',look:'Farben',cut:'Ton & Schnitt',export:'Speichern'};
   let tool=null, cleanMode=false;
   function sync(){
     panel.hidden=!tool || cleanMode;
@@ -461,6 +461,7 @@ setInterval(async()=>{
     cleanMode=false;tool=next;
     v1725TagVideoGroups();v1725VideoTab(next);
     $('v2137ToolTitle').textContent=names[next];sync();panel.scrollTop=0;
+    if(next==='text' && !v177State.layers.length) $('v177AddLayer')?.click();
     if(reveal){const input=$('v9VideoTitle');if(input&&!input.closest('[hidden]'))panel.scrollTop=Math.max(0,input.getBoundingClientRect().top-panel.getBoundingClientRect().top+panel.scrollTop-70);}
   }
   function close(){const button=rail.querySelector(`[data-v2136-tool="${tool}"]`);tool=null;sync();button?.focus({preventScroll:true});}

@@ -1,3 +1,11 @@
+## V21.38 – Einfache Live-Bearbeitung
+
+- Eine Werkzeugleiste auf dem Video; bei geöffneten Werkzeugen bleibt die vollständige Vorschau in derselben Oberfläche oberhalb der kompakten Einstellungen sichtbar.
+- Standardfarben mit freien Reglern für Helligkeit, Kontrast und Farbstärke; keine fertigen Farb- und Textlooks im Einzelvideo-Editor.
+- Text direkt eingeben, Schriftfarbe und Textfläche frei wählen; neue Texte ohne farbige Hintergrundfläche. Zeit und Zusatztext unter weiteren Optionen.
+- Komplexere Zusatzkarten und doppelte Schnellwahlleisten im Einzelvideo-Editor ausgeblendet. Export, Kamera, Stripe und Tariflogik unverändert.
+- 70 Python-Tests, 34 Kamerafälle und lokale Chromium-UI-Tests für vier Formate bei 320/390/1280 px bestanden. Live-Test mit echten Videos und Smartphone noch offen.
+
 ## V21.37 – Ein einziges Videomenü
 
 - Alle bisherigen Werkzeuge befinden sich im Vorschau-Bereich: Kategorien auf dem Video und ein dort eingeblendetes, scrollbareres Einstellungsmenü. Kein zusätzliches Seiten- oder Untermenü außerhalb der Vorschau.
