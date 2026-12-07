@@ -11,6 +11,8 @@ function v177MakeLayer(start = 0, end = 5) {
     font_family: 'Arial',
     bold: true,
     stroke: true,
+    outline_color: "#000000",
+    outline_width: 2,
     position: 'center',
     x_pct: 50,
     y_pct: 50,
@@ -81,6 +83,8 @@ function v177LoadLayerToInputs() {
   if ($('v210VideoBoxColor')) $('v210VideoBoxColor').value = layer.box_color || '#0f1b33';
   if ($('v210VideoFont')) $('v210VideoFont').value = layer.font_family || 'Arial';
   if ($('v210VideoBold')) $('v210VideoBold').checked = layer.bold !== false;
+  if ($('v2141OutlineColor')) $('v2141OutlineColor').value = layer.outline_color || '#000000';
+  if ($('v2141OutlineWidth')) $('v2141OutlineWidth').value = String(layer.outline_width ?? 2);
   if ($('v210VideoStroke')) $('v210VideoStroke').checked = layer.stroke !== false;
   if ($('v179X')) $('v179X').value = String(layer.x_pct ?? 50);
   if ($('v179Y')) $('v179Y').value = String(layer.y_pct ?? 50);
@@ -106,6 +110,8 @@ function v177SyncInputsToLayer() {
   layer.box_color = $('v210VideoBoxColor')?.value || '#0f1b33';
   layer.font_family = $('v210VideoFont')?.value || 'Arial';
   layer.bold = $('v210VideoBold') ? !!$('v210VideoBold').checked : true;
+  layer.outline_color = $('v2141OutlineColor')?.value || '#000000';
+  layer.outline_width = Number($('v2141OutlineWidth')?.value ?? 2);
   layer.stroke = $('v210VideoStroke') ? !!$('v210VideoStroke').checked : true;
   layer.x_pct = Number($('v179X')?.value || 50);
   layer.y_pct = Number($('v179Y')?.value || 50);
@@ -184,7 +190,8 @@ function v177PaintOverlay() {
   const active = vid && !vid.paused && t !== null ? visible.at(-1) : selected;
   const extra = visible.filter(l => l !== active);
   const adjustments = v2135ColorValues();
-  const key = JSON.stringify([fmt,bgMode,bgColor,look,active,extra,adjustments]);
+  const decoration = v2141FrameValues();
+  const key = JSON.stringify([fmt,bgMode,bgColor,look,active,extra,adjustments,decoration]);
   if (key === v177PaintKey) return;
   v177PaintKey = key;
   frame.classList.toggle('square', fmt === 'square');
@@ -198,6 +205,9 @@ function v177PaintOverlay() {
   const fCss = [filters[look] === 'none' ? '' : filters[look], `brightness(${1+adjustments.brightness/100}) contrast(${adjustments.contrast/100}) saturate(${adjustments.saturation/100})`].filter(Boolean).join(' ');
   if ($('v9PreviewImage')) $('v9PreviewImage').style.filter = fCss;
   if (vid) vid.style.filter = fCss;
+  frame.style.setProperty('--v2141-frame-width', decoration.frame_width + 'cqw');
+  frame.style.setProperty('--v2141-frame-color', decoration.frame_color);
+  frame.classList.toggle('v2141-framed', decoration.frame_width > 0);
   const overlay = $('v9PreviewOverlay'), badgeEl = $('v9PreviewBadge');
   function paintLayer(overlay, active, titleEl, subtitleEl) {
     if (!active || (!active.title?.trim() && !active.subtitle?.trim())) { overlay.hidden = true; return; }
@@ -208,7 +218,9 @@ function v177PaintOverlay() {
     subtitleEl.style.color = active.title_color || '#ffffff';
     const fam = active.font_family || 'Arial';
     const weight = active.bold !== false ? '700' : '400';
-    const shadow = active.stroke !== false ? '0 2px 8px rgba(0,0,0,0.88), 0 0 3px rgba(0,0,0,0.95)' : 'none';
+    const shadow = 'none';
+    const outline = active.stroke !== false ? (active.outline_width ?? 2) / 720 * 100 + 'cqw ' + (active.outline_color || '#000000') : '0 transparent';
+    for (const el of [titleEl,subtitleEl]) { el.style.webkitTextStroke = outline; el.style.paintOrder = 'stroke fill'; }
     titleEl.style.fontFamily = '"' + fam + '", Arial, sans-serif';
     titleEl.style.fontWeight = weight;
     titleEl.style.textShadow = shadow;
@@ -501,6 +513,7 @@ v9RenderVideo = async function(continuePlanning) {
     motion: $('v9VideoMotion')?.value || 'static',
     filter: $('v9VideoFilter')?.value || 'normal',
     ...v2135ColorValues(),
+    ...v2141FrameValues(),
     background_mode: $('v179BackgroundMode')?.value || 'cover',
     background_color: $('v179BackgroundColor')?.value || '#221828',
     fade: !!$('v9VideoFade')?.checked,
@@ -576,3 +589,10 @@ for(const id of ['Brightness','Contrast','Saturation']) $('v2135'+id)?.addEventL
 $('v2135ResetColor')?.addEventListener('click',v2135ResetColors);
 $('v9VideoFilter')?.addEventListener('change',v2135RefreshColors);
 v2135RefreshColors();
+
+function v2141FrameValues(){return {frame_width:Number($('v2141FrameWidth')?.value ?? 0),frame_color:$('v2141FrameColor')?.value || '#ffffff'};}
+function v2141RefreshFrame(){ $('v2141FrameValue').textContent=v2141FrameValues().frame_width+' %';v177PaintOverlay(); }
+for(const id of ['v2141OutlineColor','v2141OutlineWidth']) $(id)?.addEventListener('input',v177SyncInputsToLayer);
+for(const id of ['v2141FrameColor','v2141FrameWidth']) $(id)?.addEventListener('input',v2141RefreshFrame);
+$('v2141FrameReset')?.addEventListener('click',()=>{$('v2141FrameWidth').value='0';v2141RefreshFrame();});
+document.querySelectorAll('#videoStudio .v2141-symbols button').forEach(button=>button.addEventListener('click',()=>{const input=$('v9VideoTitle');if(!input)return;const start=input.selectionStart,end=input.selectionEnd;if(input.value.length-(end-start)>=input.maxLength)return;input.setRangeText(button.dataset.symbol,start,end,'end');v177SyncInputsToLayer();input.focus({preventScroll:true});}));

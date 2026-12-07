@@ -3109,3 +3109,10 @@ html body #v211Plans .v211-plan button.v213-paypal { background:#ffc439 !importa
 .ts-picker-thumb>img:not([src]){visibility:hidden;}
 .ts-picker [data-selection]{margin-right:auto;font-size:13px;font-weight:600;color:#625775;}
 .ts-picker-card:focus-visible{outline:3px solid #7c3aed;outline-offset:2px;}
+
+/* V21.41: individual frame and outline, no presets */
+#v9PreviewFrame{container-type:size;}
+#v9PreviewFrame.v2141-framed::before{content:"";position:absolute;inset:0;border:var(--v2141-frame-width) solid var(--v2141-frame-color);box-sizing:border-box;pointer-events:none;z-index:5;}
+#v9PreviewFrame.landscape.v2141-framed::before{border-width:calc(var(--v2141-frame-width) * .5625);}
+.v2141-symbols{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}
+.v2141-symbols button{flex:1;min-width:44px;font-size:20px;}

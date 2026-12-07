@@ -1,3 +1,10 @@
+## V21.41 – Individuelle Konturen & Rahmen
+
+- Textkontur mit eigener Farbe und Stärke je Ebene, vier einfügbare Textsymbole.
+- Optionaler Videorahmen mit eigener Farbe und Stärke im bestehenden Farbmenü. Live-Vorschau und Export, neutraler Standard ohne Rahmen.
+- Keine neuen Hauptmenüs, keine Designvorlagen. Stripe und Tariflogik unverändert.
+- 72 Python-Tests inklusive FFmpeg-Rahmenexport und PNG-Konturprüfung; Browsertest noch offen.
+
 ## V21.40 – Medienvorschau Performance
 
 - Vorschaubilder erst bei sichtbaren Karten bzw. nahe am sichtbaren Bereich laden; maximal drei laufende Vorschauaufgaben gleichzeitig.

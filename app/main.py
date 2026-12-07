@@ -4340,6 +4340,8 @@ class VideoTextLayer(BaseModel):
     font_family: str = Field('Arial', max_length=40)
     bold: bool = True
     stroke: bool = True
+    outline_color: str = Field("#000000", pattern=r"^#[0-9a-fA-F]{6}$")
+    outline_width: int = Field(2, ge=0, le=8)
     position: str = Field('center', pattern='^(top|center|bottom)$')
     x_pct: float = Field(50,ge=5,le=95)
     y_pct: float | None = Field(None,ge=5,le=95)
@@ -4357,6 +4359,8 @@ class VideoStudioRequest(BaseModel):
     format: str = Field('story', pattern='^(story|portrait|square|landscape)$')
     motion: str = Field('static', pattern='^(static|zoom)$')
     filter: str = Field('normal', pattern='^(normal|warm|cool|vivid|mono)$')
+    frame_color: str = Field("#ffffff", pattern=r"^#[0-9a-fA-F]{6}$")
+    frame_width: int = Field(0, ge=0, le=5)  # percentage of shorter output edge
     brightness: int = Field(0, ge=-30, le=30)
     contrast: int = Field(100, ge=70, le=130)
     saturation: int = Field(100, ge=0, le=160)
@@ -4450,13 +4454,14 @@ def _video_studio_overlay(req, size, out_path):
             draw.rounded_rectangle((left,y,right,y+total),radius=round(w*.033),fill=box_rgb+(opacity,))
         ty = y + round(w * 0.040)
         rgb = tuple(int(req.title_color[i:i+2],16) for i in (1,3,5))
-        s_w = 2 if use_stroke else 0
+        s_w = round(req.outline_width * w / 720) if use_stroke else 0
+        outline_rgb = tuple(int(req.outline_color[i:i+2],16) for i in (1,3,5))
         for line in titles:
-            draw.text(((left+right)/2,ty),line,font=title_font,anchor='mt',fill=rgb+(255,),stroke_width=s_w,stroke_fill=(0,0,0,185))
+            draw.text(((left+right)/2,ty),line,font=title_font,anchor='mt',fill=rgb+(255,),stroke_width=s_w,stroke_fill=outline_rgb+(255,))
             ty += tline
         if titles and subs: ty += round(w*.010)
         for line in subs:
-            draw.text(((left+right)/2,ty),line,font=sub_font,anchor='mt',fill=rgb+(245,),stroke_width=max(0,s_w-1),stroke_fill=(0,0,0,165))
+            draw.text(((left+right)/2,ty),line,font=sub_font,anchor='mt',fill=rgb+(245,),stroke_width=max(0,s_w-1),stroke_fill=outline_rgb+(245,))
             ty += sline
     if req.badge.strip():
         fnt=font(round(w*.03),True)
@@ -4616,6 +4621,10 @@ async def _render_video_studio(req, user, progress):
                 chain.append(f'[{head}][{index+1}:v]overlay=0:0:format=yuv420:'
                              f"shortest=0:eof_action=repeat:repeatlast=1:enable='{time_enable}'[{next_name}]")
                 head = next_name
+            if req.frame_width:
+                thickness = max(1, round(min(w,h)*req.frame_width/100))
+                chain.append(f'[{head}]drawbox=x=0:y=0:w=iw:h=ih:color=0x{req.frame_color[1:]}:t={thickness}[framed]')
+                head = 'framed'
             # Apply the speed change after all text timelines, so text times in the
             # editor always refer to the ORIGINAL clip: no unexpected shifts.
             if req.playback_speed != 1:
