@@ -4342,6 +4342,10 @@ class VideoTextLayer(BaseModel):
     stroke: bool = True
     outline_color: str = Field("#000000", pattern=r"^#[0-9a-fA-F]{6}$")
     outline_width: int = Field(2, ge=0, le=8)
+    shadow_color: str = Field("#000000", pattern=r"^#[0-9a-fA-F]{6}$")
+    shadow_strength: int = Field(0, ge=0, le=12)
+    glow_strength: int = Field(0, ge=0, le=12)
+    text_fade: float = Field(0, ge=0, le=2)
     position: str = Field('center', pattern='^(top|center|bottom)$')
     x_pct: float = Field(50,ge=5,le=95)
     y_pct: float | None = Field(None,ge=5,le=95)
@@ -4386,7 +4390,7 @@ class VideoStudioRequest(BaseModel):
 
 
 def _video_studio_overlay(req, size, out_path):
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageDraw, ImageFont, ImageFilter
     w,h=size
     image=Image.new('RGBA',(w,h),(0,0,0,0))
     draw=ImageDraw.Draw(image)
@@ -4456,13 +4460,28 @@ def _video_studio_overlay(req, size, out_path):
         rgb = tuple(int(req.title_color[i:i+2],16) for i in (1,3,5))
         s_w = round(req.outline_width * w / 720) if use_stroke else 0
         outline_rgb = tuple(int(req.outline_color[i:i+2],16) for i in (1,3,5))
+        positions = []
         for line in titles:
-            draw.text(((left+right)/2,ty),line,font=title_font,anchor='mt',fill=rgb+(255,),stroke_width=s_w,stroke_fill=outline_rgb+(255,))
+            positions.append((line, title_font, ty, s_w, 255))
             ty += tline
         if titles and subs: ty += round(w*.010)
         for line in subs:
-            draw.text(((left+right)/2,ty),line,font=sub_font,anchor='mt',fill=rgb+(245,),stroke_width=max(0,s_w-1),stroke_fill=outline_rgb+(245,))
+            positions.append((line, sub_font, ty, max(0,s_w-1), 245))
             ty += sline
+        shadow_rgb = tuple(int(req.shadow_color[i:i+2],16) for i in (1,3,5))
+        for strength, offset in ((req.shadow_strength, True), (req.glow_strength, False)):
+            if not strength: continue
+            radius = max(1, round(strength*w/720))
+            shift = radius if offset else 0
+            mask = Image.new('L',(w,h))
+            md = ImageDraw.Draw(mask)
+            for line, fnt, line_y, sw, alpha in positions:
+                md.text(((left+right)/2+shift,line_y+shift),line,font=fnt,anchor='mt',fill=255,stroke_width=sw+max(1,radius//3),stroke_fill=255)
+            effect = Image.new('RGBA',(w,h),shadow_rgb+(0,))
+            effect.putalpha(mask.filter(ImageFilter.GaussianBlur(radius)))
+            image.alpha_composite(effect)
+        for line, fnt, line_y, sw, alpha in positions:
+            draw.text(((left+right)/2,line_y),line,font=fnt,anchor='mt',fill=rgb+(alpha,),stroke_width=sw,stroke_fill=outline_rgb+(alpha,))
     if req.badge.strip():
         fnt=font(round(w*.03),True)
         txt=req.badge.strip()[:32]
@@ -4618,7 +4637,14 @@ async def _render_video_studio(req, user, progress):
                 # Quote and escape the expression for FFmpeg; no shell involved.
                 time_enable = f'between(t\\,{layer.start_seconds:.3f}\\,{end_seconds:.3f})'
                 next_name = f'v{index+1}'
-                chain.append(f'[{head}][{index+1}:v]overlay=0:0:format=yuv420:'
+                overlay_input = f'{index+1}:v'
+                fade = min(layer.text_fade, (end_seconds-layer.start_seconds)/2)
+                if fade >= .04:
+                    overlay_input = f'textfade{index}'
+                    chain.append(f'[{index+1}:v]format=rgba,loop=loop=-1:size=1:start=0,setpts=N/25/TB,'
+                                 f'fade=t=in:st={layer.start_seconds:.6f}:d={fade:.6f}:alpha=1,'
+                                 f'fade=t=out:st={end_seconds-fade:.6f}:d={fade:.6f}:alpha=1[{overlay_input}]')
+                chain.append(f'[{head}][{overlay_input}]overlay=0:0:format=yuv420:' 
                              f"shortest=0:eof_action=repeat:repeatlast=1:enable='{time_enable}'[{next_name}]")
                 head = next_name
             if req.frame_width:

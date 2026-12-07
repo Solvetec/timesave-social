@@ -1,3 +1,10 @@
+## V21.42 – Kreative Textgestaltung
+
+- Individueller Schatten und Leuchten mit gemeinsamer frei wählbarer Effektfarbe; standardmäßig deaktiviert.
+- Sanftes Ein- und Ausblenden pro Text mit 0–2 Sekunden, auf halbe Textdauer begrenzt. Vorschau während Videowiedergabe, im Pausenmodus vollständig sichtbar.
+- Unveränderte Overlays bleiben bestehen; nur Deckkraft wird während der Animation aktualisiert.
+- Bestehendes einklappbares Textmenü, keine neuen Hauptwerkzeuge. Keine Änderungen an Stripe oder Tarifrechten. Browser-/Smartphone-Praxistest offen; CSS und Pillow können Effekte unterschiedlich darstellen.
+
 ## V21.41 – Individuelle Konturen & Rahmen
 
 - Textkontur mit eigener Farbe und Stärke je Ebene, vier einfügbare Textsymbole.

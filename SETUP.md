@@ -374,3 +374,6 @@ Im Einzelvideo-Studio über „Medium“ ein Video auswählen. Alle Einstellunge
 
 ### V21.39
 Medienfeld öffnen, Ordner oder Datei anhand der Vorschau auswählen und bestätigen. Lokale Ordner müssen zunächst vom Betriebssystem freigegeben werden. Ordnerimport hängt vom Browser ab; Systemauswahl bleibt verfügbar. Keine neuen Render-Variablen.
+
+### V21.42
+Im Videostudio unter Text → Textkontur & Effekte Schatten, Leuchten und Effektfarbe wählen. Für die Textanimation eine Dauer zwischen 0 und 2 Sekunden einstellen und das Video abspielen. Beim Pausieren ist der ausgewählte Text vollständig sichtbar. Export prüfen. Keine neuen Render-Variablen.
