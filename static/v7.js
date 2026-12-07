@@ -14,12 +14,12 @@ function v209MakeImgTextLayer(yPct = 50) {
     text: '',
     font: $('studioLayerFont')?.value || $('studioFont')?.value || 'Arial',
     bold: true,
-    stroke: true,
+    stroke: false,
     size: 54,
     color: '#ffffff',
     boxColor: '#0f1b33',
-    boxOpacity: 78,
-    box: 'glass',
+    boxOpacity: 0,
+    box: 'none',
     align: 'center',
     x: 50,
     y: yPct,
@@ -28,9 +28,9 @@ function v209MakeImgTextLayer(yPct = 50) {
 
 function v210HexToRgba(hex, alpha) {
   const h = (hex || '#0f1b33').replace('#', '');
-  const r = parseInt(h.slice(0, 2), 16) || 15;
-  const g = parseInt(h.slice(2, 4), 16) || 27;
-  const b = parseInt(h.slice(4, 6), 16) || 51;
+  const r = parseInt(h.slice(0, 2), 16) || 0;
+  const g = parseInt(h.slice(2, 4), 16) || 0;
+  const b = parseInt(h.slice(4, 6), 16) || 0;
   return `rgba(${r},${g},${b},${Math.max(0, Math.min(1, alpha)).toFixed(2)})`;
 }
 
@@ -136,7 +136,7 @@ function v209RemoveStudioTextLayer() {
   v209ActiveImgLayer = v209StudioTextLayers.length ? Math.max(0, v209ActiveImgLayer - 1) : -1;
   v209LoadImgLayerToInputs();
 }
-const studioDimensions={story:[1080,1920],portrait:[1080,1350],square:[1080,1080]};
+const studioDimensions={story:[1080,1920],portrait:[1080,1350],square:[1080,1080],landscape:[1920,1080]};
 const editorNames=['Frage & Kartenrückseiten','Karte 1 & Deutung','Karte 2 & Deutung','Karte 3 & Deutung'];
 const prevNav=nav;
 nav=function(id){
@@ -185,21 +185,25 @@ function openStudio(id){
   $('studioSource').value=id;
   studioChoose();
 }
+let v2143ImageSeq=0, v2143ImageAbort;
 async function studioChoose(){
+  const seq=++v2143ImageSeq; v2143ImageAbort?.abort(); v2143ImageAbort=new AbortController();
   const id=$('studioSource').value;
-  if(!id){studioImage=null;currentStudioId='';paintStudio();return}
+  if(!id){if(studioImageUrl)URL.revokeObjectURL(studioImageUrl);studioImageUrl=null;studioImage=null;currentStudioId='';paintStudio();return}
+  if(studioImageUrl)URL.revokeObjectURL(studioImageUrl); studioImageUrl=null; studioImage=null; currentStudioId=''; paintStudio();
   try{
-    const response=await fetch('/api/media/'+id,{headers:{'X-Admin-Token':auth}});
+    const response=await fetch('/api/media/'+encodeURIComponent(id),{headers:{'X-Admin-Token':auth},signal:v2143ImageAbort.signal});
     if(!response.ok)throw Error('Bild konnte nicht geladen werden');
     const objectURL=URL.createObjectURL(await response.blob());
     const img=new Image();
-    await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=objectURL});
+    await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>{URL.revokeObjectURL(objectURL);reject(Error('Bild konnte nicht geöffnet werden'));};img.src=objectURL});
+    if(seq!==v2143ImageSeq || $('studioSource').value!==id){URL.revokeObjectURL(objectURL);return;}
     if(studioImageUrl)URL.revokeObjectURL(studioImageUrl);
     studioImageUrl=objectURL;
     studioImage=img;
     currentStudioId=id;
     paintStudio();
-  }catch(e){toast(e.message,true)}
+  }catch(e){if(e.name!=='AbortError' && seq===v2143ImageSeq)toast(e.message,true)}
 }
 function studioControls(){
   const id=name=>$(name).value;
@@ -417,7 +421,7 @@ async function saveStudio(continuePlanning){
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.92));
     if(!blob)throw Error('Das fertige Bild konnte nicht erzeugt werden.');
     const format=$('studioFormat').value;
-    const name='TimeSave_Social_'+(format==='story'?'Story':format==='portrait'?'Beitrag_4x5':'Beitrag_Quadrat')+'_'+Date.now()+'.jpg';
+    const name='TimeSave_Social_'+(format==='story'?'Story':format==='portrait'?'Beitrag_4x5':format==='landscape'?'Querformat':'Beitrag_Quadrat')+'_'+Date.now()+'.jpg';
     const fd=new FormData();fd.append('file',blob,name);
     bar.value=35; info.textContent='35% · JPG wird übertragen …';
     const out=await new Promise((resolve,reject)=>{

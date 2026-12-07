@@ -377,3 +377,7 @@ Medienfeld öffnen, Ordner oder Datei anhand der Vorschau auswählen und bestät
 
 ### V21.42
 Im Videostudio unter Text → Textkontur & Effekte Schatten, Leuchten und Effektfarbe wählen. Für die Textanimation eine Dauer zwischen 0 und 2 Sekunden einstellen und das Video abspielen. Beim Pausieren ist der ausgewählte Text vollständig sichtbar. Export prüfen. Keine neuen Render-Variablen.
+
+
+### V21.43
+Keine neuen Variablen. Kreativstudio öffnen, Bild oder MP4 über gemeinsame Auswahl öffnen, Bild erstellen, JPG exportieren und im Karussell zusammenstellen. Karussell an TikTok-Publisher übergeben und Konto/Termin prüfen. Video erstellen nutzt vorhandene Bildmontage (2–12 Bilder); fertiges MP4 anschließend im Studio öffnen. Karussellliste nicht dauerhaft gespeichert. Browser- und Render-Test offen.

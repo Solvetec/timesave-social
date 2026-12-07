@@ -1,3 +1,11 @@
+## V21.43 – Unified Creative Studio
+
+- Gemeinsamer Einstieg für Bilder, Videos, Bildmontagen und TikTok-Foto-Karussells; Medientyp wird bei Auswahl automatisch erkannt.
+- Bildstudio mit kompakter Werkzeugleiste, neutralen Startwerten, freier Farbgestaltung und 16:9. Leere weiße Bildfläche kann lokal erstellt und als JPG exportiert werden.
+- Karussell bis 35 JPGs mit Vorschauen, Reihenfolge und Übergabe an vorhandenen TikTok-Publisher; keine automatische Veröffentlichung.
+- Bestehende getrennte Render-Engines bleiben erhalten. Videoerstellung über Bildmontage oder Kamera; keine KI-Generierung, keine plattformübergreifenden Karussells. Karussellliste im Sitzungsspeicher (JS-RAM), nicht dauerhaft.
+- Stripe, Tarifrechte und Backend unverändert. 74 Python-Tests und 34 Kamerafälle erfolgreich; Browsernavigation in Testumgebung blockiert, Praxistest erforderlich.
+
 ## V21.42 – Kreative Textgestaltung
 
 - Individueller Schatten und Leuchten mit gemeinsamer frei wählbarer Effektfarbe; standardmäßig deaktiviert.
