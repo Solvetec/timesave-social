@@ -1,3 +1,9 @@
+## V21.49 – Story-Dialog & Live-Ton
+
+- Story-Teilen-Dialog mit hell/dunkel Farben, Bild-/Videovorschau und Abbruch veralteter Downloads. Dateifreigabe direkt aus dem Klick, Begleittext separat kopierbar.
+- Live-Tonmischung im Videostudio mit Originalton, Hintergrundton, Lautstärke und Fades. Web Audio für Verstärkung, native Lautstärke als Rückfall. Hintergrundton folgt Vorschauzeit und pausiert beim Verlassen.
+- Export, Stripe und Tarifrechte unverändert. Browser-/Gerätetest der Audioausgabe und nativen Freigabe offen.
+
 ## V21.48 – Dynamische Kontraste & Statusanzeigen
 
 - Planungskarten, Kalenderstatus, Upload- und Verbindungsanzeigen, deaktivierte Schaltflächen und Benachrichtigungen an beide Farbmodi angepasst.

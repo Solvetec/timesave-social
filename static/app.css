@@ -3199,3 +3199,12 @@ button:disabled,button[aria-disabled=true]{opacity:1!important;filter:none!impor
 @media(prefers-reduced-motion:reduce){button,.v192-job-card,.v19-progress-fill,.v1725-progress-fill{transition:none!important}button:hover{transform:none!important}}
 /* Avoid transient low contrast when switching the entire theme. */
 .v192-job-card{transition:border-color .15s ease;}
+/* Story share dialog: theme-aware, including content outside the main app. */
+#v178Dialog{background:var(--v18-surface);color:var(--v18-ink);border-color:var(--ts-control-border);max-height:calc(100dvh - 24px);overflow:auto}
+#v178Dialog :is(h3,strong){color:var(--v18-ink)}
+#v178Dialog :is(small,.v178-d-eyebrow,.v178-notice,.v179-share-tip){color:var(--v18-muted);background:transparent}
+#v178Dialog :is(.v178-x,.v178-secondary){background:var(--v18-surface-2);color:var(--v18-ink);border:1px solid var(--ts-control-border);min-height:44px}
+#v178Dialog [hidden]{display:none!important}
+#v178Dialog .v178-media{display:grid;grid-template-columns:minmax(0,120px) minmax(0,1fr)}
+#v178Dialog .v178-media :is(video,img){width:100%;height:auto;max-height:180px;object-fit:contain;background:#16121c;border-radius:9px}
+@media(max-width:480px){#v178Dialog .v178-d-inner{padding:14px}#v178Dialog .v178-media{grid-template-columns:1fr}#v178Dialog .v178-media :is(video,img){max-height:200px}}

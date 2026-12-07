@@ -344,7 +344,7 @@ if (v177Vid) {
 
 $('v177PlayPause')?.addEventListener('click', () => {
   if (!v177Vid || !v177State.isVideo) return;
-  if (v177Vid.paused) v177Vid.play().catch(() => {});
+  if (v177Vid.paused) v177Vid.play().catch(e => toast('Wiedergabe nicht möglich: '+e.message,true));
   else v177Vid.pause();
 });
 $('v177Back5')?.addEventListener('click', () => { if (v177Vid && v177State.isVideo) v177Vid.currentTime = Math.max(0, v177Vid.currentTime - 5); });
