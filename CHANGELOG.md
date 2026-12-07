@@ -1,3 +1,10 @@
+## V21.55 – Webcam-Erkennung
+
+- Desktop-Standardkamera ohne mobile FacingMode-Vorgabe. Qualitäts-Fallback behält explizit gewählte Kamera. Mikrofon-Fallback mit sichtbarer Warnung.
+- Geräteliste nach Freigabe aktualisieren; Geräte suchen auch vor Kamerastart sichtbar. Leere Gerätekennungen nicht als Auswahl darstellen.
+- Auswahl einer Webcam startet Vorschau; verständliche Browserfehler und Abbruchschutz.
+- Hardwaretests offen; keine Änderungen an Stripe oder Tarifen.
+
 ## V21.54 – Kamera Start & Aufnahme Fix
 
 - Kamera- und Mikrofonwahl vor Start wieder sichtbar; dieselben Einstellungen wandern in die Live-Vorschau.

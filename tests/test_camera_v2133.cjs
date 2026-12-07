@@ -37,3 +37,21 @@ assert.ok(focusPoint(150,100,200,200,1920,1080,0,false,1).x>.5);
 assert.ok(focusPoint(150,100,200,200,1920,1080,0,true,1).x<.5);
 assert.ok(focusPoint(150,100,200,200,1920,1080,90,false,1).y<.5);
 console.log('11 focus coordinate cases passed');
+
+// Exercise the real asynchronous acquisition fallback without physical hardware.
+(async()=>{
+ const ctx={window:{addEventListener(){}},document:{readyState:'loading',addEventListener(){}},navigator:{userAgent:'Desktop'}};
+ vm.createContext(ctx);vm.runInContext(code.replace('focusPoint };','focusPoint, acquireCamera };'),ctx);
+ const {acquireCamera,buildVideoConstraints,camState}=ctx.testCamera;
+ assert.equal(buildVideoConstraints().facingMode,undefined);
+ camState.mobileCamera=true;assert.equal(buildVideoConstraints().facingMode.ideal,'environment');
+ const calls=[];const stream={getTracks:()=>[]};
+ const device={async getUserMedia(opts){calls.push(opts);if(calls.length<3)throw Object.assign(new Error('unsupported'),{name:'OverconstrainedError'});return stream;}};
+ const video={deviceId:{exact:'webcam'},width:{ideal:1280}};
+ assert.equal(await acquireCamera(device,video,true,()=>true),stream);
+ assert.equal(calls[2].audio,false);assert.equal(calls[2].video.deviceId.exact,'webcam');
+ let stopped=false;let current=true;
+ assert.equal(await acquireCamera({async getUserMedia(){current=false;return {getTracks:()=>[{stop(){stopped=true;}}]};}},video,false,()=>current),null);assert.ok(stopped);
+ let denied=0;await assert.rejects(acquireCamera({async getUserMedia(){denied++;throw Object.assign(new Error('denied'),{name:'NotAllowedError'});}},video,false,()=>true));assert.equal(denied,1);
+ console.log('Camera acquisition fallback, cancellation and permission tests passed');
+})().catch(err=>{console.error(err);process.exitCode=1;});

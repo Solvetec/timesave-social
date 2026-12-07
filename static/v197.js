@@ -26,6 +26,7 @@
     pendingFile: null,
     previewUrl: '',
     facingMode: 'environment',
+    mobileCamera: typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || ''),
     deviceId: '',
     audioDeviceId: '',
     aspect: '9:16',
@@ -126,13 +127,15 @@
     try {
       const devices = await navigator.mediaDevices.enumerateDevices();
       const videos = devices.filter((d) => d.kind === 'videoinput');
+      const info = byId('v2155DeviceInfo');
+      if(info) info.textContent = videos.some(d=>d.label) ? videos.length + ' Kamera(s) erkannt' : 'Kameranamen werden nach Freigabe sichtbar. Bitte Kamera starten.';
       const audios = devices.filter((d) => d.kind === 'audioinput');
 
       const camSel = byId('v197CamDevice');
       if (camSel) {
         const prev = camState.deviceId || camSel.value || '';
         const opts = ['<option value="">Automatisch (Standard-Kamera)</option>'];
-        videos.forEach((d, idx) => {
+        videos.filter(d=>d.deviceId).forEach((d, idx) => {
           opts.push('<option value="' + escAttr(d.deviceId) + '">' + escHtml(d.label || ('Kamera ' + (idx + 1))) + '</option>');
         });
         camSel.innerHTML = opts.join('');
@@ -146,13 +149,13 @@
           '<option value="">Automatisch (Standard-Mikrofon)</option>',
           '<option value="none">🔇 Ohne Ton aufnehmen</option>',
         ];
-        audios.forEach((d, idx) => {
+        audios.filter(d=>d.deviceId).forEach((d, idx) => {
           aopts.push('<option value="' + escAttr(d.deviceId) + '">' + escHtml(d.label || ('Mikrofon ' + (idx + 1))) + '</option>');
         });
         micSel.innerHTML = aopts.join('');
         if (prevA === 'none' || audios.some((d) => d.deviceId === prevA)) micSel.value = prevA;
       }
-    } catch (_) {}
+    } catch (_) { const info=byId('v2155DeviceInfo'); if(info)info.textContent='Geräteliste nicht verfügbar. Bitte Kamera starten.'; }
   }
 
   function currentFilterCss() {
@@ -320,7 +323,7 @@
   function buildVideoConstraints() {
     const base = {};
     if (camState.deviceId) base.deviceId = { exact: camState.deviceId };
-    else base.facingMode = { ideal: camState.facingMode };
+    else if (camState.mobileCamera) base.facingMode = { ideal: camState.facingMode };
     const long = camState.quality === 'fhd' ? 1920 : 1280;
     base.width = { ideal: long };
     base.height = { ideal: Math.round(long * 9 / 16) };
@@ -332,6 +335,38 @@
     if (camState.audioDeviceId === 'none') return false;
     if (camState.audioDeviceId) return { deviceId: { exact: camState.audioDeviceId } };
     return true;
+  }
+
+  function cameraErrorMessage(err) {
+    const messages = {
+      NotAllowedError:'Kamerazugriff nicht erlaubt. Website-Berechtigungen und Kamera-Datenschutz des Computers prüfen.',
+      SecurityError:'Kamerazugriff durch Browser oder Sicherheitseinstellungen blockiert.',
+      NotFoundError:'Keine verfügbare Kamera gefunden. Webcam anschließen und im Betriebssystem testen.',
+      NotReadableError:'Kamera nicht lesbar. Andere Kamera-Apps schließen und erneut versuchen.',
+      OverconstrainedError:'Kamera unterstützt die gewählten Einstellungen nicht. Standardkamera versuchen.',
+      AbortError:'Kamerastart unterbrochen. Bitte erneut versuchen.'
+    };
+    return messages[err?.name] || 'Kamera konnte nicht gestartet werden: '+(err?.message || 'Unbekannter Fehler');
+  }
+  async function acquireCamera(devices, video, audio, current) {
+    // Keep an explicitly selected webcam; relax only optional quality constraints first.
+    const relaxed = video.deviceId ? {deviceId:video.deviceId} : true;
+    const attempts = [[video,audio],[relaxed,audio]];
+    if(audio && audio !== true) attempts.push([relaxed,true]);
+    if(audio) attempts.push([relaxed,false]);
+    let last;
+    for(const [v,a] of attempts) {
+      if(!current())return null;
+      try {
+        const stream=await devices.getUserMedia({video:v,audio:a});
+        if(!current()){stream.getTracks().forEach(t=>t.stop());return null;}
+        return stream;
+      } catch(err) {
+        last=err;
+        if(err?.name==='SecurityError' || (err?.name==='NotAllowedError' && !a))break;
+      }
+    }
+    throw last;
   }
 
   async function openCamera(mode) {
@@ -348,46 +383,15 @@
     const wantAudio = camState.mode === 'video' && camState.audioDeviceId !== 'none';
     const videoConstraint = buildVideoConstraints();
     notify('Kamera wird geöffnet … bitte Kamerazugriff erlauben.');
-    let stream = null;
+    let stream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: videoConstraint,
-        audio: wantAudio ? buildAudioConstraints() : false,
-      });
+      stream = await acquireCamera(navigator.mediaDevices, videoConstraint, wantAudio ? buildAudioConstraints() : false, () => generation === camState.generation);
+      if (!stream) return;
     } catch (err) {
-      if (generation !== camState.generation) return;
-      if (err?.name === 'NotAllowedError' || err?.name === 'SecurityError') { camState.opening=false; syncCamUi(); notify('Kamerazugriff verweigert. Bitte Kamera und Mikrofon in den Website-Berechtigungen erlauben.',true); return; }
-      if (wantAudio) {
-        // Retry with the default microphone before falling back to silent video.
-        try { stream = await navigator.mediaDevices.getUserMedia({video:videoConstraint,audio:true}); camState.audioDeviceId=''; } catch (_) {}
-        if (!stream) try {
-          stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraint, audio: false });
-          notify('Kein Mikrofon verfügbar – Video-Kamera wurde ohne Ton gestartet.');
-        } catch (err2) {
-          try {
-            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-            camState.deviceId = '';
-            notify('Standard-Kamera ohne Ton gestartet.');
-          } catch (err3) {
-            if(generation!==camState.generation)return;
-            camState.opening = false; syncCamUi();
-            notify('Kamera konnte nicht gestartet werden: ' + (err3?.message || 'Berechtigung prüfen'), true);
-            return;
-          }
-        }
-      } else {
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-          camState.deviceId = '';
-        } catch (err2) {
-          if(generation!==camState.generation)return;
-            camState.opening = false; syncCamUi();
-            notify('Kamera konnte nicht gestartet werden: ' + (err2?.message || 'Berechtigung prüfen'), true);
-          return;
-        }
-      }
+      if(generation!==camState.generation)return;
+      camState.opening=false; syncCamUi();
+      notify(cameraErrorMessage(err),true); return;
     }
-
     if (generation !== camState.generation) { stream.getTracks().forEach(t => t.stop()); return; }
     camState.stream = stream;
     camState.zoom = 1;
@@ -402,7 +406,6 @@
       try { Promise.resolve(vid.play()).catch(()=>notify("Kameravorschau konnte nicht automatisch starten. Bitte erneut öffnen.",true)); } catch (_) {}
     }
 
-    refreshDevices();
     try {
       const track = stream.getVideoTracks()[0];
       const settings = track && typeof track.getSettings === 'function' ? track.getSettings() : {};
@@ -414,13 +417,14 @@
       }
     } catch (_) {}
 
+    await refreshDevices();
     if(generation!==camState.generation)return;
     camState.opening = false;
     syncCamUi();
     const stage = byId('v197CamStage');
     if (!camState.stream || generation !== camState.generation) return;
     if (stage) stage.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    notify(camState.mode === 'video' ? 'Video-Kamera bereit. Tippe auf den roten Auslöser zum Starten.' : 'Foto-Kamera bereit. Tippe auf den Auslöser.');
+    notify(camState.mode === 'video' ? ('Video-Kamera bereit. ' + (wantAudio && !stream.getAudioTracks().length ? 'Achtung: ohne Ton. ' : '') + 'Tippe auf den roten Auslöser zum Starten.') : 'Foto-Kamera bereit. Tippe auf den Auslöser.');
   }
 
   async function openCameraFromAnywhere(mode) {
@@ -879,6 +883,10 @@
     // Same controls are available before opening and inside the viewfinder afterwards.
     const home = document.createElement('div'); home.id='v2154DeviceHome';
     details.before(home); home.append(details);
+    const deviceInfo=document.createElement('p');deviceInfo.id='v2155DeviceInfo';deviceInfo.setAttribute('role','status');deviceInfo.textContent='Kameraliste wird geladen …';details.append(deviceInfo);
+    const refresh=byId('v197RefreshDevBtn');
+    const placeRefresh=()=>{const destination=camState.stream?panel:details;if(refresh.parentNode!==destination)destination.append(refresh);};
+    card.addEventListener('camera-state',placeRefresh);
     const placeDevices=()=>{const destination=camState.stream?panel:home;if(details.parentNode!==destination)destination.append(details);};
     card.addEventListener('camera-state',placeDevices);
     card.querySelectorAll('.v197-cam-pill-row').forEach(row=>panel.append(row));
@@ -924,12 +932,12 @@
       navigator.mediaDevices.addEventListener('devicechange', refreshDevices);
     }
 
-    byId('v197RefreshDevBtn')?.addEventListener('click', async () => { await refreshDevices(); notify('Kamera- und Mikrofonliste aktualisiert.'); });
+    byId('v197RefreshDevBtn')?.addEventListener('click', async () => { await refreshDevices(); notify(byId('v2155DeviceInfo')?.textContent || 'Geräteliste aktualisiert.'); });
     byId('v197CamDevice')?.addEventListener('change', async (e) => {
       camState.deviceId = e.target.value || '';
       camState.extraRotateDeg = 0;
       if (camState.stream && !camState.recording) await openCamera(camState.mode);
-      else syncCamUi();
+      else await openCamera(camState.mode);
     });
     byId('v197MicDevice')?.addEventListener('change', async (e) => {
       camState.audioDeviceId = e.target.value || '';
