@@ -1,3 +1,10 @@
+## V21.45 – Gemeinsame kreative Bildgestaltung
+
+- Bildstudio erhält individuelle Konturfarbe und -stärke, Schatten und Leuchten pro Text sowie optionalen farbigen Rahmen. Vorschau und JPG-Export verwenden dieselbe Canvas-Zeichenfunktion.
+- Leere Bilder mit frei gewählter Hintergrundfarbe im aktuellen Format erstellen. Neue Bildfläche und Einzelbildbearbeitung aus Karussell starten ohne übernommene alte Text- oder Farbgestaltung.
+- Textverschiebung nur bei Treffer im Textbereich; Moduswechsel während Export gesperrt. Keine neuen Hauptmenüs, keine Backend- oder Tarifänderung.
+- 74 Python-Tests, 34 Kamera-Testfälle, zwei Canvas-Zeichenpfade im Node-Test erfolgreich. Browser- und Smartphone-Praxistest offen. Logos, Wasserzeichen und weitere Karussell-Plattformen noch nicht enthalten.
+
 ## V21.44 – Karussell-Entwürfe & Studio-Workflow
 
 - Karussell-Entwurf lokal im Browser speichern, getrennt nach Anmelde-Token (SHA-256, kein Klartext-Token im Speicherschlüssel). Bei erneuter Anmeldung mit gleichem Token wiederherstellen, sofern Medien vorhanden.

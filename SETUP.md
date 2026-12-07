@@ -385,3 +385,7 @@ Keine neuen Variablen. Kreativstudio öffnen, Bild oder MP4 über gemeinsame Aus
 
 ### V21.44
 Karussell aus JPGs erstellen, Reihenfolge ändern, Browser neu laden und mit demselben Zugang anmelden. Einzelbild über Karussell bearbeiten und normal speichern: neues JPG soll das alte im Entwurf ersetzen. Entwürfe sind browserlokal, nicht geräteübergreifend; gelöschte oder fehlende Medien werden entfernt. Keine neuen Render-Variablen.
+
+
+### V21.45
+Keine neuen Variablen. Im Kreativstudio neue Bildfarbe wählen, Bild erstellen und Text > Kontur & Texteffekte sowie Farben > Individueller Rahmen ausprobieren. JPG speichern und Ergebnis prüfen. Karussell-Einzelbildbearbeitung startet neutral; Original bleibt erhalten.

@@ -15,6 +15,7 @@ function v209MakeImgTextLayer(yPct = 50) {
     font: $('studioLayerFont')?.value || $('studioFont')?.value || 'Arial',
     bold: true,
     stroke: false,
+    outlineColor: '#000000', outlineWidth: 3, effectColor: '#000000', shadow: 0, glow: 0,
     size: 54,
     color: '#ffffff',
     boxColor: '#0f1b33',
@@ -63,6 +64,7 @@ function v209LoadImgLayerToInputs() {
   if ($('studioLayerFont')) $('studioLayerFont').value = layer.font || 'Arial';
   if ($('studioLayerBold')) $('studioLayerBold').checked = layer.bold !== false;
   if ($('studioLayerStroke')) $('studioLayerStroke').checked = layer.stroke !== false;
+  for(const [id,key,def] of [['ImgOutlineColor','outlineColor','#000000'],['ImgOutlineWidth','outlineWidth',3],['ImgEffectColor','effectColor','#000000'],['ImgShadow','shadow',0],['ImgGlow','glow',0]]) if($(id)) $(id).value=layer[key]??def;
   if ($('studioFontSize')) $('studioFontSize').value = String(layer.size ?? 54);
   if ($('studioAlign')) $('studioAlign').value = layer.align || 'center';
   if ($('studioColor')) $('studioColor').value = layer.color || '#ffffff';
@@ -83,6 +85,7 @@ function v209SyncImgLayerFromInputs() {
   layer.font = $('studioLayerFont')?.value || $('studioFont')?.value || 'Arial';
   layer.bold = $('studioLayerBold') ? !!$('studioLayerBold').checked : true;
   layer.stroke = $('studioLayerStroke') ? !!$('studioLayerStroke').checked : true;
+  for(const [id,key] of [['ImgOutlineColor','outlineColor'],['ImgOutlineWidth','outlineWidth'],['ImgEffectColor','effectColor'],['ImgShadow','shadow'],['ImgGlow','glow']]) if($(id)) layer[key]=$(id).type==='color'?$(id).value:Number($(id).value);
   layer.size = +($('studioFontSize')?.value || 54);
   layer.align = $('studioAlign')?.value || 'center';
   layer.color = $('studioColor')?.value || '#ffffff';
@@ -321,17 +324,16 @@ function paintStudio(forExport=false){
     ctx.textAlign = layer.align || 'center';
     const tx = layer.align === 'left' ? left + 48 : layer.align === 'right' ? left + boxW - 48 : left + boxW / 2;
     const firstY = top + (boxH - totalHeight) / 2 + lineHeight / 2;
-    if (layer.stroke !== false) {
-      ctx.shadowColor = 'rgba(0,0,0,0.75)';
-      ctx.shadowBlur = layer.box === 'none' ? 14 : 6;
-      ctx.lineWidth = Math.max(3, Math.round(fSize * 0.08));
-      ctx.strokeStyle = 'rgba(0,0,0,0.65)';
-      ctx.lineJoin = 'round';
-    }
-    lines.forEach((line, i) => {
-      const ly = firstY + lineHeight * i;
-      if (layer.stroke !== false) ctx.strokeText(line, tx, ly, maxWidth);
-      ctx.fillText(line, tx, ly, maxWidth);
+    const outline = layer.stroke !== false ? Math.max(0,Number(layer.outlineWidth ?? 3)) : 0;
+    ctx.lineWidth = Math.max(1,outline*2);
+    ctx.strokeStyle = layer.outlineColor || '#000000';
+    ctx.lineJoin = 'round';
+    lines.forEach((line,i)=>{
+      const ly=firstY+lineHeight*i;
+      if(Number(layer.shadow)>0){ctx.save();ctx.shadowColor=layer.effectColor||'#000000';ctx.shadowBlur=Number(layer.shadow);ctx.shadowOffsetX=Number(layer.shadow)/2;ctx.shadowOffsetY=Number(layer.shadow)/2;ctx.fillText(line,tx,ly,maxWidth);ctx.restore();}
+      if(Number(layer.glow)>0){ctx.save();ctx.shadowColor=layer.effectColor||'#000000';ctx.shadowBlur=Number(layer.glow)*2;ctx.fillText(line,tx,ly,maxWidth);ctx.restore();}
+      if(outline>0)ctx.strokeText(line,tx,ly,maxWidth);
+      ctx.fillText(line,tx,ly,maxWidth);
     });
     ctx.restore();
   });
@@ -356,6 +358,8 @@ function paintStudio(forExport=false){
   if(signature){ctx.save();ctx.font='700 31px Arial,sans-serif';ctx.textAlign='center';
     ctx.fillStyle='rgba(255,255,255,.95)';ctx.shadowColor='rgba(0,0,0,.85)';ctx.shadowBlur=12;
     ctx.fillText('✦ '+signature+' ✦',w/2,h*.948,w*.85);ctx.restore();}
+  const framePct=Math.max(0,Math.min(5,Number($('ImgFrameWidth')?.value)||0));
+  if(framePct){ctx.save();ctx.strokeStyle=$('ImgFrameColor')?.value||'#ffffff';ctx.lineWidth=2*w*framePct/100;ctx.strokeRect(0,0,w,h);ctx.restore();}
   if(!forExport && opt.kind==='story'){
     ctx.save();ctx.strokeStyle='rgba(245,239,255,.55)';ctx.setLineDash([14,12]);ctx.lineWidth=3;
     ctx.beginPath();ctx.moveTo(24,240);ctx.lineTo(w-24,240);ctx.moveTo(24,h-300);ctx.lineTo(w-24,h-300);ctx.stroke();
@@ -378,7 +382,7 @@ $('studioCanvas').addEventListener('pointerdown',ev=>{
       break;
     }
   }
-  if(v209ActiveImgLayer<0)return;
+  if(v209ActiveImgLayer<0 || !v209ImgHitBoxes.some(b=>cx>=b.left&&cx<=b.right&&cy>=b.top&&cy<=b.bottom))return;
   v210ImgDragging = true;
   ev.currentTarget.setPointerCapture(ev.pointerId);
   moveStudioText(ev);

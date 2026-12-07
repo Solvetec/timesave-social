@@ -1,0 +1,16 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const src=fs.readFileSync('static/v7.js','utf8');
+const events=[];
+const ctx=new Proxy({measureText:t=>({width:t.length*10}),createRadialGradient:()=>({addColorStop(){}}),createLinearGradient:()=>({addColorStop(){}})}, {get(t,k){if(k in t)return t[k];return (...a)=>events.push([k,...a]);},set(t,k,v){events.push([k,v]);t[k]=v;return true;}});
+const fields={studioCanvas:{width:1080,height:1080,getContext:()=>ctx},ImgFrameWidth:{value:'2'},ImgFrameColor:{value:'#aabbcc'},fontOut:{},xOut:{},yOut:{}};
+const c=vm.createContext({$:id=>fields[id],studioControls:()=>({kind:'square',fit:'cover',size:54,x:50,y:50}),studioDimensions:{square:[1080,1080]},studioImage:{width:1080,height:1080},window:{},v209StudioTextLayers:[{text:'Test',size:54,stroke:true,outlineColor:'#123456',outlineWidth:4,effectColor:'#ff0000',shadow:8,glow:10,box:'none',x:50,y:50}],v209ActiveImgLayer:0,v209ImgHitBoxes:[],v210ImgDragging:false,v210ImgSnapX:null,v210ImgSnapY:null,wrapCanvasText:()=>['Test']});
+vm.runInContext(src.slice(src.indexOf('function paintStudio('),src.indexOf("$('studioCanvas').addEventListener('pointerdown'")),c);
+vm.runInContext('paintStudio(true)',c);
+assert.ok(events.some(e=>e[0]==='strokeStyle'&&e[1]==='#123456'));
+assert.ok(events.some(e=>e[0]==='shadowColor'&&e[1]==='#ff0000'));
+assert.ok(events.some(e=>e[0]==='shadowBlur'&&e[1]===20));
+assert.ok(events.some(e=>e[0]==='strokeRect'&&e[3]===1080&&e[4]===1080));
+assert.ok(!events.some(e=>e[0]==='setLineDash'));
+events.length=0;fields.ImgFrameWidth.value='0';vm.runInContext('v209StudioTextLayers[0].stroke=false;v209StudioTextLayers[0].shadow=0;v209StudioTextLayers[0].glow=0;paintStudio(true)',c);
+assert.ok(!events.some(e=>['strokeText','strokeRect','shadowBlur'].includes(e[0])));
+console.log('Image effects: active and neutral export drawing paths passed');
