@@ -197,7 +197,7 @@ function v177PaintOverlay() {
   const extra = visible.filter(l => l !== active);
   const adjustments = v2135ColorValues();
   const decoration = v2141FrameValues();
-  const key = JSON.stringify([fmt,bgMode,bgColor,look,active,extra,adjustments,decoration]);
+  const key = JSON.stringify([fmt,bgMode,bgColor,look,active,extra,adjustments,decoration,v2163CropValues()]);
   const playing = t !== null && vid && !vid.paused;
   const clipEnd = t === null ? Number($('v177PhotoSeconds')?.value || 8) : v177ClipLength();
   function opacity(layer) {
@@ -220,6 +220,8 @@ function v177PaintOverlay() {
   const fit = bgMode === 'cover' ? 'cover' : 'contain';
   if ($('v9PreviewImage')) $('v9PreviewImage').style.objectFit = fit;
   if (vid) vid.style.objectFit = fit;
+  const crop=v2163CropValues();
+  for(const el of [vid,$('v9PreviewImage')]) if(el) el.style.objectPosition=fit==='cover'?`${crop.crop_x}% ${crop.crop_y}%`:'50% 50%';
   frame.style.background = bgMode === 'solid' ? bgColor : '';
   const filters = {normal:'none',warm:'sepia(.18) saturate(1.2) brightness(1.07)',cool:'hue-rotate(8deg) saturate(1.15)',vivid:'saturate(1.4) contrast(1.08)',mono:'grayscale(1)'};
   const fCss = [filters[look] === 'none' ? '' : filters[look], `brightness(${1+adjustments.brightness/100}) contrast(${adjustments.contrast/100}) saturate(${adjustments.saturation/100})`].filter(Boolean).join(' ');
@@ -539,6 +541,7 @@ v9RenderVideo = async function(continuePlanning) {
     filter: $('v9VideoFilter')?.value || 'normal',
     ...v2135ColorValues(),
     ...v2141FrameValues(),
+    ...v2163CropValues(),
     background_mode: $('v179BackgroundMode')?.value || 'cover',
     background_color: $('v179BackgroundColor')?.value || '#221828',
     fade: !!$('v9VideoFade')?.checked,
@@ -661,3 +664,34 @@ v9ChooseVideoSource = async function(){
   return await task;
 };
 $('v2158AnalyzeRetry')?.addEventListener('click',()=>v2158Analyze(true));
+
+// V21.63: optional single-frame face alignment; no continuous tracking.
+function v2163CropValues(){
+ const active=($('v179BackgroundMode')?.value||'cover')==='cover' && Number($('v1724Rotation')?.value||0)===0 && !$('v1724Mirror')?.checked && ($('v9VideoMotion')?.value||'static')==='static';
+ const read=id=>Math.max(0,Math.min(100,Number($(id)?.value??50)||0));
+ return {crop_x:active?read('v2163CropX'):50,crop_y:active?read('v2163CropY'):50};
+}
+function v2163Refresh(){v177PaintKey=null;v177PaintOverlay();}
+for(const id of ['v2163CropX','v2163CropY','v1724Rotation','v1724Mirror','v9VideoMotion']) $(id)?.addEventListener('input',v2163Refresh);
+$('v2163Center')?.addEventListener('click',()=>{$('v2163CropX').value=$('v2163CropY').value='50';v2163Refresh();});
+$('v9VideoSource')?.addEventListener('change',()=>{$('v2163Center')?.click();$('v2163Status').textContent='';});
+const v2163FaceButton=$('v2163Face');
+if(v2163FaceButton && typeof globalThis.FaceDetector==='function'){
+ v2163FaceButton.hidden=false;
+ v2163FaceButton.addEventListener('click',async()=>{
+  const vid=$('v9PreviewVideo'), status=$('v2163Status'), source=vid.currentSrc;
+  if(vid.hidden||vid.readyState<2){status.textContent='Bitte zuerst ein Video laden.';return;}
+  if(Number($('v1724Rotation')?.value||0)!==0||$('v1724Mirror')?.checked){status.textContent='Bitte Drehung und Spiegelung zurücksetzen.';return;}
+  v2163FaceButton.disabled=true;
+  try{
+   vid.pause();const faces=await new FaceDetector({maxDetectedFaces:5,fastMode:true}).detect(vid);
+   if(source!==vid.currentSrc)return;
+   if(!faces.length){status.textContent='Kein Gesicht erkannt. Bitte manuell ausrichten.';return;}
+   const b=faces.map(f=>f.boundingBox).sort((a,b)=>b.width*b.height-a.width*a.height)[0];
+   const ratios={story:9/16,portrait:4/5,square:1,landscape:16/9},r=ratios[$('v9VideoFormat').value]||9/16;
+   const w=vid.videoWidth,h=vid.videoHeight,cw=Math.min(w,h*r),ch=Math.min(h,w/r);
+   const pos=(center,full,clip)=>full-clip<1?50:Math.round(Math.max(0,Math.min(100,100*(center-clip/2)/(full-clip))));
+   $('v179BackgroundMode').value='cover';$('v2163CropX').value=pos(b.x+b.width/2,w,cw);$('v2163CropY').value=pos(b.y+b.height/2,h,ch);v2163Refresh();status.textContent='Ausschnitt an erkanntem Gesicht ausgerichtet. Keine automatische Verfolgung.';
+  }catch(e){status.textContent='Gesichtserkennung hier nicht verfügbar. Bitte manuell ausrichten.';}finally{v2163FaceButton.disabled=false;}
+ });
+}

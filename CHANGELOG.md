@@ -1,3 +1,10 @@
+## V21.63 – Flexible Bildausschnitte
+
+- Horizontale und vertikale Ausrichtung im bestehenden Formatmenü, neutraler Mittelpunkt als Standard.
+- Vorschau und Export übernehmen den Ausschnitt bei statischem Cover ohne Drehung/Spiegelung.
+- Optionale lokale Gesichtsausrichtung auf einem Einzelbild, ausschließlich bei Browsern mit FaceDetector. Kein kontinuierliches Tracking.
+- Keine neuen Abhängigkeiten oder Tarifänderungen. Browser- und Hardwaretest offen.
+
 ## V21.62 – Intelligente Clip-Auswahl
 
 - Lokale Rangfolge nach Satzzeichen, Pausen und Ziellänge; keine semantische KI oder Viralitätsbewertung. Titel aus Textanfängen.

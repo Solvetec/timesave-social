@@ -4368,6 +4368,8 @@ class VideoStudioRequest(BaseModel):
     brightness: int = Field(0, ge=-30, le=30)
     contrast: int = Field(100, ge=70, le=130)
     saturation: int = Field(100, ge=0, le=160)
+    crop_x: int = Field(50, ge=0, le=100)
+    crop_y: int = Field(50, ge=0, le=100)
     background_mode: str = Field('cover', pattern='^(cover|blur|solid)$')
     background_color: str = Field('#221828', pattern=r'^#[0-9a-fA-F]{6}$')
     title: str = Field('', max_length=2000)
@@ -4598,7 +4600,7 @@ async def _render_video_studio(req, user, progress):
                 f'[front_src]scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2[sharp];'
                 f'[blurred][sharp]overlay=(W-w)/2:(H-h)/2,setsar=1,{filters[req.filter]}')
     else:
-        base = f'{transform}scale={w}:{h}:force_original_aspect_ratio=increase:force_divisible_by=2,crop={w}:{h},setsar=1,{filters[req.filter]}'
+        base = f'{transform}scale={w}:{h}:force_original_aspect_ratio=increase:force_divisible_by=2,crop={w}:{h}:(iw-ow)*{req.crop_x/100:.2f}:(ih-oh)*{req.crop_y/100:.2f},setsar=1,{filters[req.filter]}'
     if req.motion == 'zoom' and not is_video and req.background_mode == 'cover':
         zw, zh = int(w*1.15)//2*2, int(h*1.15)//2*2
         base = (f'{transform}scale={zw}:{zh}:force_original_aspect_ratio=increase:force_divisible_by=2,'
