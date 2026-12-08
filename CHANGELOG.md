@@ -1,3 +1,10 @@
+## V21.59 – Kamera-Teleprompter
+
+- Optionaler Sprechertext im Kamerabild, Start/Pause, Anfang, Lesetempo, Schriftgröße, Farbe, Hintergrunddeckkraft und Position.
+- Automatischer Start nach Countdown und erfolgreichem Aufnahmestart. Text bleibt lokal im aktuellen Seitenzustand und wird nicht in die Aufnahme gezeichnet.
+- Automatisches Pausieren bei verborgenem Tab, Optionen, Aufnahmeende und Kameraschließung. Kein neuer API-Schlüssel, keine Tarifänderung.
+- 76 Python-Tests sowie Kamera-, Bild- und Teleprompter-JS-Tests erfolgreich. Reale Browser-/Hardwareprüfung offen.
+
 ## V21.58 – Medienanalyse
 
 - Automatische Tonspur-Erkennung und Videometadaten im bestehenden Kreativstudio.

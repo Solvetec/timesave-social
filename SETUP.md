@@ -408,3 +408,7 @@ Keine neuen Variablen. Zoom im Sucher, Farben in Optionen > Farben individuell. 
 
 ### V21.58
 Keine neuen Variablen. FFprobe ist im bestehenden Dockerfile über FFmpeg enthalten. Im Kreativstudio MP4 mit und ohne Ton auswählen und unter Ton/Schnitt bzw. Format → Videoinformationen prüfen. Keine Spracherkennung oder KI-Analyse in dieser Version.
+
+
+### V21.59 Teleprompter
+Videokamera starten → Optionen → Teleprompter → Sprechertext eingeben → anzeigen. Lesetempo, Farbe und Position anpassen. Optional mit Aufnahme starten. Text ist nur im aktuellen Browserseitenzustand vorhanden; Neuladen löscht ihn. Keine neuen Render-Variablen.

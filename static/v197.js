@@ -93,7 +93,57 @@
       },150);
     } catch (_) { stopMicMeter(); }
   }
+  // The prompt is a DOM-only overlay; the recorder draws only the camera video.
+  const prompt = { enabled:false, running:false, offset:0, speed:35, last:null, raf:null };
+  function promptStep(now) {
+    prompt.raf=null;
+    if (!prompt.running) return;
+    const view=byId('v2159PromptRead');
+    if (!view || !camState.stream || camState.mode!=='video' || document.hidden) { pausePrompt(); return; }
+    const max=Math.max(0,view.scrollHeight-view.clientHeight);
+    if (prompt.last!==null) prompt.offset=Math.min(max,prompt.offset+Math.min(100,Math.max(0,now-prompt.last))*prompt.speed/1000);
+    prompt.last=now; view.scrollTop=prompt.offset;
+    if(prompt.offset>=max) { pausePrompt(); return; }
+    prompt.raf=requestAnimationFrame(promptStep);
+  }
+  function pausePrompt() {
+    prompt.running=false; prompt.last=null;
+    if(prompt.raf!==null) cancelAnimationFrame(prompt.raf);
+    prompt.raf=null;
+    const btn=byId('v2159PromptPlay'); if(btn) btn.textContent='Start';
+  }
+  function startPrompt() {
+    if(!prompt.enabled || !camState.stream || camState.mode!=='video' || !byId('v2159PromptText')?.value.trim()) return;
+    if(prompt.running)return;
+    prompt.running=true; prompt.last=null;
+    byId('v2159PromptPlay').textContent='Pause';
+    prompt.raf=requestAnimationFrame(promptStep);
+  }
+  function resetPrompt() { pausePrompt(); prompt.offset=0; const view=byId('v2159PromptRead');if(view)view.scrollTop=0; }
+  function layoutPrompt(){
+    const frame=byId('v197CamFrameBox'), reader=byId('v2159Prompt');
+    if(!frame||!reader||reader.hidden)return;
+    const height=frame.clientHeight;
+    if(!height)return;
+    // On compact landscape previews, place the reader between HUD and shutter.
+    const compact=height<330, top=compact?54:100, bottom=compact?76:88;
+    const available=Math.max(60,height-top-bottom);
+    const size=Math.min(200,available,Math.max(92,height*.34));
+    const position=Number(byId('v2159PromptPosition')?.value||0)/100;
+    reader.style.height=size+'px';reader.style.top=(top+Math.max(0,available-size)*position)+'px';
+  }
+  function syncPrompt() {
+    const overlay=byId('v2159Prompt');if(!overlay)return;
+    const show=!!camState.stream && camState.mode==='video' && prompt.enabled;
+    overlay.hidden=!show;
+    if(show) layoutPrompt();
+    if(!show)pausePrompt();
+    const toggle=byId('v2159PromptToggle');toggle.hidden=camState.mode!=='video';toggle.disabled=camState.recording||camState.countingDown;toggle.setAttribute('aria-pressed',String(prompt.enabled));
+    const edit=byId('v2159PromptConfig');edit.hidden=camState.mode!=='video';
+  }
+
   function stopStream() {
+    resetPrompt();
     stopMicMeter();
     camState.generation++;
     camState.opening = false;
@@ -305,6 +355,7 @@
     const close=byId('v197CamCloseBtn');if(close)close.disabled=camState.recording||camState.busy;
     const quality = byId('v197CamQualityInfo');
     if (quality) { const d = getOutputDimensions(camState.aspect); const v = byId('v197CamVideo'); quality.textContent = d.dw + ' × ' + d.dh + ' Ziel · ' + (camState.stream && v?.videoWidth ? v.videoWidth + ' × ' + v.videoHeight + ' Kamera' : '30 FPS Ziel') + (camState.mode === 'video' && camState.stream ? (camState.stream.getAudioTracks().length ? ' · Mikrofon verbunden' : ' · Ohne Ton') : ''); }
+    syncPrompt();
     card?.dispatchEvent(new Event('camera-state'));
     applyStageAspect();
 
@@ -794,6 +845,7 @@
     rec.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
     rec.onstop = async () => {
       cleanup();
+      pausePrompt();
       if (generation !== camState.generation) return;
       camState.recorder = null;
       camState.recording = false;
@@ -806,9 +858,10 @@
       const file = new File([blob], 'kamera-video-' + ts + '.' + ext, { type: finalMime });
       reviewCapture(file, 'video');
     };
-    rec.onerror = () => { rec.onstop=null; cleanup(); camState.recorder = null; camState.recording = false; syncCamUi(); notify('Aufnahmefehler – bitte erneut versuchen.', true); };
+    rec.onerror = () => { pausePrompt(); rec.onstop=null; cleanup(); camState.recorder = null; camState.recording = false; syncCamUi(); notify('Aufnahmefehler – bitte erneut versuchen.', true); };
     try { rec.start(1000); } catch (e) { cleanup(); camState.recorder = null; notify('Aufnahme konnte nicht gestartet werden.', true); return; }
     camState.recording = true;
+    if(prompt.enabled && byId('v2159PromptAuto')?.checked) {resetPrompt();startPrompt();}
     camState.startedAt = Date.now();
     const timerEl = byId('v197CamTimer');
     if (timerEl) timerEl.textContent = '00:00';
@@ -822,6 +875,7 @@
   }
 
   function stopVideoRecording() {
+    pausePrompt();
     if (camState.recorder && camState.recorder.state !== 'inactive') camState.recorder.stop();
   }
 
@@ -1013,12 +1067,34 @@
     const top=document.createElement('div'); top.className='v2151-top-tools';
     top.innerHTML='<button type="button" id="v2151SettingsToggle" aria-controls="v2151Settings" aria-expanded="false">⚙ Optionen</button><span id="v2151MicStatus" hidden></span><meter id="v2151MicLevel" min="0" max="1" value="0" aria-label="Mikrofonpegel" hidden></meter>';
     frame.append(top);
+    const config=document.createElement('details');config.id='v2159PromptConfig';config.className='v2159-config';
+    config.innerHTML='<summary>Teleprompter</summary><label>Sprechertext<textarea id="v2159PromptText" rows="4" maxlength="30000" placeholder="Deinen Sprechertext hier eingeben …"></textarea></label><label>Lesetempo <output id="v2159SpeedValue">35 px/s</output><input id="v2159PromptSpeed" type="range" min="10" max="100" value="35"></label><label>Schriftgröße<input id="v2159PromptSize" type="range" min="16" max="40" value="24"></label><label>Schriftfarbe<input id="v2159PromptColor" type="color" value="#ffffff"></label><label>Hintergrunddeckkraft<input id="v2159PromptOpacity" type="range" min="0" max="100" value="75"></label><label>Position<input id="v2159PromptPosition" type="range" min="0" max="100" value="0"></label><label><input id="v2159PromptAuto" type="checkbox" checked> Mit Videoaufnahme starten</label><button type="button" id="v2159PromptEnable">Teleprompter anzeigen</button>';
+    panel.append(config);
+    const reader=document.createElement('div');reader.id='v2159Prompt';reader.hidden=true;reader.innerHTML='<div id="v2159PromptRead" tabindex="0" aria-label="Sprechertext"></div><div class="v2159-prompt-actions"><button type="button" id="v2159PromptPlay">Start</button><button type="button" id="v2159PromptReset">↺ Anfang</button><button type="button" id="v2159PromptHide" aria-label="Teleprompter ausblenden">✕</button></div>';
+    frame.append(reader);
+    const promptToggle=document.createElement('button');promptToggle.type='button';promptToggle.id='v2159PromptToggle';promptToggle.textContent='Aa Textlauf';promptToggle.setAttribute('aria-pressed','false');top.prepend(promptToggle);
+    function enablePrompt(){prompt.enabled=true;panel.hidden=true;byId('v2151SettingsToggle').setAttribute('aria-expanded','false');syncPrompt();if(!byId('v2159PromptText').value.trim()){panel.hidden=false;byId('v2151SettingsToggle').setAttribute('aria-expanded','true');config.open=true;byId('v2159PromptText').focus();}}
+    promptToggle.addEventListener('click',()=>{if(prompt.enabled){prompt.enabled=false;syncPrompt();}else enablePrompt();});
+    byId('v2159PromptEnable').addEventListener('click',enablePrompt);
+    byId('v2159PromptHide').addEventListener('click',()=>{prompt.enabled=false;syncPrompt();});
+    byId('v2159PromptPlay').addEventListener('click',()=>{if(prompt.running)pausePrompt();else startPrompt();});
+    byId('v2159PromptReset').addEventListener('click',resetPrompt);
+    const view=byId('v2159PromptRead');
+    byId('v2159PromptText').addEventListener('input',e=>{view.textContent=e.target.value;resetPrompt();});
+    view.addEventListener('scroll',()=>{if(!prompt.running)prompt.offset=view.scrollTop;});
+    view.addEventListener('pointerdown',pausePrompt);view.addEventListener('wheel',pausePrompt,{passive:true});
+    byId('v2159PromptSpeed').addEventListener('input',e=>{prompt.speed=Number(e.target.value);byId('v2159SpeedValue').textContent=prompt.speed+' px/s';});
+    byId('v2159PromptSize').addEventListener('input',e=>{view.style.fontSize=e.target.value+'px';});
+    byId('v2159PromptColor').addEventListener('input',e=>{view.style.setProperty('color',e.target.value,'important');});
+    byId('v2159PromptOpacity').addEventListener('input',e=>{view.style.backgroundColor='rgba(12,9,20,'+Number(e.target.value)/100+')';});
+    byId('v2159PromptPosition').addEventListener('input',e=>{layoutPrompt();});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)pausePrompt();});
     const ring=document.createElement('span');ring.id='v2153FocusRing';ring.hidden=true;ring.setAttribute('aria-hidden','true');frame.append(ring);
     frame.addEventListener('click',tapFocus);
     const zoomBar=document.createElement('label');zoomBar.className='v2152-zoom';
     zoomBar.innerHTML='<span id="v2152ZoomValue">1.0×</span><input id="v2152Zoom" type="range" min="1" max="3" step="0.1" value="1" aria-label="Digitaler Zoom">';frame.append(zoomBar);
     byId('v2152Zoom').addEventListener('input',e=>{camState.zoom=Math.max(1,Math.min(3,Number(e.target.value)||1));applyStageAspect();byId('v2152ZoomValue').textContent=camState.zoom.toFixed(1)+'×';});
-    byId('v2151SettingsToggle').addEventListener('click',()=>{panel.hidden=!panel.hidden;byId('v2151SettingsToggle').setAttribute('aria-expanded',String(!panel.hidden));});
+    byId('v2151SettingsToggle').addEventListener('click',()=>{panel.hidden=!panel.hidden;if(!panel.hidden)pausePrompt();byId('v2151SettingsToggle').setAttribute('aria-expanded',String(!panel.hidden));});
     byId('v2151SettingsClose').addEventListener('click',()=>{panel.hidden=true;byId('v2151SettingsToggle').setAttribute('aria-expanded','false');byId('v2151SettingsToggle').focus();});
     // Secondary tools belong to the same options panel; camera switch stays on the viewfinder.
     panel.append(byId('v197CamGridBtn'),byId('v197CamMirrorBtn'),byId('v197CamRotateBtn'));
@@ -1028,7 +1104,8 @@
     refreshDevices();
     byId('v197CamQuality')?.addEventListener('change', e => { camState.quality = e.target.value; if (camState.stream) openCamera(camState.mode); else syncCamUi(); });
     byId('v197CamVideo')?.addEventListener('loadedmetadata', syncCamUi);
-    window.addEventListener('resize', applyStageAspect);
+    window.addEventListener('resize', ()=>{applyStageAspect();layoutPrompt();});
+    if(typeof ResizeObserver==='function')new ResizeObserver(layoutPrompt).observe(frame);
     byId('v197ReviewSave')?.addEventListener('click', async () => { if (camState.busy || !camState.pendingFile) return; const {file,kind} = camState.pendingFile; await uploadCapturedFile(file,kind); });
     byId('v197ReviewDiscard')?.addEventListener('click', () => { if (!camState.busy) { clearReview(); notify('Aufnahme verworfen.'); } });
 
