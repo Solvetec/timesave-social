@@ -51,6 +51,8 @@ class BurnCaptionsRequest(BaseModel):
     style: str = Field('tiktok_yellow', pattern='^(tiktok_yellow|tiktok_white|clean_box)$')
     position: str = Field('safe_lower', pattern='^(safe_lower|center|upper)$')
     cues: list[CaptionCue] = Field(..., min_length=1, max_length=250)
+    clip_start: float = Field(0, ge=0, le=14400)
+    clip_seconds: float | None = Field(None, ge=1, le=14400)
 
 
 class TranscribeRequest(BaseModel):
@@ -875,7 +877,15 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
         try:
             src_path = MEDIA / source['filename']
             _update_job(job_id, progress=15, message='TikTok-Untertitel werden vorbereitet …')
-            ass_text = _build_ass_content(req.cues, req.style, req.position)
+            cues = req.cues
+            if req.clip_seconds is not None:
+                duration = _video_duration_seconds(src_path, ffmpeg)
+                if req.clip_start + req.clip_seconds > duration + 0.1:
+                    raise RuntimeError('Ausschnitt liegt außerhalb des Videos.')
+                cues = [CaptionCue(start=max(0,c.start-req.clip_start), end=min(req.clip_seconds,c.end-req.clip_start), text=c.text) for c in cues if min(req.clip_seconds,c.end-req.clip_start)-max(0,c.start-req.clip_start)>=0.1]
+                if not cues:
+                    raise RuntimeError('Keine Untertitel im gewählten Ausschnitt.')
+            ass_text = _build_ass_content(cues, req.style, req.position)
             with tempfile.TemporaryDirectory(prefix='sp_v195_cap_') as td:
                 td_path = Path(td)
                 ass_file = td_path / 'captions.ass'
@@ -884,11 +894,13 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
                 cmd = [
                     ffmpeg, '-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
                     '-filter_threads', '1',
+                    *(['-ss', str(req.clip_start)] if req.clip_seconds is not None else []),
                     '-i', str(src_path.resolve()),
+                    *(['-t', str(req.clip_seconds)] if req.clip_seconds is not None else []),
                     '-vf', 'ass=captions.ass',
                     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22',
                     '-threads', '1', '-pix_fmt', 'yuv420p',
-                    '-c:a', 'copy',
+                    *(['-c:a','aac','-b:a','128k'] if req.clip_seconds is not None else ['-c:a','copy']),
                     '-movflags', '+faststart',
                     str(out_path.resolve()),
                 ]

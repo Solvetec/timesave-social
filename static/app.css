@@ -3313,3 +3313,5 @@ html[data-theme="dark"] #storykit .v175-daybtn.selected{border-color:#d4b8ff!imp
 #videoStudio .v195-cue-row input[type=text]{grid-column:1/3;grid-row:2}
 
 #v2161ClipList{display:grid;gap:8px;margin:8px 0;min-width:0} #v2161ClipList .v2161-clip{text-align:left;white-space:normal;overflow-wrap:anywhere;min-height:44px;width:100%;color:var(--v18-ink);background:var(--v18-surface-2)}
+
+#v2161ClipList .v2162-clip-card{background:var(--v18-surface-2);color:var(--v18-ink);border:1px solid var(--v18-border);border-radius:12px;padding:12px;min-width:0;overflow-wrap:anywhere} #v2161ClipList .v2162-clip-card small{display:block;color:inherit;margin:5px 0} #v2161ClipList .v2162-clip-card p{margin:8px 0;font-size:13px} .v2162-clip-actions{display:flex;flex-wrap:wrap;gap:8px} .v2162-clip-actions button{flex:1 1 100px;min-height:44px}

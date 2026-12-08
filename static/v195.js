@@ -94,7 +94,7 @@
   // ------------------------------------------------------------------
   let captionCues = [];
   let cueSource = "";
-  function syncCueSource(){const key=auth+":"+(byId("v9VideoSource")?.value||"");if(key!==cueSource){cueSource=key;captionCues=[];byId("v2161ClipList")?.replaceChildren();if(byId("v195CapInput"))byId("v195CapInput").value="";renderCaptionCueRows();}}
+  function syncCueSource(){const key=auth+":"+(byId("v9VideoSource")?.value||"");if(key!==cueSource){cancelClipPreview();cueSource=key;captionCues=[];byId("v2161ClipList")?.replaceChildren();if(byId("v195CapInput"))byId("v195CapInput").value="";renderCaptionCueRows();}}
   function paintCaption(){const el=byId("v2160CaptionPreview"),vid=byId("v9PreviewVideo");if(!el||!vid)return;const t=vid.currentTime;const cue=captionCues.find(c=>t>=c.start&&t<c.end);el.hidden=!cue||cueSource!==auth+":"+(byId("v9VideoSource")?.value||"");el.textContent=cue?.text||"";el.style.bottom=byId("v195CapPos")?.value==="center"?"45%":byId("v195CapPos")?.value==="upper"?"auto":"15%";el.style.top=byId("v195CapPos")?.value==="upper"?"12%":"auto";el.style.color=byId("v195CapStyle")?.value==="tiktok_yellow"?"#ffe44c":"#fff";el.style.background=byId("v195CapStyle")?.value==="clean_box"?"#000b":"transparent";}
 
   // Local timing heuristic: no claim of semantic or viral-potential analysis.
@@ -114,29 +114,69 @@
     }
     return result;
   }
+  // Rank complete subtitle groups locally. This is a transparent heuristic, not AI.
+  function rankClips(cues,duration,target=30){
+    if(!Number.isFinite(duration)||duration<1)return [];
+    target=Math.max(10,Math.min(60,Number(target)||30));
+    const rows=cues.filter(c=>Number.isFinite(c.start)&&Number.isFinite(c.end)&&c.start>=0&&c.end>c.start&&c.end<=duration+0.05&&typeof c.text==='string'&&c.text.trim()).sort((a,b)=>a.start-b.start).slice(0,250);
+    const sentenceEnd=t=>/[.!?…][\s"»”')]*$/.test(t.trim());
+    const candidates=[];
+    for(let i=0;i<rows.length;i++){
+      const first=rows[i], naturalStart=i===0||rows[i].start-rows[i-1].end>=0.65||sentenceEnd(rows[i-1].text);
+      if(!naturalStart)continue;
+      let end=first.start, words=[];
+      for(let j=i;j<rows.length;j++){
+        const row=rows[j];if(j>i&&row.start-end>3)break;
+        if(row.end-first.start>target+5)break;
+        end=Math.max(end,Math.min(duration,row.end));words.push(row.text.trim());
+        const len=end-first.start;
+        if(len<Math.min(6,target/2))continue;
+        const closed=sentenceEnd(row.text)||j===rows.length-1||rows[j+1].start-end>=0.65;
+        if(!closed)continue;
+        const text=words.join(' '), count=text.split(/\s+/).length;
+        const score=Math.round(100-45*Math.min(1,Math.abs(len-target)/target)+Math.min(12,count/4));
+        const title=text.split(/(?<=[.!?…])\s+/)[0].split(/\s+/).slice(0,9).join(' ');
+        candidates.push({start:first.start,end,text:text.slice(0,240),title:title.slice(0,100),score,reason:sentenceEnd(row.text)?'Satzzeichen am Ende':'Pause oder Ende der Untertitel'});
+      }
+    }
+    const ranked=candidates.sort((a,b)=>b.score-a.score||a.start-b.start), result=[];
+    for(const c of ranked){if(result.some(r=>Math.min(r.end,c.end)>Math.max(r.start,c.start)))continue;result.push(c);if(result.length>=12)break;}
+    return result;
+  }
+  let previewStop=null;
+  function cancelClipPreview(){if(previewStop){previewStop();previewStop=null;}}
   function showClipSuggestions(){
-    syncCueSource();
-    const list=byId('v2161ClipList'),vid=byId('v9PreviewVideo');
-    if(!list)return;
+    cancelClipPreview();syncCueSource();
+    const list=byId('v2161ClipList'),vid=byId('v9PreviewVideo');if(!list)return;
     list.replaceChildren();
-    const clips=suggestClips(captionCues,vid?.duration,byId('v2161ClipLength')?.value);
-    if(!clips.length){list.textContent='Bitte zuerst ein Video laden und Untertitel mit Zeitangaben erstellen.';return;}
+    const clips=rankClips(captionCues,vid?.duration,byId('v2161ClipLength')?.value);
+    if(!clips.length){list.textContent='Keine passenden zusammenhängenden Ausschnitte. Bitte Untertitel mit tatsächlichen Zeitangaben prüfen.';return;}
     const source=cueSource;
     for(const clip of clips){
-      const button=document.createElement('button');button.type='button';button.className='outline v2161-clip';
-      button.textContent=`${clip.start.toFixed(1)}–${clip.end.toFixed(1)} s · ${clip.text}`;
-      button.addEventListener('click',()=>{
-        syncCueSource();if(source!==cueSource)return;
-        const mode=document.querySelector('input[name="v177LengthMode"][value="trim"]');
-        const start=byId('v9VideoTrim'),length=byId('v9VideoDuration');
-        if(!mode||!start||!length)return;
-        if(typeof v177State!=='undefined' && v177State.layers.some(l=>l.title?.trim()||l.subtitle?.trim()||l.badge?.trim()) && !confirm('Vorhandene Texte behalten ihre bisherigen Zeiten relativ zum Ausschnitt. Ausschnitt trotzdem ändern?'))return;
-        mode.checked=true;start.value=String(clip.start);length.value=String(clip.end-clip.start);
-        mode.dispatchEvent(new Event('change',{bubbles:true}));
-        for(const el of [start,length])el.dispatchEvent(new Event('input',{bubbles:true}));
+      const card=document.createElement('article');card.className='v2162-clip-card';
+      const title=document.createElement('strong');title.textContent=clip.title;
+      const meta=document.createElement('small');meta.textContent=`${clip.start.toFixed(1)}–${clip.end.toFixed(1)} s · ${(clip.end-clip.start).toFixed(1)} s · ${clip.reason}`;
+      const body=document.createElement('p');body.textContent=clip.text;
+      const actions=document.createElement('div');actions.className='v2162-clip-actions';
+      const preview=document.createElement('button');preview.type='button';preview.className='outline';preview.textContent='▶ Vorschau';
+      preview.addEventListener('click',async()=>{
+        syncCueSource();if(source!==cueSource)return;cancelClipPreview();
         vid.pause();vid.currentTime=clip.start;
-        v195Toast('Ausschnitt übernommen. Über Ton/Schnitt prüfen und wie gewohnt speichern.');
-      });list.append(button);
+        const stop=()=>{vid.removeEventListener('timeupdate',check);vid.removeEventListener('pause',stop);vid.removeEventListener('ended',stop);preview.textContent='▶ Vorschau';if(previewStop===stop)previewStop=null;};
+        const check=()=>{if(vid.currentTime>=clip.end){vid.pause();stop();}};
+        previewStop=stop;vid.addEventListener('timeupdate',check);vid.addEventListener('pause',stop);vid.addEventListener('ended',stop);preview.textContent='Vorschau läuft';
+        try{await vid.play();}catch(e){stop();v195Toast('Vorschau konnte nicht gestartet werden.',true);}
+      });
+      const button=document.createElement('button');button.type='button';button.textContent='Übernehmen';
+      button.addEventListener('click',()=>{
+        syncCueSource();if(source!==cueSource)return;cancelClipPreview();
+        const mode=document.querySelector('input[name="v177LengthMode"][value="trim"]');
+        const start=byId('v9VideoTrim'),length=byId('v9VideoDuration');if(!mode||!start||!length)return;
+        if(typeof v177State!=='undefined'&&v177State.layers.some(l=>l.title?.trim()||l.subtitle?.trim()||l.badge?.trim())&&!confirm('Vorhandene Texte behalten ihre Zeiten relativ zum Ausschnitt. Trotzdem ändern?'))return;
+        mode.checked=true;start.value=String(clip.start);length.value=String(clip.end-clip.start);
+        mode.dispatchEvent(new Event('change',{bubbles:true}));for(const el of [start,length])el.dispatchEvent(new Event('input',{bubbles:true}));
+        vid.pause();vid.currentTime=clip.start;v195Toast('Ausschnitt übernommen. Normal speichern oder separat mit Untertiteln exportieren.');
+      });actions.append(preview,button);card.append(title,meta,body,actions);list.append(card);
     }
   }
 
@@ -285,9 +325,9 @@
           <button type="button" class="outline" id="v195AddCueBtn">+ Zeile</button>
         </div>
         <div id="v195CueList" class="v195-cue-list"></div>
-        <details><summary>Videoausschnitte vorschlagen</summary><p class="v19-sub">Gruppiert Untertitel anhand ihrer Zeitabstände. Keine KI-Inhaltsbewertung. Wähle einen Vorschlag, um den normalen Videoschnitt einzustellen.</p><label>Ungefähre Cliplänge<select id="v2161ClipLength"><option value="15">15 Sekunden</option><option value="30" selected>30 Sekunden</option><option value="60">60 Sekunden</option></select></label><button type="button" class="outline" id="v2161Suggest">Ausschnitte finden</button><div id="v2161ClipList" aria-live="polite"></div></details>
+        <details><summary>Videoausschnitte vorschlagen</summary><p class="v19-sub">Bevorzugt natürliche Satzenden, Pausen und die gewünschte Länge. Titel sind Textanfänge, keine KI-Zusammenfassung. Zeitlich geschätzte Untertitel können ungenaue Schnitte ergeben.</p><label>Ungefähre Cliplänge<select id="v2161ClipLength"><option value="15">15 Sekunden</option><option value="30" selected>30 Sekunden</option><option value="60">60 Sekunden</option></select></label><button type="button" class="outline" id="v2161Suggest">Ausschnitte finden</button><div id="v2161ClipList" aria-live="polite"></div></details>
         <div class="v19-row">
-          <button type="button" id="v195BurnCapBtn">Video mit Untertiteln speichern</button>
+          <button type="button" id="v195BurnCapBtn">Video mit Untertiteln speichern (Original oder Ausschnitt)</button>
         </div>
         <div class="v19-progress-wrap" id="v195CapProgWrap" hidden>
           <div class="v19-progress-bar"><div class="v19-progress-fill" id="v195CapBar"></div></div>
@@ -409,6 +449,10 @@
         v195Toast('Bitte zuerst Untertitel-Zeilen erzeugen oder hinzufügen.', true);
         return;
       }
+      const trim=document.querySelector('input[name="v177LengthMode"][value="trim"]')?.checked;
+      const startSeconds=Number(byId('v9VideoTrim')?.value), seconds=Number(byId('v9VideoDuration')?.value);
+      if(trim&&(!Number.isFinite(startSeconds)||startSeconds<0||!Number.isFinite(seconds)||seconds<1)){v195Toast('Ungültiger Ausschnitt.',true);return;}
+      if(!confirm('Separater Untertitel-Export: '+(trim?'gewählter Ausschnitt':'Originalvideo')+'. Weitere Studioeffekte werden nicht übernommen. Fortfahren?'))return;
       const btn = byId('v195BurnCapBtn');
       const wrap = byId('v195CapProgWrap');
       const bar = byId('v195CapBar');
@@ -426,6 +470,7 @@
             style: byId('v195CapStyle')?.value || 'tiktok_yellow',
             position: byId('v195CapPos')?.value || 'safe_lower',
             cues: validCues,
+            ...(trim?{clip_start:startSeconds,clip_seconds:seconds}:{}),
           }),
         });
         const done = await pollV195Job(start.job_id, (d) => {

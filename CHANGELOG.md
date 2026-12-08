@@ -1,3 +1,10 @@
+## V21.62 – Intelligente Clip-Auswahl
+
+- Lokale Rangfolge nach Satzzeichen, Pausen und Ziellänge; keine semantische KI oder Viralitätsbewertung. Titel aus Textanfängen.
+- Clipkarten mit zeitlich begrenzter Vorschau und manueller Übernahme.
+- Separater Untertitel-Export berücksichtigt gewählten Schnitt und verschiebt Untertitelzeiten; andere Studioeffekte bleiben separat.
+- 76 Python-Tests und 13 JS-Assertions bestanden. Neuer Exportpfad und Browserbedienung noch praktisch zu testen. Keine neuen Variablen oder Tarifänderungen.
+
 ## V21.61 – Ausschnittvorschläge
 
 - Lokale Gruppierung vorhandener Untertitel nach Zeitabständen mit Zielcliplängen 15/30/60 Sekunden. Keine semantische KI-Bewertung.
