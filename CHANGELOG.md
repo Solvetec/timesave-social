@@ -1,3 +1,10 @@
+## V21.61 – Ausschnittvorschläge
+
+- Lokale Gruppierung vorhandener Untertitel nach Zeitabständen mit Zielcliplängen 15/30/60 Sekunden. Keine semantische KI-Bewertung.
+- Vorschlag übernimmt Start und Länge in den bestehenden Studio-Schnitt; Export erfolgt bewusst manuell. Keine zusätzlichen API-Aufrufe.
+- Vorhandene Studio-Texte bleiben relativ zum Ausschnitt; Hinweis vor Änderung. Untertitel bleiben separate Exportfunktion.
+- 76 Python-Tests und sechs neue JS-Assertions erfolgreich. Browsertest offen.
+
 ## V21.60 – Teleprompter & intelligente Bearbeitung
 
 - Textlauf: erneuter Start am Ende, zusätzlicher Scrollraum, Layout anhand der Kamerawerkzeuge, direkter Zugang zum Sprechertext.

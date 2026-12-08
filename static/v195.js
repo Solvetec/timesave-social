@@ -94,8 +94,51 @@
   // ------------------------------------------------------------------
   let captionCues = [];
   let cueSource = "";
-  function syncCueSource(){const key=auth+":"+(byId("v9VideoSource")?.value||"");if(key!==cueSource){cueSource=key;captionCues=[];if(byId("v195CapInput"))byId("v195CapInput").value="";renderCaptionCueRows();}}
+  function syncCueSource(){const key=auth+":"+(byId("v9VideoSource")?.value||"");if(key!==cueSource){cueSource=key;captionCues=[];byId("v2161ClipList")?.replaceChildren();if(byId("v195CapInput"))byId("v195CapInput").value="";renderCaptionCueRows();}}
   function paintCaption(){const el=byId("v2160CaptionPreview"),vid=byId("v9PreviewVideo");if(!el||!vid)return;const t=vid.currentTime;const cue=captionCues.find(c=>t>=c.start&&t<c.end);el.hidden=!cue||cueSource!==auth+":"+(byId("v9VideoSource")?.value||"");el.textContent=cue?.text||"";el.style.bottom=byId("v195CapPos")?.value==="center"?"45%":byId("v195CapPos")?.value==="upper"?"auto":"15%";el.style.top=byId("v195CapPos")?.value==="upper"?"12%":"auto";el.style.color=byId("v195CapStyle")?.value==="tiktok_yellow"?"#ffe44c":"#fff";el.style.background=byId("v195CapStyle")?.value==="clean_box"?"#000b":"transparent";}
+
+  // Local timing heuristic: no claim of semantic or viral-potential analysis.
+  function suggestClips(cues, duration, target=30) {
+    if (!Number.isFinite(duration) || duration < 1) return [];
+    target = Math.max(10, Math.min(60, Number(target)||30));
+    const valid = cues.filter(c => Number.isFinite(c.start) && Number.isFinite(c.end) && c.start >= 0 && c.end > c.start && c.start < duration && c.text?.trim()).sort((a,b)=>a.start-b.start);
+    const result=[];
+    let i=0;
+    while(i<valid.length && result.length<20){
+      const first=valid[i], start=first.start;
+      let j=i, end=Math.min(duration,first.end), texts=[first.text];
+      while(j+1<valid.length && valid[j+1].start-end<=3 && valid[j+1].end-start<=target+5){j++;end=Math.max(end,Math.min(duration,valid[j].end));texts.push(valid[j].text);}
+      if(end-start>=1) result.push({start,end,text:texts.join(' ').slice(0,180)});
+      i=j+1;
+      while(i<valid.length && valid[i].start<end)i++;
+    }
+    return result;
+  }
+  function showClipSuggestions(){
+    syncCueSource();
+    const list=byId('v2161ClipList'),vid=byId('v9PreviewVideo');
+    if(!list)return;
+    list.replaceChildren();
+    const clips=suggestClips(captionCues,vid?.duration,byId('v2161ClipLength')?.value);
+    if(!clips.length){list.textContent='Bitte zuerst ein Video laden und Untertitel mit Zeitangaben erstellen.';return;}
+    const source=cueSource;
+    for(const clip of clips){
+      const button=document.createElement('button');button.type='button';button.className='outline v2161-clip';
+      button.textContent=`${clip.start.toFixed(1)}–${clip.end.toFixed(1)} s · ${clip.text}`;
+      button.addEventListener('click',()=>{
+        syncCueSource();if(source!==cueSource)return;
+        const mode=document.querySelector('input[name="v177LengthMode"][value="trim"]');
+        const start=byId('v9VideoTrim'),length=byId('v9VideoDuration');
+        if(!mode||!start||!length)return;
+        if(typeof v177State!=='undefined' && v177State.layers.some(l=>l.title?.trim()||l.subtitle?.trim()||l.badge?.trim()) && !confirm('Vorhandene Texte behalten ihre bisherigen Zeiten relativ zum Ausschnitt. Ausschnitt trotzdem ändern?'))return;
+        mode.checked=true;start.value=String(clip.start);length.value=String(clip.end-clip.start);
+        mode.dispatchEvent(new Event('change',{bubbles:true}));
+        for(const el of [start,length])el.dispatchEvent(new Event('input',{bubbles:true}));
+        vid.pause();vid.currentTime=clip.start;
+        v195Toast('Ausschnitt übernommen. Über Ton/Schnitt prüfen und wie gewohnt speichern.');
+      });list.append(button);
+    }
+  }
 
   function parseSrtOrScript(rawText, totalDuration) {
     const text = (rawText || '').trim();
@@ -136,6 +179,7 @@
 
   function renderCaptionCueRows() {
     paintCaption();
+    byId("v2161ClipList")?.replaceChildren();
     const list = byId('v195CueList');
     if (!list) return;
     if (!captionCues.length) {
@@ -153,7 +197,7 @@
       stIn.min = '0';
       stIn.value = cue.start;
       stIn.title = 'Start (Sek.)';
-      stIn.addEventListener('change', () => { captionCues[idx].start = Math.max(0, parseFloat(stIn.value) || 0);paintCaption(); });
+      stIn.addEventListener('change', () => { captionCues[idx].start = Math.max(0, parseFloat(stIn.value) || 0);byId("v2161ClipList")?.replaceChildren();paintCaption(); });
 
       const enIn = document.createElement('input');
       enIn.type = 'number';
@@ -161,13 +205,13 @@
       enIn.min = '0.2';
       enIn.value = cue.end;
       enIn.title = 'Ende (Sek.)';
-      enIn.addEventListener('change', () => { captionCues[idx].end = Math.max(captionCues[idx].start + 0.15, parseFloat(enIn.value) || 0.5);paintCaption(); });
+      enIn.addEventListener('change', () => { captionCues[idx].end = Math.max(captionCues[idx].start + 0.15, parseFloat(enIn.value) || 0.5);byId("v2161ClipList")?.replaceChildren();paintCaption(); });
 
       const txIn = document.createElement('input');
       txIn.type = 'text';
       txIn.maxLength = 220;
       txIn.value = cue.text;
-      txIn.addEventListener('input', () => { captionCues[idx].text = txIn.value;paintCaption(); });
+      txIn.addEventListener('input', () => { captionCues[idx].text = txIn.value;byId('v2161ClipList')?.replaceChildren();paintCaption(); });
 
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
@@ -241,6 +285,7 @@
           <button type="button" class="outline" id="v195AddCueBtn">+ Zeile</button>
         </div>
         <div id="v195CueList" class="v195-cue-list"></div>
+        <details><summary>Videoausschnitte vorschlagen</summary><p class="v19-sub">Gruppiert Untertitel anhand ihrer Zeitabstände. Keine KI-Inhaltsbewertung. Wähle einen Vorschlag, um den normalen Videoschnitt einzustellen.</p><label>Ungefähre Cliplänge<select id="v2161ClipLength"><option value="15">15 Sekunden</option><option value="30" selected>30 Sekunden</option><option value="60">60 Sekunden</option></select></label><button type="button" class="outline" id="v2161Suggest">Ausschnitte finden</button><div id="v2161ClipList" aria-live="polite"></div></details>
         <div class="v19-row">
           <button type="button" id="v195BurnCapBtn">Video mit Untertiteln speichern</button>
         </div>
@@ -257,6 +302,7 @@
     for(const id of ['v195CapStyle','v195CapPos'])byId(id)?.addEventListener('change',paintCaption);
     syncCueSource();
     renderCaptionCueRows();
+    byId("v2161Suggest")?.addEventListener("click",showClipSuggestions);
 
     // 1-Click 16:9 -> 9:16 Reframe
     byId('v195ReframeBtn')?.addEventListener('click', async () => {

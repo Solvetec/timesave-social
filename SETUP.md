@@ -416,3 +416,6 @@ Videokamera starten → Optionen → Teleprompter → Sprechertext eingeben → 
 
 ### V21.60
 Teleprompter im Video-Kameramodus über Aa Textlauf öffnen, Text einfügen, anzeigen und Start drücken. Unter Text → Automatische Untertitel entweder SRT/eigenen Text verwenden oder nach Zustimmung Sprache erkennen. Für externe Spracherkennung ist OPENAI_API_KEY serverseitig in Render erforderlich; Nutzung kann Kosten verursachen. Keine API-Schlüssel im Browser oder Repository. Pausenentfernung unter Ton/Schnitt. Beide Sonderexporte verwenden das Originalvideo ohne andere Studioeffekte. Keine weiteren neuen Variablen.
+
+### V21.61
+Video laden, unter Text → Automatische Untertitel zeitlich zugeordnete Untertitel erstellen oder SRT einfügen. Videoausschnitte vorschlagen öffnen, Zielcliplänge wählen und Vorschlag übernehmen. Unter Ton/Schnitt kontrollieren und normal exportieren. Keine neuen Variablen. Vorschläge verwenden Zeitabstände, keine semantische KI.
