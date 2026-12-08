@@ -623,3 +623,41 @@ $('v2141FrameReset')?.addEventListener('click',()=>{$('v2141FrameWidth').value='
 document.querySelectorAll('#videoStudio .v2141-symbols button').forEach(button=>button.addEventListener('click',()=>{const input=$('v9VideoTitle');if(!input)return;const start=input.selectionStart,end=input.selectionEnd;if(input.value.length-(end-start)>=input.maxLength)return;input.setRangeText(button.dataset.symbol,start,end,'end');v177SyncInputsToLayer();input.focus({preventScroll:true});}));
 
 for(const id of ['ShadowColor','Shadow','Glow','Fade']) $('v2142'+id)?.addEventListener('input',v177SyncInputsToLayer);
+
+// V21.58: inspect the selected source without downloading or decoding the video.
+let v2158Request = null, v2158Key = '', v2158Result = null;
+async function v2158Analyze(force = false) {
+  const id = $('v9VideoSource')?.value;
+  const item = media.find(m => m.id === id);
+  const status = $('v2158AudioStatus'), info = $('v2158MediaInfo');
+  if (!status || !info) return;
+  const key = auth + ':' + (id || '');
+  if (!force && key === v2158Key && (v2158Request || v2158Result)) return;
+  if (v2158Request) v2158Request.abort();
+  v2158Request = null; v2158Result = null; v2158Key = key;
+  if (item?.mime !== 'video/mp4') { status.textContent = 'Kein Video ausgewählt.'; info.textContent = 'Video auswählen.'; return; }
+  const req = new AbortController(); v2158Request = req;
+  status.textContent = 'Tonspur wird geprüft …'; info.textContent = 'Videoinformationen werden gelesen …';
+  try {
+    const r = await api('/api/media/' + encodeURIComponent(id) + '/analysis', {signal:req.signal});
+    if (req.signal.aborted || v2158Key !== key || $('v9VideoSource')?.value !== id || auth + ':' + id !== key) return;
+    v2158Result = r;
+    status.textContent = r.has_audio ? 'Tonspur vorhanden. Das bedeutet nicht zwingend, dass hörbarer Ton aufgenommen wurde.' : 'Keine Originaltonspur vorhanden. Hintergrundmusik kann weiterhin hinzugefügt werden.';
+    const parts = [];
+    if(r.width && r.height) parts.push(r.width+' × '+r.height+' px');
+    if(r.fps) parts.push(r.fps+' FPS');
+    if(r.duration) parts.push(v177FmtClock(r.duration));
+    if(r.video_codec) parts.push(r.video_codec.toUpperCase());
+    if(r.bytes) parts.push((r.bytes/1048576).toFixed(1)+' MiB');
+    parts.push(r.has_audio ? 'Ton: '+(r.audio_channels || '?')+' Kanal/Kanäle'+(r.audio_codec?' · '+r.audio_codec.toUpperCase():'') : 'Ohne Originalton');
+    info.textContent = parts.join(' · ');
+  } catch(e) { if(!req.signal.aborted && v2158Key===key){status.textContent='Tonspur unbekannt – Prüfung nicht möglich.';info.textContent=e.message;} }
+  finally { if(v2158Request===req) v2158Request=null; }
+}
+const v2158PreviousChoose = v9ChooseVideoSource;
+v9ChooseVideoSource = async function(){
+  const task = v2158PreviousChoose();
+  void v2158Analyze();
+  return await task;
+};
+$('v2158AnalyzeRetry')?.addEventListener('click',()=>v2158Analyze(true));

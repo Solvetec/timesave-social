@@ -404,3 +404,7 @@ Keine neuen Variablen. Foto oder Video starten; Optionen im Sucher öffnen, Aufn
 
 ### V21.52 Kamera Live Plus
 Keine neuen Variablen. Zoom im Sucher, Farben in Optionen > Farben individuell. Licht, Belichtung und Neu fokussieren erscheinen nur bei unterstützten Geräten; digitaler Zoom kann Details reduzieren. Aufnahme und Mikrofon auf echten Geräten prüfen.
+
+
+### V21.58
+Keine neuen Variablen. FFprobe ist im bestehenden Dockerfile über FFmpeg enthalten. Im Kreativstudio MP4 mit und ohne Ton auswählen und unter Ton/Schnitt bzw. Format → Videoinformationen prüfen. Keine Spracherkennung oder KI-Analyse in dieser Version.

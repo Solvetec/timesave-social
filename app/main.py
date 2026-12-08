@@ -4735,6 +4735,49 @@ def media_preview_stream(ident: str, ticket: str):
         'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
         'Referrer-Policy': 'no-referrer'})
 
+# Lightweight, bounded metadata analysis; no media decoding or external AI service.
+_media_analysis_lock = threading.BoundedSemaphore(1)
+
+@app.get('/api/media/{ident}/analysis')
+def media_analysis(ident: str, user: dict = Depends(current_user)):
+    row = media_row(ident, user['id'])
+    path = MEDIA / row['filename']
+    if row['mime'] != 'video/mp4':
+        raise HTTPException(400, 'Bitte ein Video auswählen.')
+    if not path.is_file():
+        raise HTTPException(404, 'Videodatei fehlt.')
+    if not _media_analysis_lock.acquire(blocking=False):
+        raise HTTPException(503, 'Medienanalyse beschäftigt. Bitte erneut versuchen.')
+    try:
+        info = telegram_story_probe(path)
+    finally:
+        _media_analysis_lock.release()
+    streams = info.get('streams', [])
+    video = next((x for x in streams if x.get('codec_type') == 'video' and not x.get('disposition', {}).get('attached_pic')), None)
+    if not video:
+        raise HTTPException(422, 'Videoinformationen konnten nicht gelesen werden.')
+    audio = next((x for x in streams if x.get('codec_type') == 'audio'), None)
+    def positive(value):
+        try:
+            n = float(value)
+            return n if 0 < n < float('inf') else None
+        except (ValueError, TypeError):
+            return None
+    rate = str(video.get('avg_frame_rate', '')).split('/')
+    fps = positive(rate[0]) if len(rate) == 1 else (positive(rate[0]) / positive(rate[1]) if len(rate) == 2 and positive(rate[0]) and positive(rate[1]) else None)
+    width, height = video.get('width'), video.get('height')
+    rotation = next((x.get('rotation') for x in video.get('side_data_list', []) if x.get('rotation') is not None), video.get('tags', {}).get('rotate', 0))
+    try:
+        if int(rotation) % 180 == 90: width, height = height, width
+    except (TypeError, ValueError): pass
+    return {'width': width, 'height': height, 'fps': round(fps, 2) if fps else None,
+            'duration': positive(info.get('format', {}).get('duration')) or positive(video.get('duration')),
+            'video_codec': video.get('codec_name'), 'has_audio': audio is not None,
+            'audio_codec': audio.get('codec_name') if audio else None,
+            'audio_channels': audio.get('channels') if audio else None,
+            'sample_rate': positive(audio.get('sample_rate')) if audio else None,
+            'bytes': path.stat().st_size}
+
 @app.get('/api/media/{ident}')
 def fetch_media(ident:str, user: dict = Depends(current_user)):
     media=media_row(ident, user['id'])

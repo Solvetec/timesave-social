@@ -1,3 +1,10 @@
+## V21.58 – Medienanalyse
+
+- Automatische Tonspur-Erkennung und Videometadaten im bestehenden Kreativstudio.
+- Lokale FFprobe-Analyse mit Zeitlimit und maximal einer parallelen Analyse; keine KI-Dienste.
+- Tonspur vorhanden bedeutet nicht zwingend hörbarer Ton. Fehler werden als unbekannt angezeigt.
+- 76 Python-Tests erfolgreich, inklusive echter MP4-Dateien mit/ohne Ton; bestehende Kamera- und Bild-JS-Tests erfolgreich. Browser-/Render-Praxistest offen.
+
 ## V21.57 – Intelligente Mikrofonauswahl
 
 - Automatisch bekannte physische Mikrofone bevorzugen; zuletzt erfolgreich verbundenes physisches Gerät merken. Virtuelle Geräte bleiben manuell auswählbar.

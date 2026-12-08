@@ -3287,3 +3287,5 @@ html[data-theme="dark"] #storykit .v175-daybtn.selected{border-color:#d4b8ff!imp
 
 /* V21.57: show the actual microphone without obstructing the viewfinder. */
 #v2151MicStatus { max-width:min(48vw, 260px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+.v2158-analysis-status {font-size: .9rem; line-height:1.55; overflow-wrap:anywhere; margin:8px 0; color:inherit; }
