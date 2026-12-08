@@ -93,6 +93,9 @@
   // 2. Video-Studio V19.5: 1-Klick 16:9 -> 9:16 Reframing + TikTok-Untertitel
   // ------------------------------------------------------------------
   let captionCues = [];
+  let cueSource = "";
+  function syncCueSource(){const key=auth+":"+(byId("v9VideoSource")?.value||"");if(key!==cueSource){cueSource=key;captionCues=[];if(byId("v195CapInput"))byId("v195CapInput").value="";renderCaptionCueRows();}}
+  function paintCaption(){const el=byId("v2160CaptionPreview"),vid=byId("v9PreviewVideo");if(!el||!vid)return;const t=vid.currentTime;const cue=captionCues.find(c=>t>=c.start&&t<c.end);el.hidden=!cue||cueSource!==auth+":"+(byId("v9VideoSource")?.value||"");el.textContent=cue?.text||"";el.style.bottom=byId("v195CapPos")?.value==="center"?"45%":byId("v195CapPos")?.value==="upper"?"auto":"15%";el.style.top=byId("v195CapPos")?.value==="upper"?"12%":"auto";el.style.color=byId("v195CapStyle")?.value==="tiktok_yellow"?"#ffe44c":"#fff";el.style.background=byId("v195CapStyle")?.value==="clean_box"?"#000b":"transparent";}
 
   function parseSrtOrScript(rawText, totalDuration) {
     const text = (rawText || '').trim();
@@ -132,6 +135,7 @@
   }
 
   function renderCaptionCueRows() {
+    paintCaption();
     const list = byId('v195CueList');
     if (!list) return;
     if (!captionCues.length) {
@@ -149,7 +153,7 @@
       stIn.min = '0';
       stIn.value = cue.start;
       stIn.title = 'Start (Sek.)';
-      stIn.addEventListener('change', () => { captionCues[idx].start = Math.max(0, parseFloat(stIn.value) || 0); });
+      stIn.addEventListener('change', () => { captionCues[idx].start = Math.max(0, parseFloat(stIn.value) || 0);paintCaption(); });
 
       const enIn = document.createElement('input');
       enIn.type = 'number';
@@ -157,13 +161,13 @@
       enIn.min = '0.2';
       enIn.value = cue.end;
       enIn.title = 'Ende (Sek.)';
-      enIn.addEventListener('change', () => { captionCues[idx].end = Math.max(captionCues[idx].start + 0.15, parseFloat(enIn.value) || 0.5); });
+      enIn.addEventListener('change', () => { captionCues[idx].end = Math.max(captionCues[idx].start + 0.15, parseFloat(enIn.value) || 0.5);paintCaption(); });
 
       const txIn = document.createElement('input');
       txIn.type = 'text';
       txIn.maxLength = 220;
       txIn.value = cue.text;
-      txIn.addEventListener('input', () => { captionCues[idx].text = txIn.value; });
+      txIn.addEventListener('input', () => { captionCues[idx].text = txIn.value;paintCaption(); });
 
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
@@ -209,13 +213,13 @@
       </div>
 
       <div class="v19-card" id="v195CaptionsCard">
-        <h3>💬 TikTok-Stil Untertitel einbrennen (V19.5)</h3>
-        <p class="v19-sub">Brennt fette, gut lesbare Untertitel direkt im sicheren 9:16-Bereich ein. Füge einfach deinen Text (oder SRT) ein – oder nutze bei hinterlegtem <code>OPENAI_API_KEY</code> die 1-Klick-Spracherkennung.</p>
+        <h3>Automatische Untertitel</h3>
+        <p class="v19-sub">Sprache erkennen (optionale kostenpflichtige OpenAI-API) oder eigenen Text/SRT einsetzen. Export erstellt eine neue Datei aus dem Originalvideo; andere Studioeffekte werden dabei nicht übernommen.</p>
         <div class="v19-grid">
           <label>Untertitel-Stil
             <select id="v195CapStyle">
-              <option value="tiktok_yellow" selected>TikTok Gelb (fett + schwarze Kontur)</option>
-              <option value="tiktok_white">TikTok Weiß (fett + schwarze Kontur)</option>
+              <option value="tiktok_yellow">TikTok Gelb (fett + schwarze Kontur)</option>
+              <option value="tiktok_white" selected>TikTok Weiß (fett + schwarze Kontur)</option>
               <option value="clean_box">Clean Box (Weiß auf dunkler Box)</option>
             </select>
           </label>
@@ -232,13 +236,13 @@
           <textarea id="v195CapInput" rows="3" style="width:100%;margin-top:4px;" placeholder="Hier deinen gesprochenen Text oder SRT einfügen …"></textarea>
         </label>
         <div class="v19-row" style="margin-bottom:8px;">
-          <button type="button" class="outline" id="v195AutoSplitBtn">⚡ Text automatisch in TikTok-Zeilen takten</button>
-          <button type="button" class="outline" id="v195WhisperBtn">🎙 Aus Tonspur transkribieren (Whisper API)</button>
+          <button type="button" class="outline" id="v195AutoSplitBtn">Text zeitlich verteilen</button>
+          <button type="button" class="outline" id="v195WhisperBtn">Sprache erkennen</button>
           <button type="button" class="outline" id="v195AddCueBtn">+ Zeile</button>
         </div>
         <div id="v195CueList" class="v195-cue-list"></div>
         <div class="v19-row">
-          <button type="button" id="v195BurnCapBtn">🔥 Untertitel ins gewählte Video einbrennen</button>
+          <button type="button" id="v195BurnCapBtn">Video mit Untertiteln speichern</button>
         </div>
         <div class="v19-progress-wrap" id="v195CapProgWrap" hidden>
           <div class="v19-progress-bar"><div class="v19-progress-fill" id="v195CapBar"></div></div>
@@ -247,6 +251,11 @@
       </div>
     `;
     controls.appendChild(container);
+    const preview=document.createElement('div');preview.id='v2160CaptionPreview';preview.hidden=true;byId('v9PreviewFrame')?.append(preview);
+    const video=byId('v9PreviewVideo');for(const event of ['timeupdate','seeked','loadedmetadata'])video?.addEventListener(event,()=>{syncCueSource();paintCaption();});
+    byId('v9VideoSource')?.addEventListener('change',syncCueSource);
+    for(const id of ['v195CapStyle','v195CapPos'])byId(id)?.addEventListener('change',paintCaption);
+    syncCueSource();
     renderCaptionCueRows();
 
     // 1-Click 16:9 -> 9:16 Reframe
@@ -298,12 +307,13 @@
         v195Toast('Bitte zuerst Text oder SRT oben in das Feld einfügen.', true);
         return;
       }
-      captionCues = parsed;
+      syncCueSource();captionCues = parsed.slice(0,250);
       renderCaptionCueRows();
       v195Toast(parsed.length + ' TikTok-Untertitelzeilen erstellt.');
     });
 
     byId('v195AddCueBtn')?.addEventListener('click', () => {
+      syncCueSource();if(captionCues.length>=250){v195Toast('Maximal 250 Untertitel pro Export.',true);return;}
       const lastEnd = captionCues.length ? captionCues[captionCues.length - 1].end : 0;
       captionCues.push({ start: Number(lastEnd.toFixed(1)), end: Number((lastEnd + 2.0).toFixed(1)), text: 'Neuer Untertitel' });
       renderCaptionCueRows();
@@ -316,6 +326,8 @@
         v195Toast('Bitte oben zuerst ein MP4-Video auswählen.', true);
         return;
       }
+      syncCueSource();const requestSource=cueSource;
+      if(!confirm('Die Tonspur wird zur Spracherkennung an OpenAI gesendet. Dabei können API-Kosten entstehen. Fortfahren?'))return;
       const btn = byId('v195WhisperBtn');
       btn.disabled = true;
       const oldTxt = btn.textContent;
@@ -326,6 +338,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ media_id: mediaId, language: 'de' }),
         });
+        syncCueSource();if(requestSource!==cueSource)return;
         captionCues = res.cues || [];
         renderCaptionCueRows();
         v195Toast(captionCues.length + ' Untertitelzeilen automatisch erkannt!');
@@ -344,6 +357,7 @@
         v195Toast('Bitte oben zuerst ein MP4-Video im Video-Studio auswählen.', true);
         return;
       }
+      syncCueSource();
       const validCues = captionCues.filter((c) => (c.text || '').trim().length > 0);
       if (!validCues.length) {
         v195Toast('Bitte zuerst Untertitel-Zeilen erzeugen oder hinzufügen.', true);

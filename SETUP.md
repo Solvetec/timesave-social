@@ -412,3 +412,7 @@ Keine neuen Variablen. FFprobe ist im bestehenden Dockerfile über FFmpeg enthal
 
 ### V21.59 Teleprompter
 Videokamera starten → Optionen → Teleprompter → Sprechertext eingeben → anzeigen. Lesetempo, Farbe und Position anpassen. Optional mit Aufnahme starten. Text ist nur im aktuellen Browserseitenzustand vorhanden; Neuladen löscht ihn. Keine neuen Render-Variablen.
+
+
+### V21.60
+Teleprompter im Video-Kameramodus über Aa Textlauf öffnen, Text einfügen, anzeigen und Start drücken. Unter Text → Automatische Untertitel entweder SRT/eigenen Text verwenden oder nach Zustimmung Sprache erkennen. Für externe Spracherkennung ist OPENAI_API_KEY serverseitig in Render erforderlich; Nutzung kann Kosten verursachen. Keine API-Schlüssel im Browser oder Repository. Pausenentfernung unter Ton/Schnitt. Beide Sonderexporte verwenden das Originalvideo ohne andere Studioeffekte. Keine weiteren neuen Variablen.

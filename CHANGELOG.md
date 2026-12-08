@@ -1,3 +1,10 @@
+## V21.60 – Teleprompter & intelligente Bearbeitung
+
+- Textlauf: erneuter Start am Ende, zusätzlicher Scrollraum, Layout anhand der Kamerawerkzeuge, direkter Zugang zum Sprechertext.
+- Vorhandene Untertitel- und Pausenentfernungsfunktionen im gemeinsamen Studio wieder zugänglich. Untertitelvorschau, Medienwechsel-Schutz, weißer Standardstil, explizite Zustimmung zur externen Transkription.
+- Pausenerkennung behandelt FFmpeg-Fehler und vollständig stille Abschnitte besser.
+- Separate Exporte aus dem Original; keine kombinierte Effekt-Pipeline. Keine neuen Tarifrechte. KI-Clipauswahl, Sprecherverfolgung, Titel und Hashtags noch nicht implementiert.
+
 ## V21.59 – Kamera-Teleprompter
 
 - Optionaler Sprechertext im Kamerabild, Start/Pause, Anfang, Lesetempo, Schriftgröße, Farbe, Hintergrunddeckkraft und Position.

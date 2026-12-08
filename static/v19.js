@@ -270,6 +270,7 @@
         v19Notify('Bitte oben zuerst ein MP4-Video im Video-Studio auswählen.', true);
         return;
       }
+      if(!confirm("Leise Abschnitte werden automatisch entfernt. Es entsteht eine neue Datei aus dem Originalvideo, ohne andere Studioeffekte. Fortfahren?"))return;
       const btn = byId('v19SilenceBtn');
       const pWrap = byId('v19SilenceProgressWrap');
       const bar = byId('v19SilenceBar');

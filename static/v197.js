@@ -115,6 +115,8 @@
   function startPrompt() {
     if(!prompt.enabled || !camState.stream || camState.mode!=='video' || !byId('v2159PromptText')?.value.trim()) return;
     if(prompt.running)return;
+    const view=byId('v2159PromptRead');
+    if(view && prompt.offset>=Math.max(0,view.scrollHeight-view.clientHeight)){prompt.offset=0;view.scrollTop=0;}
     prompt.running=true; prompt.last=null;
     byId('v2159PromptPlay').textContent='Pause';
     prompt.raf=requestAnimationFrame(promptStep);
@@ -126,9 +128,10 @@
     const height=frame.clientHeight;
     if(!height)return;
     // On compact landscape previews, place the reader between HUD and shutter.
-    const compact=height<330, top=compact?54:100, bottom=compact?76:88;
-    const available=Math.max(60,height-top-bottom);
-    const size=Math.min(200,available,Math.max(92,height*.34));
+    const tools=frame.querySelector('.v2151-top-tools'), bar=frame.querySelector('.v197-cam-bar');
+    const top=Math.max(54,(tools?.offsetTop||0)+(tools?.offsetHeight||44)+6), bottom=(bar?.offsetHeight||76)+6;
+    const available=Math.max(80,height-top-bottom);
+    const size=Math.min(240,available,Math.max(120,height*.46));
     const position=Number(byId('v2159PromptPosition')?.value||0)/100;
     reader.style.height=size+'px';reader.style.top=(top+Math.max(0,available-size)*position)+'px';
   }
@@ -136,7 +139,7 @@
     const overlay=byId('v2159Prompt');if(!overlay)return;
     const show=!!camState.stream && camState.mode==='video' && prompt.enabled;
     overlay.hidden=!show;
-    if(show) layoutPrompt();
+    if(show) {layoutPrompt();requestAnimationFrame(layoutPrompt);}
     if(!show)pausePrompt();
     const toggle=byId('v2159PromptToggle');toggle.hidden=camState.mode!=='video';toggle.disabled=camState.recording||camState.countingDown;toggle.setAttribute('aria-pressed',String(prompt.enabled));
     const edit=byId('v2159PromptConfig');edit.hidden=camState.mode!=='video';
@@ -1073,8 +1076,8 @@
     const reader=document.createElement('div');reader.id='v2159Prompt';reader.hidden=true;reader.innerHTML='<div id="v2159PromptRead" tabindex="0" aria-label="Sprechertext"></div><div class="v2159-prompt-actions"><button type="button" id="v2159PromptPlay">Start</button><button type="button" id="v2159PromptReset">↺ Anfang</button><button type="button" id="v2159PromptHide" aria-label="Teleprompter ausblenden">✕</button></div>';
     frame.append(reader);
     const promptToggle=document.createElement('button');promptToggle.type='button';promptToggle.id='v2159PromptToggle';promptToggle.textContent='Aa Textlauf';promptToggle.setAttribute('aria-pressed','false');top.prepend(promptToggle);
-    function enablePrompt(){prompt.enabled=true;panel.hidden=true;byId('v2151SettingsToggle').setAttribute('aria-expanded','false');syncPrompt();if(!byId('v2159PromptText').value.trim()){panel.hidden=false;byId('v2151SettingsToggle').setAttribute('aria-expanded','true');config.open=true;byId('v2159PromptText').focus();}}
-    promptToggle.addEventListener('click',()=>{if(prompt.enabled){prompt.enabled=false;syncPrompt();}else enablePrompt();});
+    function enablePrompt(){prompt.enabled=true;byId('v2159PromptRead').textContent=byId('v2159PromptText').value;panel.hidden=true;byId('v2151SettingsToggle').setAttribute('aria-expanded','false');syncPrompt();if(!byId('v2159PromptText').value.trim()){panel.hidden=false;byId('v2151SettingsToggle').setAttribute('aria-expanded','true');config.open=true;byId('v2159PromptText').focus();}}
+    promptToggle.addEventListener('click',()=>{if(prompt.enabled && !byId('v2159Prompt').hidden && panel.hidden){prompt.enabled=false;syncPrompt();}else{panel.hidden=false;config.open=true;byId('v2151SettingsToggle').setAttribute('aria-expanded','true');config.scrollIntoView({block:'nearest'});byId('v2159PromptText').focus();}});
     byId('v2159PromptEnable').addEventListener('click',enablePrompt);
     byId('v2159PromptHide').addEventListener('click',()=>{prompt.enabled=false;syncPrompt();});
     byId('v2159PromptPlay').addEventListener('click',()=>{if(prompt.running)pausePrompt();else startPrompt();});

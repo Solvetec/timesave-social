@@ -277,6 +277,8 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
         ]
         proc = _run_ffmpeg(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=180)
         log = (proc.stderr or b'').decode('utf-8', errors='replace')
+        if proc.returncode:
+            raise RuntimeError('Stille-Erkennung konnte nicht abgeschlossen werden.')
         if 'Audio:' not in log:
             raise RuntimeError('Dieses Video enthält keine Tonspur für die Stille-Erkennung.')
 
@@ -302,7 +304,7 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
         for s_start, s_end in silences:
             k_start = max(0.0, cursor - padding)
             k_end = min(duration, s_start + padding)
-            if k_end - k_start >= 0.18:
+            if s_start - cursor >= 0.18 and k_end - k_start >= 0.18:
                 raw_keep.append((k_start, k_end))
             cursor = s_end
         if duration - cursor >= 0.18:
