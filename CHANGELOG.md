@@ -1,3 +1,9 @@
+## V22.36 – Systemüberwachung
+
+- Inhaberstatus zeigt Linux-cgroup-v2-RAM, CPU relativ zum Containerlimit und Prozess-RSS an.
+- Keine zusätzliche Abfrage oder Abhängigkeit; fehlende Messwerte werden als nicht verfügbar angezeigt.
+- Keine neuen Konfigurationsvariablen.
+
 ## V22.35 – Browser und Mehrbenutzerbetrieb
 
 - Adaptive Kalenderabfragen: 3 Sekunden bei aktiven Aufträgen, 15 Sekunden im Leerlauf, 30 Sekunden nach Fehlern; keine Abfragen offline oder im Hintergrund.

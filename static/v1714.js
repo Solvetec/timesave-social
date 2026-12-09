@@ -39,6 +39,14 @@ async function v1714CloudRefresh() {
         const op = diag.operations?.[key];
         statusBox.innerHTML += `<br>${esc(label)}: ${esc(op ? (states[op.state] || 'Unbekannt') + ' · ' + new Date(op.at).toLocaleString() : 'Noch nicht ausgeführt')}`;
       }
+      const resources = rt.resource_diagnostics;
+      if (resources) {
+        const mib = value => Number.isFinite(value) ? (value / 1048576).toFixed(1) + ' MiB' : 'nicht verfügbar';
+        const pct = value => Number.isFinite(value) ? value.toFixed(1) + ' %' : 'noch nicht messbar';
+        statusBox.innerHTML += `<br><strong>Container-RAM:</strong> ${mib(resources.memory_bytes)} / ${mib(resources.memory_limit_bytes)} (${pct(resources.memory_percent)})`;
+        statusBox.innerHTML += `<br><strong>Container-CPU (relativ zum Tariflimit):</strong> ${pct(resources.cpu_percent)}`;
+        statusBox.innerHTML += `<br><strong>App-Prozess RAM:</strong> ${mib(resources.process_rss_bytes)}<br><small>Momentaufnahme bei Statusaktualisierung; CPU benötigt zwei Messungen im Abstand von mindestens einer Sekunde.</small>`;
+      }
       if (rt.storage_diagnostics) statusBox.innerHTML += `<br><strong>Freier Dateisystemspeicher:</strong> ${(rt.storage_diagnostics.free_bytes / 1073741824).toFixed(2)} GiB (keine Aussage zur Dauerhaftigkeit)`;
     }
     const toggle = $('v1718PublishingToggle');
