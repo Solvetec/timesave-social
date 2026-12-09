@@ -1,3 +1,8 @@
+## V22.23 – Öffentliche Produktwebseite
+
+- Öffentliche Startseite mit Funktionsübersicht, Starter und Plattformstatus. App unter /login und /dashboard; bestehende Einladungs- und Zahlungsrücklinks bleiben kompatibel. PWA startet im App-Bereich.
+- Anbieterinformationen nutzen vorhandene Kontaktkonfiguration; vollständiges Impressum und Freigaben sind noch zu prüfen.
+
 ## V22.22 – TikTok Direct Post: individuelle Freigabe und Videodauer
 
 - Keine implizite Sichtbarkeitsauswahl für Direct Post.

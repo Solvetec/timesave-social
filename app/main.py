@@ -2883,7 +2883,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.22',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.23',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -2901,14 +2901,29 @@ async def security_headers_middleware(request, call_next):
     response.headers.setdefault('X-Content-Type-Options', 'nosniff')
     response.headers.setdefault('Referrer-Policy', 'no-referrer')
     response.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
-    if path == '' or path.startswith(('/api/', '/oauth/', '/legal/')):
+    if path in ('', '/login', '/dashboard', '/contact') or path.startswith(('/api/', '/oauth/', '/legal/')):
         response.headers.setdefault('Cache-Control', 'no-store')
     return response
 app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')
 
 @app.get('/')
-async def home():
+async def home(request: Request):
+    # Preserve existing invitation and payment-return URLs, including old bookmarks.
+    if any(key in request.query_params for key in ('invite', 'stripe_return', 'paypal_return')):
+        return FileResponse(ROOT/'static'/'index.html')
+    return FileResponse(ROOT/'static'/'website.html')
+
+@app.get('/login', include_in_schema=False)
+@app.get('/dashboard', include_in_schema=False)
+async def application_shell():
     return FileResponse(ROOT/'static'/'index.html')
+
+@app.get('/contact', include_in_schema=False)
+def public_contact():
+    import html
+    operator = html.escape(_ts_env('OPERATOR_NAME') or 'Solvetec')
+    mail = html.escape(_ts_env('CONTACT_EMAIL') or 'support@rm-solvetec.de')
+    return _legal_shell('Kontakt und Anbieterinformationen', f'<p><strong>TimeSave Social by {operator}</strong></p><p>Fragen zur Anwendung, zum Konto oder zum Datenschutz: <a href="mailto:{mail}">{mail}</a>.</p><p>Bitte sende keine Passwörter, Zugriffstokens oder Bestätigungscodes.</p>')
 
 @app.get('/api/config', dependencies=[Depends(require_owner)])
 def get_config():
@@ -3743,7 +3758,7 @@ def callback_page(success,detail):
     import html
     return HTMLResponse('<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TimeSave Social · Kontoverbindung</title><style>body{font-family:system-ui;max-width:720px;margin:10vh auto;background:#f7f2ff;padding:25px}h1{color:#6541a0}</style>'
        +'<h1>'+('✅ Verbindung abgeschlossen' if success else '⚠️ Verbindung nicht abgeschlossen')+'</h1>'
-       +'<p>'+html.escape(detail)+'</p><p>Du kannst dieses Fenster schließen. TimeSave Social aktualisiert den Kontostatus anschließend automatisch.</p><p><a href="'+html.escape(public_base() or '/', quote=True)+'">Zurück zu TimeSave Social</a></p></html>')
+       +'<p>'+html.escape(detail)+'</p><p>Du kannst dieses Fenster schließen. TimeSave Social aktualisiert den Kontostatus anschließend automatisch.</p><p><a href="'+html.escape((public_base() or '').rstrip('/') + '/login', quote=True)+'">Zurück zu TimeSave Social</a></p></html>')
 
 @app.get('/oauth/{provider}/callback')
 @app.get('/api/{provider}/callback')
@@ -5990,8 +6005,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.22').strip()[:64],
-        'version': '22.22',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.23').strip()[:64],
+        'version': '22.23',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6665,11 +6680,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.22">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.23">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.22" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.23" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
     )
 
 

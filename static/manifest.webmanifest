@@ -3,7 +3,7 @@
   "short_name": "TimeSave Social",
   "description": "Social-Media-Beiträge, Videos und Fotos vorbereiten, planen und veröffentlichen.",
   "lang": "de",
-  "start_url": "/",
+  "start_url": "/login",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
@@ -28,5 +28,6 @@
       "type": "image/png",
       "purpose": "maskable"
     }
-  ]
+  ],
+  "id": "/"
 }
