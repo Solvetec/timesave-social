@@ -1,4 +1,6 @@
-import tempfile, unittest, time, json
+import tempfile, unittest, time, json, sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from unittest.mock import patch
 from fastapi import FastAPI, HTTPException
@@ -13,8 +15,16 @@ class PreviewTest(unittest.TestCase):
                 if (ident,owner)!=('one','alice'): raise HTTPException(404)
                 return {'filename':path.name,'mime':'video/mp4'}
             api=FastAPI(); api.add_api_route('/api/media/{ident}/preview-stream',main.media_preview_stream,methods=['GET'])
-            with patch.object(main,'MEDIA',Path(td)),patch.object(main,'media_row',side_effect=lookup):
-                url=main.media_preview_ticket('one',{'id':'alice'})['url']
+            db=sqlite3.connect(':memory:',check_same_thread=False); db.row_factory=sqlite3.Row
+            self.addCleanup(db.close)
+            db.executescript("CREATE TABLE users(id TEXT,active INTEGER); CREATE TABLE user_sessions(token_hash TEXT,user_id TEXT,expires_at TEXT); INSERT INTO users VALUES ('alice',1);")
+            expiry=(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat()
+            db.execute('INSERT INTO user_sessions VALUES(?,?,?)',('session-a','alice',expiry)); db.commit()
+            @contextmanager
+            def conn():
+                yield db
+            with patch.object(main,'MEDIA',Path(td)),patch.object(main,'media_row',side_effect=lookup),patch.object(main,'dbconn',conn):
+                url=main.media_preview_ticket('one',{'id':'alice','token_hash':'session-a'})['url']
                 client=TestClient(api)
                 response=client.get(url,headers={'Range':'bytes=10-19'})
                 self.assertEqual(response.status_code,206)
@@ -22,9 +32,17 @@ class PreviewTest(unittest.TestCase):
                 self.assertEqual(response.headers['cache-control'],'private, no-store')
                 self.assertEqual(client.get(url.replace('/one/','/two/')).status_code,403)
                 self.assertEqual(client.get(url.replace('ticket=g','ticket=x',1)).status_code,403)
-                expired=main.CIPHER.encrypt_at_time(json.dumps(['studio-preview-v1','alice','one']).encode(),int(time.time())-7201).decode()
+                expired=main.CIPHER.encrypt_at_time(json.dumps(['studio-preview-v2','alice','one','session-a']).encode(),int(time.time())-7201).decode()
                 self.assertEqual(client.get('/api/media/one/preview-stream',params={'ticket':expired}).status_code,403)
-                with self.assertRaises(HTTPException): main.media_preview_ticket('one',{'id':'bob'})
+                with self.assertRaises(HTTPException): main.media_preview_ticket('one',{'id':'bob','token_hash':'session-b'})
+                db.execute('UPDATE users SET active=0'); db.commit()
+                self.assertEqual(client.get(url).status_code,403)
+                db.execute('UPDATE users SET active=1'); db.commit()
+                self.assertEqual(client.get(url).status_code,200)
+                db.execute('DELETE FROM user_sessions'); db.commit()
+                self.assertEqual(client.get(url,headers={'Range':'bytes=10-19'}).status_code,403)
+                legacy=main.CIPHER.encrypt(json.dumps(['studio-preview-v1','alice','one']).encode()).decode()
+                self.assertEqual(client.get('/api/media/one/preview-stream',params={'ticket':legacy}).status_code,403)
 
     def test_thumbnail_concurrent_cache_and_missing_original(self):
         from concurrent.futures import ThreadPoolExecutor

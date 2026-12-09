@@ -459,3 +459,7 @@ Mehrfach dieselbe Datei auswählen, kurze MP4 prüfen, Medien herunterladen und 
 
 ### V21.71 Kontosicherheit
 Mit zwei Browsern am selben Testkonto anmelden, Passwort ändern, zweite Sitzung prüfen (401 erwartet), aktuelle Sitzung bleibt aktiv. Rollenwechsel eines separaten Testkontos prüfen. Einladungscode darf nur einmal erfolgreich genutzt werden. Keine neuen Variablen.
+
+
+### V21.72 – Vorschau-Sicherheit
+Keine neuen Variablen oder DB-Migrationen. Nach dem Deployment Browser neu laden und Video erneut auswählen. Mit zwei normalen Testanmeldungen prüfen, dass nach Passwortwechsel die alte Sitzung keine neuen Video-Teilabrufe mehr erhält. Direkter ADMIN_TOKEN-Zugang bleibt schlüsselgebunden.

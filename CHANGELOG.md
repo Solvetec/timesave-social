@@ -1,3 +1,10 @@
+## V21.72 – Sitzungsschutz für Videovorschauen
+
+- Neue verschlüsselte Vorschautickets sind an die ausstellende Anmeldung und das einzelne Medium gebunden. Jeder neue Abruf (auch HTTP Range) prüft die Sitzung und den aktiven Kontostatus.
+- Alte V1-Tickets werden abgelehnt; nach dem Update Medium erneut öffnen. Direkt per ADMIN_TOKEN ausgestellte Inhabertickets sind an den aktuellen Schlüssel gebunden und laufen nach zwei Stunden ab; sie sind nicht durch gewöhnlichen Logout widerrufbar. Bereits ausgelieferte Daten oder laufende Antworten können nicht zurückgerufen werden.
+- 90 Python-Tests erfolgreich, einschließlich HTTP Range, Manipulation, Ablauf, Kontodeaktivierung und Sitzungswiderruf. PostgreSQL-/Render-Praxistest offen. Pro Abruf entsteht eine zusätzliche Sitzungsabfrage.
+- Keine Änderung an Stripe, Tarifrechten, KI-Status oder Social-Media-Anbindungen.
+
 ## V21.71 – Kontosicherheit
 
 - Passwortwechsel beendet andere Sitzungen, behält die aktuelle Sitzung. Gleichzeitige Passwortänderungen werden abgefangen.

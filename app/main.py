@@ -4736,17 +4736,33 @@ def media_preview_ticket(ident: str, user: dict = Depends(current_user)):
     media = media_row(ident, user['id'])
     if media['mime'] != 'video/mp4' or not (MEDIA / media['filename']).is_file():
         raise HTTPException(404, 'Video nicht verfügbar.')
-    ticket = CIPHER.encrypt(json.dumps(['studio-preview-v1', user['id'], ident]).encode()).decode()
+    session_hash = user.get('token_hash')
+    if not session_hash:
+        if user['id'] != 'owner' or user.get('auth_type') != 'admin_token' or not ADMIN_TOKEN:
+            raise HTTPException(403, 'Keine gültige Vorschau-Anmeldung.')
+        session_hash = _admin_session_owner()
+    ticket = CIPHER.encrypt(json.dumps(['studio-preview-v2', user['id'], ident, session_hash]).encode()).decode()
     return {'url': f'/api/media/{ident}/preview-stream?ticket={ticket}'}
 
 @app.get('/api/media/{ident}/preview-stream')
 def media_preview_stream(ident: str, ticket: str):
     try:
-        purpose, owner, media_id = json.loads(CIPHER.decrypt(ticket.encode(), ttl=7200))
-        if purpose != 'studio-preview-v1' or media_id != ident or not isinstance(owner, str):
+        purpose, owner, media_id, session_hash = json.loads(CIPHER.decrypt(ticket.encode(), ttl=7200))
+        if purpose != 'studio-preview-v2' or media_id != ident or not isinstance(owner, str) or not isinstance(session_hash, str):
             raise ValueError('invalid scope')
     except Exception:
         raise HTTPException(403, 'Videovorschau abgelaufen. Bitte erneut öffnen.') from None
+    # Validate the issuing session on every new request, including HTTP ranges.
+    # Direct owner-key tickets are tied to the configured key, not a DB session.
+    direct_owner = owner == 'owner' and bool(ADMIN_TOKEN) and secrets.compare_digest(session_hash, _admin_session_owner())
+    if not direct_owner:
+        with dbconn() as db:
+            if owner == 'owner' and ADMIN_TOKEN:
+                row = db.execute('SELECT expires_at FROM user_sessions WHERE token_hash=? AND user_id=?', (session_hash, _admin_session_owner())).fetchone()
+            else:
+                row = db.execute('SELECT s.expires_at FROM user_sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.user_id=? AND u.active=1', (session_hash, owner)).fetchone()
+        if not row or (_parse_utc(row['expires_at']) or datetime.min.replace(tzinfo=timezone.utc)) <= datetime.now(timezone.utc):
+            raise HTTPException(403, 'Anmeldung beendet. Bitte Videovorschau erneut öffnen.')
     media = media_row(ident, owner)
     path = MEDIA / media['filename']
     if media['mime'] != 'video/mp4' or not path.is_file():
@@ -5600,7 +5616,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '21.71',
+        'version': '21.72',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
