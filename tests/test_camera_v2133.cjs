@@ -105,3 +105,19 @@ console.log('11 focus coordinate cases passed');
  assert.equal(calls[0].deviceId.exact,'usb');assert.equal(calls[1].deviceId.exact,'usb');assert.equal(calls[1].noiseSuppression,undefined);
  console.log('Microphone enhancement and device-preserving fallback passed');
 })().catch(err=>{console.error(err);process.exitCode=1;});
+
+// Verify the actual chunk accounting without allocating hundreds of MB.
+{
+ const c={window:{addEventListener(){}},document:{readyState:'loading',addEventListener(){}}};
+ vm.createContext(c);vm.runInContext(code.replace('focusPoint };','focusPoint, captureChunk, RECORDING_SOFT_LIMIT };'),c);
+ const {captureChunk,RECORDING_SOFT_LIMIT}=c.testCamera;
+ const b={chunks:[],bytes:0};
+ assert.equal(captureChunk(b,{size:0}),false);
+ assert.equal(b.chunks.length,0);
+ assert.equal(captureChunk(b,{size:RECORDING_SOFT_LIMIT-1}),false);
+ assert.equal(captureChunk(b,{size:1}),true);
+ assert.equal(captureChunk(b,{size:7}),true);
+ assert.equal(b.bytes,RECORDING_SOFT_LIMIT+7);
+ assert.equal(b.chunks.length,3);
+ console.log('Recording chunk accounting and soft limit passed');
+}

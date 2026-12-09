@@ -823,12 +823,21 @@
     return '';
   }
 
+  // Soft limit: stop cleanly before very large in-memory recordings overwhelm mobile browsers.
+  const RECORDING_SOFT_LIMIT = 256 * 1024 * 1024;
+  function captureChunk(buffer, data) {
+    if (!data || !data.size) return false;
+    buffer.chunks.push(data);
+    buffer.bytes += data.size;
+    return buffer.bytes >= RECORDING_SOFT_LIMIT;
+  }
+
   async function startVideoRecording() {
     if (!camState.stream || camState.recording || camState.busy || camState.countingDown || camState.opening || camState.pendingFile) return;
     if (typeof MediaRecorder === 'undefined') { notify('Dieser Browser unterstützt keine direkte Video-Aufnahme.', true); return; }
     const generation = camState.generation;
     const ok = await runCountdownIfNeeded();
-    if (!ok || generation !== camState.generation || !camState.stream) return;
+    if (!ok || generation !== camState.generation || !camState.stream || camState.recording || camState.recorder || camState.busy || camState.pendingFile) return;
 
     const vid = byId('v197CamVideo');
     const canvas = document.createElement('canvas');
@@ -859,7 +868,8 @@
       }, 33);
     }
 
-    const chunks = [];
+    const buffer = {chunks: [], bytes: 0};
+    let limitReached = false;
     const mimeType = pickRecorderMime();
     let rec;
     let cleaned = false;
@@ -878,7 +888,13 @@
     try { rec = new MediaRecorder(recordStream, { ...(mimeType ? {mimeType} : {}), videoBitsPerSecond: camState.quality === 'fhd' ? 6500000 : 3000000, audioBitsPerSecond: 128000 }); }
     catch (_) { try { rec = new MediaRecorder(recordStream); } catch (e) { cleanup(); notify('Aufnahme nicht verfügbar: ' + e.message, true); return; } }
     camState.recorder = rec;
-    rec.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+    rec.ondataavailable = (ev) => {
+      if (generation !== camState.generation || camState.recorder !== rec) return;
+      if (captureChunk(buffer, ev.data) && !limitReached && rec.state !== 'inactive') {
+        limitReached = true;
+        stopVideoRecording();
+      }
+    };
     rec.onstop = async () => {
       cleanup();
       if (generation !== camState.generation || camState.recorder !== rec) return;
@@ -886,15 +902,18 @@
       camState.recorder = null;
       camState.recording = false;
       syncCamUi();
-      if (!chunks.length) { notify('Keine Videodaten aufgenommen. Bitte erneut versuchen.', true); return; }
+      if (!buffer.chunks.length) { notify('Keine Videodaten aufgenommen. Bitte erneut versuchen.', true); return; }
       const finalMime = rec.mimeType || mimeType || 'video/webm';
       const ext = finalMime.includes('mp4') ? 'mp4' : 'webm';
-      const blob = new Blob(chunks, { type: finalMime });
+      const blob = new Blob(buffer.chunks, { type: finalMime });
+      buffer.chunks.length = 0;
+      buffer.bytes = 0;
       const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
       const file = new File([blob], 'kamera-video-' + ts + '.' + ext, { type: finalMime });
       reviewCapture(file, 'video');
+      if (limitReached) notify('Aufnahme am Speicherlimit beendet. Du kannst das Video jetzt prüfen und speichern.');
     };
-    rec.onerror = () => { rec.onstop=null; cleanup(); if (generation !== camState.generation || camState.recorder !== rec) return; pausePrompt(); camState.recorder = null; camState.recording = false; syncCamUi(); notify('Aufnahmefehler – bitte erneut versuchen.', true); };
+    rec.onerror = () => { buffer.chunks.length = 0; buffer.bytes = 0; rec.ondataavailable=null; rec.onstop=null; cleanup(); if (generation !== camState.generation || camState.recorder !== rec) return; pausePrompt(); camState.recorder = null; camState.recording = false; syncCamUi(); notify('Aufnahmefehler – bitte erneut versuchen.', true); };
     try { rec.start(1000); } catch (e) { cleanup(); camState.recorder = null; notify('Aufnahme konnte nicht gestartet werden.', true); return; }
     camState.recording = true;
     if(prompt.enabled && byId('v2159PromptAuto')?.checked) {resetPrompt();startPrompt();}

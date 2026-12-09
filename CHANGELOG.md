@@ -1,3 +1,9 @@
+## V21.91 – Kamera: längere Aufnahmen
+
+- Weiches Aufnahmelimit von 256 MiB mit regulärem Abschluss und Vorschau; letzte Datenblöcke bleiben erhalten.
+- Veraltete Recorder-Daten werden ignoriert, doppelte Aufnahmestarts nach Countdown abgefangen.
+- Referenzen auf Videoblöcke nach Erstellung der Vorschau bzw. bei Aufnahmefehler freigeben. Kein garantiertes RAM-Limit; echte Geräte noch zu testen.
+
 ## V21.90 – Kamera und Ton
 
 - Mikrofon: bevorzugte Echounterdrückung, Rauschunterdrückung und automatische Pegelregelung; Rückfall auf bisherige Einstellungen bei nicht erfüllbaren Bedingungen. Gerätewahl bleibt erhalten.
