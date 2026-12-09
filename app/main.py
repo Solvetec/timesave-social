@@ -5691,7 +5691,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '21.76',
+        'version': '21.77',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,

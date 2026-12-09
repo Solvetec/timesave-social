@@ -306,7 +306,8 @@ $('v9VideoFormat')?.addEventListener('change', v177PaintOverlay);
 const v177PrevChooseSource = v9ChooseVideoSource;
 v9ChooseVideoSource = async function() {
   const id = $('v9VideoSource')?.value;
-  if (id && id === v9LoadedSource && v9VideoPreviewURL) { v177PaintOverlay(); return; }
+  if (id && id === v9LoadedSource && v9VideoPreviewURL && v9PreviewAuth===auth) { v177PaintOverlay(); return; }
+  if(id && v9PreviewRequest && id===v9PendingSource && v9PreviewAuth===auth)return;
   const item = media.find(m => m.id === id);
   v177State.isVideo = item?.mime === 'video/mp4';
   v177PaintKey = null;

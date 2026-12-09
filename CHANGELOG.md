@@ -1,3 +1,9 @@
+## V21.77 – Live-Vorschau
+
+- Doppelte Vorschauanfragen für dieselbe Quelle und Anmeldung unterdrücken, ohne Zeitleiste zurückzusetzen.
+- Veraltete Antworten nach Medien- oder Anmeldungswechsel verwerfen; fehlgeschlagene Anfragen erneut zulassen.
+- 94 Python-Tests und vier neue simulierte Vorschautests erfolgreich. Echte Browser- und Render-Tests offen.
+
 ## V21.76 – Backup-Zugriffsschutz
 
 - Vollständige Sicherungen und Migrationsimporte ausschließlich für die Inhaber-Anmeldung (ADMIN_TOKEN oder zugehörige Sitzung); normale Administratorrollen erhalten keinen Zugriff.
