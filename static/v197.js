@@ -528,7 +528,7 @@
   async function permitCapture(mode) {
     const feature = mode === 'video' ? 'camera_video' : 'core';
     if (await window.tsCheckFeature?.(feature)) return true;
-    notify(mode === 'video' ? 'Direkte Videoaufnahme benötigt ein aktives Pro- oder Business-Abo.' : 'Kamera benötigt ein aktives Abonnement.', true);
+    notify(mode === 'video' ? 'Direkte Videoaufnahme benötigt ein aktives Abonnement mit Aufnahmeberechtigung.' : 'Kamera benötigt ein aktives Abonnement.', true);
     return false;
   }
   window.addEventListener('ts-access-change', () => {

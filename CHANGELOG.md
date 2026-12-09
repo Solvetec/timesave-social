@@ -1,3 +1,7 @@
+## V22.18 – Starter-Videoaufnahme
+- Videoaufnahme auch im aktiven Starter-Abo freigegeben; Abo-Pflicht und serverseitige Upload-Prüfung bleiben aktiv.
+- Kamerahinweise und Cache-Version aktualisiert. Keine neuen Render-Variablen.
+
 ## V22.17
 - Verbindliche Abo-Prüfung, separater Kamera-Videotarif und UI-Sperren.
 

@@ -3455,7 +3455,7 @@ html[data-theme="dark"] #storykit .v175-daybtn.selected{border-color:#d4b8ff!imp
 #accounts > .card:not(#v189AccountOverview) .row button{white-space:normal;max-width:100%}
 @media(max-width:600px){#accounts .ts-connection-nav{grid-template-columns:repeat(2,minmax(0,1fr))}#accounts #connectionCards{grid-template-columns:minmax(0,1fr)}#accounts .ts-linked-account .row{width:100%}#accounts .ts-linked-account .row button{flex:1 1 90px}#accounts .ts-connection-heading>button{width:100%}}
 
-/* V22.17: subscription UI gates; server remains authoritative. */
+/* V22.18: subscription UI gates; server remains authoritative. */
 .ts-no-core #v197CameraStudio, .ts-no-core #v197ComposerDirectStrip,
 .ts-no-core .nav[data-pane="publish"], .ts-no-core .nav[data-pane="studio"],
 .ts-no-core .nav[data-pane="storykit"],

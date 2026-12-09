@@ -1,4 +1,4 @@
-## V22.17 – Verbindliche Abo-Prüfung
+## V22.18 – Verbindliche Abo-Prüfung
 Die Abo-Prüfung ist nicht mehr abschaltbar. Nur der authentifizierte Inhaber ist ausgenommen. Starter behält Upload und Editor, direkte Videoaufnahme ist Pro/Business vorbehalten. Die Zahlungsintegration bleibt Sandbox-only. Eigene Daten und Kündigung bleiben erreichbar. Ältere Hinweise zur optionalen Rechteprüfung sind überholt.
 
 ## V22.04 – Manuelle Passwortwiederherstellung
