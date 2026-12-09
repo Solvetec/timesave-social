@@ -14,12 +14,16 @@ function v1724ApplyPreviewTransform() {
     vid.volume = Math.min(1, vol / 100);
     if (typeof v2149UpdateMix === "function" && v2149Ready) v2149UpdateMix();
   }
-  const transforms = [];
-  if (rot) transforms.push('rotate(' + rot + 'deg)');
-  if (mirror) transforms.push('scaleX(-1)');
-  const tf = transforms.join(' ') || 'none';
-  if ($('v9PreviewVideo')) $('v9PreviewVideo').style.transform = tf;
-  if ($('v9PreviewImage')) $('v9PreviewImage').style.transform = tf;
+  const swapped = Math.abs(rot % 180) === 90;
+  for (const el of [$('v9PreviewVideo'), $('v9PreviewImage')]) {
+    if (!el) continue;
+    el.style.inset = 'auto';
+    el.style.left = '50%';
+    el.style.top = '50%';
+    el.style.width = swapped ? '100cqh' : '100%';
+    el.style.height = swapped ? '100cqw' : '100%';
+    el.style.transform = `translate(-50%, -50%) scaleX(${mirror ? -1 : 1}) rotate(${rot}deg)`;
+  }
   if ($('v1724EditorInfo') && v177State?.isVideo && v177State.duration > 0) {
     const outSec = Math.round((v177ClipLength() / speed) * 10) / 10;
     $('v1724EditorInfo').textContent = 'Original: ' + v177FmtClock(v177State.duration) + ' · Bei ' + speed + '× Tempo ca. ' + v177FmtClock(outSec) + ' Ausgabelänge.';

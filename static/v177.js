@@ -214,6 +214,10 @@ function v177PaintOverlay() {
   }
   if (key === v177PaintKey) {updateOpacity();return;}
   v177PaintKey = key;
+  const ratio = String(({story:9/16,portrait:4/5,square:1,landscape:16/9})[fmt] || 9/16);
+  frame.style.setProperty('--preview-ratio', ratio);
+  frame.style.aspectRatio = ratio;
+  frame.closest('.v2137-stage')?.style.setProperty('--preview-ratio', ratio);
   frame.classList.toggle('square', fmt === 'square');
   frame.classList.toggle('portrait', fmt === 'portrait');
   frame.classList.toggle('landscape', fmt === 'landscape');
@@ -257,8 +261,12 @@ function v177PaintOverlay() {
     overlay.style.top = (active.y_pct ?? 50) + '%';
     overlay.style.right = 'auto';
     overlay.style.bottom = 'auto';
-    overlay.style.width = '84%';
-    overlay.style.transform = 'translate(-50%, -50%) scale(' + ((active.text_scale ?? 100) / 100) + ')';
+    const scale = (active.text_scale ?? 100) / 100;
+    overlay.style.left = Math.max(47, Math.min(53, active.x_pct ?? 50)) + '%';
+    overlay.style.width = '88%';
+    overlay.style.transform = 'translate(-50%, -50%)';
+    titleEl.style.fontSize = (5.6 * scale) + 'cqw';
+    subtitleEl.style.fontSize = (5.6 * .68 * scale) + 'cqw';
     const alpha = Math.max(0, Math.min(1, (active.box_opacity ?? 78) / 100));
     const bHex = (active.box_color || '#0f1b33').replace('#', '');
     const br = Number.isFinite(parseInt(bHex.slice(0, 2), 16)) ? parseInt(bHex.slice(0, 2), 16) : 15;

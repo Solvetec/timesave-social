@@ -1,3 +1,9 @@
+## V21.93 – Vorschau und Exportgeometrie
+
+- Seitenverhältnis explizit am Vorschaucontainer setzen. Drehung um 90/270 Grad berücksichtigt vertauschte Abmessungen; Spiegelung nach Drehung wie im Export.
+- Textgröße relativ zur Ausgabebreite, horizontale Begrenzung analog zum Export. Browser-Schriftarten, vertikale Begrenzung, Blur und Farbfilter bleiben Annäherungen.
+- Keine Tarifänderung. Echte Browsertests stehen aus.
+
 ## V21.92 – Video-Zeitleiste
 
 - Einheitliche Sprunglogik für Schieberegler, Tasten und Tastatur; Prüfung von Medium, Sitzung und Dauer.
