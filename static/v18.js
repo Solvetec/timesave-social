@@ -184,6 +184,8 @@ async function v18SyncCurrentUser() {
     $('v2219DeletionConfirm').value = '';
     $('v2219DeletionStatus').textContent = '';
     $('v2219DeletionForm').hidden = true;
+    $('v2229CancelDeletionForm').hidden = true;
+    $('v2229CancelPassword').value = '';
     if (!$('v2219DeletionBox').hidden) v2219LoadDeletion(me.id);
   }
   return me;
@@ -473,6 +475,7 @@ async function v2219LoadDeletion(uid) {
 function v2219ShowDeletion(data) {
   $('v2219DeletionStatus').textContent = data.requested_at ? 'Löschanfrage eingegangen: ' + new Date(data.requested_at).toLocaleString('de-DE') : 'Keine offene Löschanfrage.';
   $('v2219DeletionForm').hidden = !!data.requested_at;
+  $('v2229CancelDeletionForm').hidden = !data.requested_at || !!data.prepared_at;
 }
 async function v2219RequestDeletion(event) {
   event.preventDefault();
@@ -493,13 +496,26 @@ async function v2219RequestDeletion(event) {
   }
 }
 
+async function v2229CancelDeletion(event) {
+  event.preventDefault();
+  const uid = v18CurrentUser?.id, auth = session;
+  const form = $('v2229CancelDeletionForm'), button = form.querySelector('button');
+  if (!uid || uid === 'owner' || button.disabled) return;
+  button.disabled = true;
+  try {
+    const data = await json('/api/auth/deletion-cancel', {password: $('v2229CancelPassword').value});
+    if (auth === session && v18CurrentUser?.id === uid) { v2219ShowDeletion(data); toast('Löschanfrage zurückgezogen.'); }
+  } catch(e) { if (auth === session && v18CurrentUser?.id === uid) toast(e.message,true); }
+  finally { $('v2229CancelPassword').value = ''; button.disabled = false; }
+}
+
 async function v2220DeletionCheck(uid) {
   try {
     const path = '/api/admin/users/' + encodeURIComponent(uid);
     const d = await api(path + '/deletion-check');
     if (v18CurrentUser?.id !== 'owner') return;
     const c = d.counts;
-    const details = `Medien: ${c.media} (Cloud: ${c.cloud_media})\nEntwürfe: ${c.drafts}, Designs: ${c.designs}\nVerbindungen: ${c.connections}\nGeplant: ${c.pending_jobs}, laufend/Bestätigung offen: ${c.inflight_jobs}\nAbonnementdatensätze: ${c.billing_subscriptions}, Stripe-Zugänge: ${c.billing_stripe_access}, Zahlungsereignisse: ${c.billing_payment_events}\nStripe-Pilot: ${c.billing_stripe_pilot}, Checkout-Vorgänge: ${c.billing_native_intents}, Tarifwechsel: ${c.billing_plan_changes}\n\nAbrechnung, externe Berechtigungen und Dateien separat prüfen.`;
+    const details = `Medien: ${c.media} (Cloud: ${c.cloud_media})\nEntwürfe: ${c.drafts}, Designs: ${c.designs}\nVerbindungen: ${c.connections}\nGeplant: ${c.pending_jobs}, laufend/Bestätigung offen: ${c.inflight_jobs}\nAbonnementdatensätze: ${c.billing_subscriptions}, Stripe-Zugänge: ${c.billing_stripe_access}, Zahlungsereignisse: ${c.billing_payment_events}\nStripe-Pilot: ${c.billing_stripe_pilot}, Checkout-Vorgänge: ${c.billing_native_intents}, Tarifwechsel: ${c.billing_plan_changes}\n\nWeitere Abrechnungsdatensätze: ${c.billing_stripe_events + c.billing_upgrade_orders + c.billing_upgrade_refunds + c.billing_regular_refunds + c.billing_checkout_guard}\nKontoeinstellungen: ${c.user_prefs}, Meta-Sitzungen: ${c.meta_sessions}, OAuth-Vorgänge: ${c.oauth_states}, App-Sitzungen: ${c.user_sessions}\nAbrechnung, externe Berechtigungen und Dateien separat prüfen.`;
     if (d.prepared_at || c.inflight_jobs) { alert(details + '\n' + (d.prepared_at ? 'Konto bereits vorbereitet.' : 'Laufende Veröffentlichungen zuerst prüfen.')); return; }
     if (!confirm(details + '\n\nKonto sperren, Sitzungen beenden und geplante Beiträge stornieren? Keine endgültige Löschung.')) return;
     const confirmation = prompt('Zur Bestätigung VORBEREITEN eingeben.');

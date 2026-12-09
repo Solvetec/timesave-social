@@ -1,3 +1,8 @@
+## V22.29 – Datenschutz: Widerruf offener Löschanfragen und erweiterte Löschprüfung
+
+- Passwortgeschütztes Zurückziehen vor Löschvorbereitung.
+- Erweiterte Bestandsprüfung; keine automatische endgültige Löschung.
+
 ## V22.28 – Google / YouTube Production-Vorbereitung
 
 - Separate optionale Google-OAuth-Origin, HTTPS-Prüfung vor State-Erstellung, Web-Callback-Hinweise und Freigabecheckliste.
