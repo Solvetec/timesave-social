@@ -1,3 +1,7 @@
+## V22.11 – Veröffentlichungswarteschlange
+
+Fällige Aufträge werden in Seiten zu 100 gelesen. Blockierte Serienkarten verbrauchen kein Versandkontingent mehr; maximal 100 tatsächliche Übernahmen pro Durchlauf. Cloud-Freigabe wird vor jeder weiteren Übernahme geprüft. Wecksignal während eines Durchlaufs bleibt bis zum nächsten Durchlauf erhalten. Keine neuen Render-Variablen.
+
 ## V22.10 – Videoexport und Ressourcen
 
 Medienprüfungen teilen sich das vorhandene Encoder-Limit; hohe Bildraten werden vor aufwendigen Studiofiltern auf 25 fps normalisiert. Export meldet Encoder-Wartezeit und Finalisierung; Fehlerdiagnose liest maximal 64 KiB. Keine neuen Render-Variablen.

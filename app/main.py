@@ -2447,17 +2447,39 @@ async def process_due():
         await _process_due_unlocked()
 
 
+def _due_job_ids(cutoff):
+    """Scan due jobs in bounded pages, including past blocked story entries."""
+    cursor = None
+    while True:
+        params = (cutoff, cutoff)
+        after = ''
+        if cursor is not None:
+            after = ' AND (due_at,position,id) > (?,?,?)'
+            params += cursor
+        with dbconn() as db:
+            rows = list(db.execute(
+                "SELECT id,due_at,position FROM jobs WHERE status='scheduled' "
+                "AND due_at<=? AND (retry_at IS NULL OR retry_at<=?)" + after +
+                ' ORDER BY due_at,position,id LIMIT 100', params))
+        if not rows:
+            return
+        for row in rows:
+            yield row['id']
+        if len(rows) < 100:
+            return
+        last = rows[-1]
+        cursor = (last['due_at'], last['position'], last['id'])
+
+
 async def _process_due_unlocked():
     if CLOUD_MODE and (MIGRATION_ACTIVE or not cloud_publishing_enabled()):
         return
-    # Claim each job immediately before sending. Never pre-claim all four steps:
-    # doing so could send Card 2 even if Card 1 fails or is still processing.
-    # This also preserves ordering when a whole sequence is already overdue.
-    with dbconn() as db:
-        due_ids = [r['id'] for r in db.execute(
-            "SELECT id FROM jobs WHERE status='scheduled' AND due_at<=? AND (retry_at IS NULL OR retry_at<=?) ORDER BY due_at,position,id LIMIT 100",
-            (now(),now()))]
-    for ident in due_ids:
+    # Blocked story parts must not consume the per-pass sending budget.
+    # Claim only immediately before dispatch and preserve sequence ordering.
+    processed = 0
+    for ident in _due_job_ids(now()):
+        if processed >= 100 or (CLOUD_MODE and (MIGRATION_ACTIVE or not cloud_publishing_enabled())):
+            break
         with dbconn() as db:
             jobrow=db.execute('SELECT * FROM jobs WHERE id=?',(ident,)).fetchone()
             if not jobrow or jobrow['status']!='scheduled':
@@ -2469,6 +2491,7 @@ async def _process_due_unlocked():
             if not claimed.rowcount:
                 continue
             jobrow=db.execute('SELECT * FROM jobs WHERE id=?',(ident,)).fetchone()
+        processed += 1
         job=dict(jobrow)
         pid=''
         next_retry_at=None
@@ -2578,6 +2601,7 @@ async def scheduler_loop():
     last_meta_check = 0.0
     loop = asyncio.get_running_loop()
     while True:
+        _PUBLISH_WAKE.clear()
         _scheduler_observe(None, None)
         try:
             if not CLOUD_MODE or (not MIGRATION_ACTIVE and cloud_publishing_enabled()):
@@ -2592,7 +2616,6 @@ async def scheduler_loop():
             await asyncio.wait_for(_PUBLISH_WAKE.wait(),timeout=12)
         except asyncio.TimeoutError:
             pass
-        _PUBLISH_WAKE.clear()
 
 
 
@@ -2769,7 +2792,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.10',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.11',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -5866,7 +5889,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '22.10',
+        'version': '22.11',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6457,11 +6480,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.10">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.11">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.10" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.11" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
     )
 
 
