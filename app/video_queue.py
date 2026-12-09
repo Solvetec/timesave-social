@@ -25,7 +25,7 @@ class VideoQueue:
             self.jobs[job] = {'owner': owner, 'status': 'queued', 'progress': 1,
                               'message': 'Videoauftrag wartet auf einen freien Arbeitsplatz …', '_start_message': message}
 
-    async def run(self, job, operation, authorize):
+    async def run(self, job, operation, authorize, *, propagate=False):
         try:
             async with self.slot:
                 await asyncio.to_thread(authorize)
@@ -36,6 +36,8 @@ class VideoQueue:
         except HTTPException as exc:
             with self.lock:
                 self.jobs[job].update(status='error', message=str(exc.detail))
+            if propagate:
+                raise
         except asyncio.CancelledError:
             with self.lock:
                 self.jobs[job].update(status='error', message='Videoauftrag wurde durch einen Serverstopp unterbrochen.')
@@ -46,4 +48,6 @@ class VideoQueue:
             raise
         finally:
             with self.lock:
-                self.jobs[job].pop('_start_message', None)
+                entry = self.jobs.get(job)
+                if entry is not None:
+                    entry.pop('_start_message', None)

@@ -1,3 +1,9 @@
+## V22.40 – Mehrbenutzerprüfung
+
+- Ältere synchrone Videoexport-Route nutzt dieselbe begrenzte Studio-Warteschlange; HTTP-Fehler bleiben erhalten.
+- Client-Abbruch gibt den laufenden Exportplatz nicht vorzeitig frei.
+- Lokale Mehrbenutzerprüfung; keine Live-Lastmessung.
+
 ## V22.39 – Datenbankoptimierung
 
 - Sieben zusätzliche Indizes für Scheduler, Statusabfragen, Medienreferenzen und Sitzungsbereinigung. Automatische Anlage beim Start; keine Datenlöschung.
