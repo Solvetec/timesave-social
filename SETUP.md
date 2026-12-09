@@ -542,3 +542,13 @@ In Render Environment: TIMESAVE_OPERATOR_NAME, TIMESAVE_OPERATOR_OWNER, TIMESAVE
 
 ## V22.25 – Plattform-Prüfzugang
 Im Inhaberkonto unter Benutzerverwaltung separates Mitglied erstellen, anschließend Prüfzugang (14 Tage) wählen. Keine echten Kundendaten verwenden. Zugang nach Prüfung widerrufen. OPEN_SIGNUP bleibt unverändert. Ohne dauerhafte Datenbank kann der Zugang bei Neustart verloren gehen.
+
+
+## V22.26 – TikTok Production
+
+1. Im TikTok Developer Portal die Website https://app.rm-solvetec.de und die tatsächlich erreichbaren Datenschutz- und Nutzungsbedingungen hinterlegen.
+2. Web-Redirect https://app.rm-solvetec.de/oauth/tiktok/callback registrieren. Erst danach TIKTOK_REDIRECT_URI in Render auf diese Adresse setzen. Andere Provider nicht umstellen.
+3. Für Foto-Direct-Post das URL-Präfix https://app.rm-solvetec.de/public/media/ über TikTok URL Properties verifizieren. Bei Dateiverifizierung TIKTOK_VERIFY_FILENAME und TIKTOK_VERIFY_CONTENT gemäß der gelieferten Datei setzen. Erst nach erfolgreicher Verifizierung TIMESAVE_MEDIA_BASE_URL=https://app.rm-solvetec.de und TIKTOK_VERIFIED_MEDIA_PREFIX=https://app.rm-solvetec.de/public/media/ setzen. Die Medienbasis wirkt auch auf andere Provider; diese erneut testen.
+4. Login und Direct Post mit einem separaten Prüfzugang testen. Scopes nur entsprechend der tatsächlich demonstrierten Funktionen beantragen; Sichtbarkeit aktiv auswählen, Einwilligung und tatsächlichen Veröffentlichungsstatus zeigen.
+5. Demo-Video auf der neuen Domain aufnehmen, alle beantragten Scopes zeigen und Ablehnungsgründe einzeln beantworten. Prüferkonto bis zum Ende der Prüfung gültig und dauerhaft verfügbar halten.
+6. Keine öffentliche Freigabe versprechen, bis TikTok die App und Direct Post genehmigt hat.

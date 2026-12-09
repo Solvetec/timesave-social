@@ -1,3 +1,8 @@
+## V22.26 – TikTok Production-Konfiguration
+
+- Web-Callback und Medienpräfix in der Oberfläche verdeutlicht; URL-Konfiguration strenger validiert. Bestehende Provider-Adressen bleiben unverändert.
+- Freigabecheckliste in SETUP.md ergänzt.
+
 ## V22.25 – Befristeter Prüfzugang
 
 Inhaber kann reguläre aktive Benutzer für 14 Tage freischalten und widerrufen. Kein Zahlungsdatensatz; Abo-Pflicht für alle anderen bleibt bestehen.
