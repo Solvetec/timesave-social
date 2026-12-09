@@ -1,3 +1,9 @@
+## V21.76 – Backup-Zugriffsschutz
+
+- Vollständige Sicherungen und Migrationsimporte ausschließlich für die Inhaber-Anmeldung (ADMIN_TOKEN oder zugehörige Sitzung); normale Administratorrollen erhalten keinen Zugriff.
+- Backup-Erstellung pro Serverprozess serialisiert; parallele Anfragen erhalten einen verständlichen Konflikthinweis. Sperre wird auch bei Fehlern freigegeben.
+- Bedienoberfläche zeigt Backup/Wiederherstellung nur dem Inhaber. 94 Python-Tests erfolgreich, PostgreSQL- und Wiederherstellungspraxistest offen.
+
 ## V21.75 – Medienimport & Dateiprüfung
 
 - MP4-Import und konvertierte Videos vor Speicherung auf lesbare Videospur prüfen; Audio-only und falsche MP4-Signaturen ablehnen.

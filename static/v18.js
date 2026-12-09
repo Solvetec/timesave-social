@@ -116,9 +116,9 @@ async function v18SyncCurrentUser() {
   const envBtn = document.querySelector('button[onclick="v1722ConnectTelegramEnv()"]');
   if (envBtn?.parentElement) envBtn.parentElement.hidden = !isAdmin;
   const backupBtn = document.querySelector('button[onclick="v1723Backup()"]');
-  if (backupBtn) backupBtn.hidden = !isAdmin;
+  if (backupBtn) backupBtn.hidden = !(me.id === 'owner' && me.auth_type === 'admin_token');
   const restoreBox = document.querySelector('.v1723-restore');
-  if (restoreBox) restoreBox.hidden = !isAdmin;
+  if (restoreBox) restoreBox.hidden = !(me.id === 'owner' && me.auth_type === 'admin_token');
   return me;
 }
 

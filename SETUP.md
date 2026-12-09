@@ -471,3 +471,6 @@ Mit zwei Browsern am selben Testkonto anmelden, Passwort ändern, zweite Sitzung
 
 ### V21.72 – Vorschau-Sicherheit
 Keine neuen Variablen oder DB-Migrationen. Nach dem Deployment Browser neu laden und Video erneut auswählen. Mit zwei normalen Testanmeldungen prüfen, dass nach Passwortwechsel die alte Sitzung keine neuen Video-Teilabrufe mehr erhält. Direkter ADMIN_TOKEN-Zugang bleibt schlüsselgebunden.
+
+### V21.76 – Backup-Sicherheit
+Vollständige Sicherungen enthalten sämtliche Kundendaten und den aktiven Verschlüsselungsschlüssel. Nur die Inhaber-Anmeldung darf sie erstellen oder importieren. Archive verschlüsselt und getrennt aufbewahren. Die Sperre gilt pro Serverprozess; keine verteilte Backup-Sperre. Keine neuen Umgebungsvariablen.

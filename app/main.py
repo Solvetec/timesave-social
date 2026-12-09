@@ -3953,7 +3953,25 @@ def build_full_backup(destination: Path):
     return destination, len(missing)
 
 
-@app.get('/api/storage/backup', dependencies=[Depends(require_admin)])
+def require_backup_owner(user: dict = Depends(current_user)):
+    # Full archives contain every customer's credentials and the decryption key.
+    if user.get('id') != 'owner' or user.get('auth_type') != 'admin_token':
+        raise HTTPException(403, 'Vollständige Backups sind nur für den Inhaber verfügbar.')
+    return user
+
+
+_backup_lock = threading.Lock()
+
+def _build_backup_exclusive(outfile: Path):
+    if not _backup_lock.acquire(blocking=False):
+        raise RuntimeError('Ein Backup wird bereits erstellt. Bitte später erneut versuchen.')
+    try:
+        return build_full_backup(outfile)
+    finally:
+        _backup_lock.release()
+
+
+@app.get('/api/storage/backup', dependencies=[Depends(require_backup_owner)])
 async def download_full_backup():
     # Download contains the encrypted credentials PLUS their decryption key:
     # secret archive, NO CDN caching and never public. Streaming from disk.
@@ -3962,7 +3980,7 @@ async def download_full_backup():
     os.close(fd)
     outfile = Path(name)
     try:
-        _, missing_count = await asyncio.to_thread(build_full_backup, outfile)
+        _, missing_count = await asyncio.to_thread(_build_backup_exclusive, outfile)
     except Exception as exc:
         outfile.unlink(missing_ok=True)
         if isinstance(exc, RuntimeError):
@@ -5635,7 +5653,7 @@ def api_cloud_publishing(req:CloudPublishSetting):
     return cloud_runtime_status()
 
 
-@app.post('/api/cloud/migrate',dependencies=[Depends(require_admin)])
+@app.post('/api/cloud/migrate',dependencies=[Depends(require_backup_owner)])
 async def api_cloud_migrate(file:UploadFile=File(...)):
     if FREE_PREVIEW:
         raise HTTPException(409,'Keine Datenübernahme auf Render Free: Dateien und SQLite gehen nach Neustarts verloren.')
@@ -5673,7 +5691,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '21.75',
+        'version': '21.76',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,

@@ -86,3 +86,27 @@ class AccountSecurityTest(unittest.TestCase):
             self.assertEqual(db.execute('SELECT role FROM users WHERE id=?',('bob',)).fetchone()[0],'user')
             self.assertEqual([tuple(r) for r in db.execute('SELECT * FROM user_sessions')],[('alice','a')])
         db.close()
+
+class BackupAccessTest(unittest.TestCase):
+    def test_owner_only_backup_and_restore(self):
+        from app import main
+        self.assertEqual(main.require_backup_owner({'id':'owner','auth_type':'admin_token'})['id'],'owner')
+        for user in [{'id':'alice','role':'admin','auth_type':'session'}, {'id':'owner','auth_type':'session'}, {'id':'bob','role':'user','auth_type':'session'}]:
+            with self.assertRaises(HTTPException) as ctx:
+                main.require_backup_owner(user)
+            self.assertEqual(ctx.exception.status_code,403)
+        for path in ['/api/storage/backup','/api/cloud/migrate']:
+            route=next(r for r in main.app.routes if r.path==path)
+            self.assertIn(main.require_backup_owner,[d.call for d in route.dependant.dependencies])
+
+    def test_exclusive_backup_releases_lock_after_error(self):
+        from app import main
+        from pathlib import Path
+        path=Path('unused.zip')
+        with patch.object(main,'build_full_backup',side_effect=RuntimeError('test error')):
+            with self.assertRaisesRegex(RuntimeError,'test error'): main._build_backup_exclusive(path)
+        with patch.object(main,'build_full_backup',return_value=(path,0)) as build:
+            with main._backup_lock:
+                with self.assertRaisesRegex(RuntimeError,'bereits'): main._build_backup_exclusive(path)
+                build.assert_not_called()
+            self.assertEqual(main._build_backup_exclusive(path),(path,0))
