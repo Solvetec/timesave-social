@@ -7,7 +7,7 @@ from app.stripe_events import install
 class RecoveryTests(unittest.TestCase):
     def setUp(self):
         self.db=sqlite3.connect(':memory:'); self.db.row_factory=sqlite3.Row
-        self.db.executescript('CREATE TABLE billing_stripe_pilot(owner_id TEXT,request_id TEXT,session_id TEXT); INSERT INTO billing_stripe_pilot VALUES("owner","nonce","cs_test_abc");')
+        self.db.executescript('CREATE TABLE billing_stripe_pilot(owner_id TEXT,request_id TEXT,session_id TEXT,plan_code TEXT); INSERT INTO billing_stripe_pilot VALUES("owner","nonce","cs_test_abc","starter");')
         @contextmanager
         def conn():
             with self.db: yield self.db
@@ -24,6 +24,11 @@ class RecoveryTests(unittest.TestCase):
     def reserved(self): return self.db.execute('SELECT * FROM billing_stripe_pilot').fetchone() is not None
     def test_resume_existing(self):
         self.assertEqual(self.routes['resume'](self.user)['url'],self.session['url']); self.assertTrue(self.reserved()); self.client.post.assert_not_called()
+    def test_old_plan_cannot_resume(self):
+        self.db.execute("UPDATE billing_stripe_pilot SET plan_code='pro'"); self.db.commit()
+        with self.assertRaises(HTTPException): self.routes['resume'](self.user)
+        self.client.post.assert_not_called()
+        self.assertTrue(self.routes['abort'](self.user)['released'])
     def test_abort_confirmed(self):
         self.assertTrue(self.routes['abort'](self.user)['released']); self.assertFalse(self.reserved()); self.assertTrue(self.client.post.call_args.args[0].endswith('/expire'))
     def test_already_expired(self):

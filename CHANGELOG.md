@@ -1,3 +1,11 @@
+## V21.87 – Starter Edition
+
+- Starter als einziger buchbarer Tarif; reguläre Funktionen inklusive erweiterter Videobearbeitung.
+- Pro, Business, Tarifwechsel und LinkedIn zurückgestellt; Integrationscode bleibt erhalten.
+- Kundenverwaltung auf Inhaber beschränkt; geplante LinkedIn-Aufträge werden zur Überprüfung markiert.
+- Stripe-Sandbox: Kundenportal benötigt STRIPE_STARTER_PORTAL_CONFIGURATION (ohne Tarifwechsel).
+- 108 lokale Python-Tests erfolgreich; Live-Stripe-, Neon- und Render-Tests stehen aus.
+
 ## V21.86 – Gleichzeitige Medienaktionen
 
 - Transaktionsgebundene Schreibsperren auf Medien vor Löschung und vor neuen Referenzen in Beitragsplanung, Kalender, Entwürfen und Planänderungen.

@@ -212,7 +212,7 @@ def _cleanup_stale_files() -> None:
                     item.unlink(missing_ok=True)
             except OSError:
                 pass
-PROVIDERS = ['facebook','instagram','threads','linkedin','telegram','telegram_story','youtube','tiktok','whatsapp','whatsapp_channel']
+PROVIDERS = ['facebook','instagram','threads','telegram','telegram_story','youtube','tiktok','whatsapp','whatsapp_channel']
 FORMATS = ['story','post','reel','video']
 SECRET_FIELDS = {'meta_app_secret','instagram_app_secret','threads_app_secret','linkedin_client_secret','google_client_secret','tiktok_client_secret'}
 SETTINGS_ALLOWED = SECRET_FIELDS | {'meta_app_id','instagram_app_id','instagram_redirect_uri','threads_app_id','threads_redirect_uri','linkedin_client_id','linkedin_redirect_uri','google_client_id','tiktok_client_key','public_base_url','gcs_bucket_name','tiktok_redirect_uri','tiktok_verified_media_prefix','tiktok_verify_filename','tiktok_verify_content','instagram_unified_config_id'}
@@ -2368,6 +2368,8 @@ async def publish_linkedin(job, media, acc):
 
 
 async def dispatch(job,media):
+    if job.get('platform') == 'linkedin':
+        raise RuntimeError('LinkedIn ist bis zur Business-Version deaktiviert.')
     uid = job.get('owner_id') or 'owner'
     if uid != 'owner':
         with dbconn() as db:
@@ -2392,8 +2394,7 @@ async def dispatch(job,media):
         return await publish_youtube(job,media,account)
     if account['provider']=='threads':
         return await publish_threads(job,media,account)
-    if account['provider']=='linkedin':
-        return await publish_linkedin(job,media,account)
+    # LinkedIn publisher retained for a future Business release.
     if account['provider']=='tiktok':
         return await publish_tiktok(job,media,account)
     raise RuntimeError('MANUAL: Für '+job['platform']+' ist diese Veröffentlichungsart nicht offiziell automatisiert.')
@@ -2702,6 +2703,7 @@ async def lifespan(app):
     _cleanup_stale_files()
     with dbconn() as db:
         db.execute("UPDATE jobs SET status='needs_review',result='Neustart während der Veröffentlichung; Zielplattform vor erneutem Versuch prüfen' WHERE status='processing'")
+        db.execute("UPDATE jobs SET status='needs_review',result='LinkedIn bis zur Business-Version deaktiviert' WHERE platform='linkedin' AND status='scheduled'")
         db.execute('DELETE FROM oauth_states WHERE expires_at < ?', (now(),))
         db.execute('DELETE FROM user_sessions WHERE expires_at < ?', (now(),))
     task = asyncio.create_task(scheduler_loop())
@@ -2714,7 +2716,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V21.86',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V21.87',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -2723,7 +2725,9 @@ async def security_headers_middleware(request, call_next):
     path = request.url.path.rstrip('/')
     # Retain legacy settlement and cancellation only; no new direct PayPal purchases.
     legacy_allowed = {'finish-owner-migration','refresh','cancel','webhook','revision-check','native-register','revision-native-finish','review-missing','sandbox-reset','abandon','instant-capture','refund-execute','regular-refund-execute'}
-    if path.startswith('/api/billing/paypal/') and (request.method == 'POST' and path.rsplit('/',1)[-1] not in legacy_allowed or path.endswith('/sdk-config')):
+    if path in ('/api/billing/paypal/instant-capture','/api/billing/paypal/revision-native-finish') and request.method == 'POST':
+        response = JSONResponse({'detail':'Tarifwechsel pausiert; Altvorgänge bitte durch den Inhaber prüfen.'}, status_code=410)
+    elif path.startswith('/api/billing/paypal/') and (request.method == 'POST' and path.rsplit('/',1)[-1] not in legacy_allowed or path.endswith('/sdk-config')):
         response = JSONResponse({'detail':'Direkte PayPal-Neubuchungen sind deaktiviert. Verwende Stripe.'}, status_code=410)
     else:
         response = await call_next(request)
@@ -2819,7 +2823,7 @@ def save_whatsapp_preferences(req: WhatsAppDisplayPreferences, user: dict = Depe
 @app.get('/api/connections')
 def connections(user: dict = Depends(current_user)):
     with dbconn() as db:
-        rows=db.execute("SELECT id,provider,label,external_id,status,checked_at,expires_at,metadata FROM connections WHERE owner_id=? AND provider != 'whatsapp_business' ORDER BY provider,label", (user['id'],)).fetchall()
+        rows=db.execute("SELECT id,provider,label,external_id,status,checked_at,expires_at,metadata FROM connections WHERE owner_id=? AND provider NOT IN ('whatsapp_business','linkedin') ORDER BY provider,label", (user['id'],)).fetchall()
     result=[]
     for row in rows:
         item=dict(row)
@@ -2937,7 +2941,7 @@ def provider_info():
         'facebook':{'name':'Facebook-Seite','login':'meta','support':'Bildbeitrag und Foto-Story automatisch (Meta-Berechtigungen erforderlich)'},
         'instagram':{'name':'Instagram Business / Creator','login':'instagram_unified','support':'Video-Reels und Video-Stories direkt zu Meta hochladen; Bilder benötigen öffentliche HTTPS-URL.'},
         'threads':{'name':'Threads','login':'threads','support':'Direkte Bildbeiträge und 9:16-Videos über die offizielle Meta Threads API (60-Tage-Token mit Auto-Refresh).'},
-        'linkedin':{'name':'LinkedIn','login':'linkedin','support':'Direkter Upload von 9:16-Videos und Bildbeiträgen in deinen LinkedIn-Feed per OpenID Connect & Share on LinkedIn.'},
+        # LinkedIn intentionally omitted from the launch catalog.
         'tiktok':{'name':'TikTok','login':'tiktok','support':'Derzeit nur MP4-Videos per Direct Post. Bilder und Bilderreihen im Kreativstudio als MP4 erstellen; Foto-Direct-Post und TikTok-Stories pausiert.'},
         'whatsapp':{'name':'WhatsApp-Status','login':'manual','support':'Keine allgemeine offizielle Status-Veröffentlichungs-API; vorbereiteter Export'},
         'whatsapp_channel':{'name':'WhatsApp-Kanal','login':'manual','support':'Keine allgemeine offizielle Kanal-Publishing-API; vorbereiteter Export'},
@@ -3486,6 +3490,8 @@ def consume_state(provider,state):
 @app.post('/api/oauth/{provider}/start')
 def oauth_start(provider:str, user: dict = Depends(require_core)):
     owner_id = user['id']
+    if provider == 'linkedin':
+        raise HTTPException(410,'LinkedIn ist bis zur Business-Version deaktiviert.')
     if provider == 'instagram':
         raise HTTPException(410, 'Der alte Instagram-Direktlogin wurde eingestellt. Bitte Meta Unified Login verwenden.')
     state=None if provider in ('tiktok','instagram_unified') else new_oauth_state(provider, redirect_uri=callback_url(provider), owner_id=owner_id)
@@ -3574,6 +3580,8 @@ def callback_page(success,detail):
 @app.get('/api/{provider}/callback')
 async def oauth_callback(provider:str,state:str='',code:str='',error:str=''):
     oauth_session=consume_state(provider,state)
+    if provider == 'linkedin':
+        return callback_page(False,'LinkedIn ist bis zur Business-Version deaktiviert.')
     if not oauth_session:
         return callback_page(False,'Die Sicherheitsprüfung ist fehlgeschlagen oder abgelaufen.')
     if error or not code:
@@ -5547,6 +5555,8 @@ def edit_job(ident:str, req:JobEdit, user: dict = Depends(require_core)):
             raise HTTPException(404,'Geplante Veröffentlichung nicht gefunden')
         if previous['status']!='scheduled':
             raise HTTPException(409,'Nur noch nicht gestartete Veröffentlichungen sind bearbeitbar.')
+        if previous['platform']=='linkedin':
+            raise HTTPException(410,'LinkedIn ist bis zur Business-Version deaktiviert.')
         if previous['platform']=='tiktok':
             raise HTTPException(409,'TikTok: Für Änderungen an Bild, Text oder Termin bitte die alte Planung stornieren und den geänderten Beitrag neu freigeben.')
         prev_due=_parse_utc(previous['due_at'])
@@ -5599,7 +5609,7 @@ def cancel_job(ident:str, user: dict = Depends(current_user)):
 @app.post('/api/jobs/{ident}/retry')
 def retry_job(ident:str, user: dict = Depends(require_core)):
     with dbconn() as db:
-        r=db.execute("UPDATE jobs SET status='scheduled',due_at=?,retry_at=NULL,retry_attempts=0,result=NULL WHERE id=? AND owner_id=? AND status='needs_review'",
+        r=db.execute("UPDATE jobs SET status='scheduled',due_at=?,retry_at=NULL,retry_attempts=0,result=NULL WHERE id=? AND owner_id=? AND status='needs_review' AND platform<>'linkedin'",
                      (now(),ident,user['id']))
     if not r.rowcount:raise HTTPException(409,'Nur zu prüfende Veröffentlichungen erneut senden')
     return {'ok':True,'warning':'Vor erneuter Veröffentlichung prüfen, ob der vorherige Versuch doch erfolgreich war.'}
@@ -5782,7 +5792,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '21.86',
+        'version': '21.87',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6022,6 +6032,8 @@ def auth_change_password(req: ChangePasswordRequest, user: dict = Depends(curren
 
 @app.get('/api/admin/users')
 def admin_list_users(user: dict = Depends(require_admin)):
+    if user.get('id') != 'owner':
+        raise HTTPException(403,'Kundenverwaltung ist dem Inhaber vorbehalten.')
     with dbconn() as db:
         users = [dict(r) for r in db.execute(
             '''SELECT u.id,u.email,u.display_name,u.role,u.active,u.created_at,u.last_login_at,
@@ -6044,6 +6056,8 @@ def admin_list_users(user: dict = Depends(require_admin)):
 
 @app.post('/api/admin/users')
 def admin_create_user(req: AdminCreateUser, admin: dict = Depends(require_admin)):
+    if admin.get('id') != 'owner':
+        raise HTTPException(403,'Kundenverwaltung ist dem Inhaber vorbehalten.')
     email = _clean_email(req.email)
     with dbconn() as db:
         if db.execute('SELECT 1 FROM users WHERE email=?', (email,)).fetchone():
@@ -6065,6 +6079,8 @@ def admin_create_user(req: AdminCreateUser, admin: dict = Depends(require_admin)
 
 @app.patch('/api/admin/users/{uid}')
 def admin_update_user(uid: str, req: AdminUpdateUser, admin: dict = Depends(require_admin)):
+    if admin.get('id') != 'owner':
+        raise HTTPException(403,'Kundenverwaltung ist dem Inhaber vorbehalten.')
     with dbconn() as db:
         row = db.execute('SELECT * FROM users WHERE id=?', (uid,)).fetchone()
         if not row:
@@ -6091,6 +6107,8 @@ def admin_update_user(uid: str, req: AdminUpdateUser, admin: dict = Depends(requ
 
 @app.post('/api/admin/invites')
 def admin_create_invite(req: AdminCreateInvite, admin: dict = Depends(require_admin)):
+    if admin.get('id') != 'owner':
+        raise HTTPException(403,'Kundenverwaltung ist dem Inhaber vorbehalten.')
     code = ('SP-' + secrets.token_hex(4)).upper()
     exp = (datetime.now(timezone.utc) + timedelta(days=req.days)).isoformat()
     with dbconn() as db:
@@ -6105,6 +6123,8 @@ def admin_create_invite(req: AdminCreateInvite, admin: dict = Depends(require_ad
 
 @app.delete('/api/admin/invites/{code}')
 def admin_delete_invite(code: str, admin: dict = Depends(require_admin)):
+    if admin.get('id') != 'owner':
+        raise HTTPException(403,'Kundenverwaltung ist dem Inhaber vorbehalten.')
     with dbconn() as db:
         db.execute('DELETE FROM invites WHERE code=? AND used_by IS NULL', (code.strip().upper(),))
     return {'ok': True}

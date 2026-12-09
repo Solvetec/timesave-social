@@ -1,3 +1,7 @@
+## V21.87 – Starter-Verkaufsstart
+
+Nur Starter ist buchbar. Für das Stripe-Sandbox-Kundenportal in Render `STRIPE_STARTER_PORTAL_CONFIGURATION` auf die ID (`bpc_...`) einer Portal-Konfiguration ohne Tarifwechsel setzen. Die bisherige Starter-Preis-ID bleibt bestehen. Ältere Hinweise zu Pro, Business, LinkedIn und Tarifwechsel gelten derzeit nicht für den Verkaufsstart.
+
 ## V21.74 – Export-Abnahme
 
 Keine neuen Variablen. Videos mit und ohne Ton sowie mit Hintergrundton in allen vier Formaten exportieren; Dauer, Ton und Abmessungen kontrollieren. Die zusätzliche FFprobe-Prüfung validiert Metadaten, nicht jedes einzelne Bild oder hörbare Audioqualität. Ohne FFprobe bleibt die bisherige portable FFmpeg-Dauerprüfung verfügbar.

@@ -117,7 +117,7 @@
         if(m.invoices?.length){const history=document.createElement('details');summary.append(history);text(history,'summary','Letzte Rechnungen (bis zu 10)');for(const i of m.invoices){text(history,'p',date(i.created)+' · '+(i.number||'Rechnung')+' · '+(Number.isInteger(i.total)?euro(i.total/100):'Betrag unbekannt')+' · '+(states[i.status]||'Status unbekannt')+(i.total<0?' · Gutschrift, keine automatische Auszahlung':''));}}
       }catch(e){if(auth===signedIn)text(summary,'p','Aktuelle Abodetails nicht verfügbar. Bitte Status erneut prüfen.');}
     }
-    for(const plan of data.draft_plans||[]) {
+    for(const plan of (data.draft_plans||[]).filter(p=>p.code==='starter')) {
       const card=document.createElement('section'); card.className='v215-membership'; root.append(card);
       cards.set(plan.code,card); text(card,'h3',plan.name); text(card,'strong',euro(plan.monthly_eur)+' / Monat'); text(card,'p',plan.description);
       if(stripe.enabled&&!stripe.reserved&&!blocked) button(card,'Mit Stripe abonnieren',()=>open('checkout',{plan_code:plan.code}));
@@ -138,6 +138,7 @@
         }else if(r.status==='complete'){
           message.textContent=r.payment_status==='paid'?'Zahlung bestätigt.':'Checkout abgeschlossen. Zahlungsbestätigung steht noch aus.';
           if(stripe.portal_available)button(actions,'Abonnement & Rechnungen verwalten',()=>open('portal',{}));
+          else text(actions,'p','Kundenportal noch nicht eingerichtet.');
           await membership();
         }else message.textContent='Zahlungsstatus noch nicht eindeutig. Bitte erneut prüfen.';
       };

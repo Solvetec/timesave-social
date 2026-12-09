@@ -11,7 +11,7 @@ from app.proration import parse_date
 
 # Stable internal codes; 'team' remains the persisted Business code.
 CATALOG = (
-    ('starter', 'Starter', 1999, 'Für Einzelpersonen mit wenigen Social-Media-Konten.'),
+    ('starter', 'Starter', 1999, 'Alle regulären Funktionen: Planung, Mediathek, Kamera und Kreativstudio.'),
     ('pro', 'Pro', 2499, 'Für regelmäßige Beiträge, Videos und Vorausplanung.'),
     ('team', 'Business', 4999, 'Business-Tarif; Mitarbeiterbereiche sind in Vorbereitung.'),
 )
@@ -84,7 +84,7 @@ def install(app, current_user, dbconn):
     def providers(user: dict = Depends(current_user)):
         return {'providers':[{'code':'stripe','name':'Stripe','environment':'sandbox','implemented':True},
                              {'code':'paypal_sandbox','name':'PayPal (Altbestand)','environment':'sandbox','implemented':True,'legacy_only':True}],
-                'catalog':[dict(code=c,name=n,monthly_minor=m,currency='EUR') for c,n,m,_ in CATALOG],
+                'catalog':[dict(code=c,name=n,monthly_minor=m,currency='EUR') for c,n,m,_ in CATALOG if c == 'starter'],
                 'live_enabled':False}
 
     @app.get('/api/billing/history')

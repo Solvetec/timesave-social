@@ -20,7 +20,7 @@ class BillingTest(unittest.TestCase):
             with dbconn() as db:
                 db.execute("INSERT INTO billing_subscriptions VALUES('1','u','paypal_sandbox','I-TEST','starter','ACTIVE',NULL,'2026-01-01')")
                 db.execute("INSERT INTO billing_subscriptions VALUES('2','u','paypal_sandbox','I-OLD','starter','APPROVAL_PENDING',NULL,'2026-02-01')")
-            data=client.get('/api/billing/overview').json(); self.assertEqual(data['current_plan'],'Starter'); self.assertTrue(data['checkout_blocked']); self.assertTrue(data['draft_plans'][1]['checkout_ready']); self.assertFalse(data['entitlements_enforced'])
+            data=client.get('/api/billing/overview').json(); self.assertEqual(data['current_plan'],'Starter'); self.assertTrue(data['checkout_blocked']); self.assertEqual([p['code'] for p in data['draft_plans']],['starter']); self.assertTrue(data['draft_plans'][0]['checkout_ready']); self.assertFalse(data['entitlements_enforced'])
             self.assertEqual(client.post('/api/billing/paypal/cancel',json={'subscription_id':'I-OTHER'}).status_code,404)
             self.assertEqual(client.post('/api/billing/paypal/resume',json={'subscription_id':'I-OLD'}).status_code,404)
             # Simulate PayPal responses without credentials or network.

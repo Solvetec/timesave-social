@@ -287,13 +287,13 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
         return {'billing_enabled':bool(config()), 'setup_issues':setup_issues(), 'mode':'sandbox',
                 'storage_backend':storage_backend, 'storage_persistent':storage_persistent,
                 'missing_review_allowed':user.get('auth_type')=='admin_token' and user['id']=='owner',
-                'revision_allowed':revision_allowed(user),
+                'revision_allowed':False,
                 'customer_billing':customer_billing_enabled() and storage_backend=='postgres' and storage_persistent,
                 'owner_recovery_allowed':storage_persistent and user.get('auth_type')=='admin_token' and user['id']=='owner',
                 'current_plan':plan['name'] if plan else 'Kein Testabo', 'subscription_status':selected['status'] if selected else 'NONE',
                 'membership':selected, 'checkout_blocked':bool(blocking or guard), 'checkout_guard':bool(guard),
                 'active_count':len(active), 'pending_count':sum(r['status']=='APPROVAL_PENDING' for r in subs),
-                'draft_plans':[dict(p,checkout_ready=bool(config() and re.fullmatch(r'P-[A-Za-z0-9-]+', plan_id(p['code'])))) for p in plans],
+                'draft_plans':[dict(p,checkout_ready=bool(config() and re.fullmatch(r'P-[A-Za-z0-9-]+', plan_id(p['code'])))) for p in plans if p['code']=='starter'],
                 'currency':'EUR','subscriptions':subs, 'entitlements_enforced':tariff_access(dbconn,user)['enforced'], 'entitlements':tariff_access(dbconn,user)}
 
 

@@ -137,7 +137,7 @@ def install(app,current_user,dbconn):
         secret=os.getenv('STRIPE_SECRET_KEY','').strip()
         if not secret.startswith('sk_test_'): raise HTTPException(503,'Sandbox-Schlüssel fehlt.')
         with dbconn() as db:
-            row=db.execute('SELECT session_id,request_id FROM billing_stripe_pilot WHERE owner_id=?',(user['id'],)).fetchone()
+            row=db.execute('SELECT session_id,request_id,plan_code FROM billing_stripe_pilot WHERE owner_id=?',(user['id'],)).fetchone()
         if not row or not identifier(row['session_id'],'cs_test_'):
             raise HTTPException(409,'Keine eindeutig gespeicherte Stripe-Sitzung; Status prüfen.')
         sid=row['session_id']; endpoint='https://api.stripe.com/v1/checkout/sessions/'+sid
@@ -152,6 +152,8 @@ def install(app,current_user,dbconn):
                 session=checked(client.get(endpoint,auth=(secret,'')))
                 if session.get('status')=='open' and unpaid_without_subscription(session):
                     if not cancel:
+                        if row['plan_code'] != 'starter':
+                            raise HTTPException(409,'Alter Tarif nicht mehr buchbar. Offenen Checkout bitte abbrechen.')
                         url=session.get('url'); parsed=urlsplit(url or '')
                         if parsed.scheme!='https' or parsed.netloc!='checkout.stripe.com': raise ValueError()
                         return {'url':url,'released':False}
@@ -205,7 +207,7 @@ def install(app,current_user,dbconn):
             row=db.execute('SELECT session_id,plan_code FROM billing_stripe_pilot WHERE owner_id=?',(user['id'],)).fetchone()
             events=db.execute('SELECT event_type,payment_status,customer_id FROM billing_stripe_events WHERE owner_id=? ORDER BY event_created DESC,event_id DESC LIMIT 20',(user['id'],)).fetchall()
             refund_review=db.execute("SELECT 1 FROM billing_stripe_events r JOIN billing_stripe_events c ON c.customer_id=r.customer_id WHERE r.event_type='charge.refunded' AND c.owner_id=? AND c.session_id=? LIMIT 1",(user['id'],row['session_id'])).fetchone() if row else None
-        return {'enabled':True,'reserved':bool(row),'events':[{'type':r['event_type'],'status':r['payment_status']} for r in events],'portal_available':bool(row and identifier(row['session_id'],'cs_test_')),'refund_review':bool(refund_review),'entitlements_granted':access_code(dbconn,user['id'])!='none'}
+        return {'enabled':True,'reserved':bool(row),'events':[{'type':r['event_type'],'status':r['payment_status']} for r in events],'portal_available':bool(row and identifier(row['session_id'],'cs_test_') and identifier(os.getenv('STRIPE_STARTER_PORTAL_CONFIGURATION','').strip(),'bpc_')),'refund_review':bool(refund_review),'entitlements_granted':access_code(dbconn,user['id'])!='none'}
 
     @app.post('/api/billing/stripe/portal')
     def portal(user:dict=Depends(current_user)):
@@ -225,7 +227,14 @@ def install(app,current_user,dbconn):
                 customer=session.get('customer')
                 if session.get('status')!='complete' or not identifier(customer,'cus_') or not identifier(session.get('subscription'),'sub_'):
                     raise HTTPException(409,'Der Stripe-Checkout ist noch nicht abgeschlossen.')
-                r=client.post('https://api.stripe.com/v1/billing_portal/sessions',auth=(secret,''),data={'customer':customer,'return_url':base+'/'})
+                config_id=os.getenv('STRIPE_STARTER_PORTAL_CONFIGURATION','').strip()
+                if not identifier(config_id,'bpc_'):
+                    raise HTTPException(503,'Stripe-Portal benötigt eine Starter-Konfiguration ohne Tarifwechsel.')
+                cfg_response=client.get('https://api.stripe.com/v1/billing_portal/configurations/'+config_id,auth=(secret,''))
+                cfg_response.raise_for_status(); cfg=cfg_response.json()
+                if cfg.get('id')!=config_id or cfg.get('livemode') is not False or cfg.get('active') is not True or (cfg.get('features') or {}).get('subscription_update',{}).get('enabled') is not False:
+                    raise HTTPException(503,'Stripe-Portal-Konfiguration erlaubt möglicherweise Tarifwechsel.')
+                r=client.post('https://api.stripe.com/v1/billing_portal/sessions',auth=(secret,''),data={'customer':customer,'return_url':base+'/','configuration':config_id})
                 r.raise_for_status(); result=r.json(); url=result['url']; p=urlsplit(url)
                 if result.get('livemode') is not False or p.scheme!='https' or p.hostname!='billing.stripe.com': raise ValueError()
         except (httpx.HTTPError,ValueError,KeyError,TypeError,AttributeError): raise HTTPException(502,'Stripe-Portal konnte nicht sicher geöffnet werden.')

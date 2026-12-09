@@ -4,7 +4,7 @@ from datetime import datetime, timezone, timedelta
 from fastapi import HTTPException
 
 FEATURES = {
-    'starter': {'core'},
+    'starter': {'core', 'advanced_video'},
     'pro': {'core', 'advanced_video'},
     'team': {'core', 'advanced_video'},
     'owner': {'core', 'advanced_video'},

@@ -82,7 +82,8 @@ class AccountSecurityTest(unittest.TestCase):
         with patch.object(main,'dbconn',conn):
             req=main.AdminUpdateUser(role='user')
             with self.assertRaises(HTTPException): main.admin_update_user('alice',req,{'id':'alice'})
-            self.assertTrue(main.admin_update_user('bob',req,{'id':'alice'})['ok'])
+            with self.assertRaises(HTTPException): main.admin_update_user('bob',req,{'id':'alice'})
+            self.assertTrue(main.admin_update_user('bob',req,{'id':'owner'})['ok'])
             self.assertEqual(db.execute('SELECT role FROM users WHERE id=?',('bob',)).fetchone()[0],'user')
             self.assertEqual([tuple(r) for r in db.execute('SELECT * FROM user_sessions')],[('alice','a')])
         db.close()

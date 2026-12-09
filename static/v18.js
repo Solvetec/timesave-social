@@ -111,7 +111,7 @@ async function v18SyncCurrentUser() {
     $('v18ProfileInfo').textContent = 'Angemeldet als ' + name + ' (' + me.email + ') · Rolle: ' + (isAdmin ? 'Administrator' : 'Mitglied') + '. Dein Arbeitsbereich (Medien, Entwürfe, Konten, Planung) ist vollständig isoliert.';
   }
   if ($('v18PasswordBox')) $('v18PasswordBox').hidden = me.auth_type !== 'session';
-  document.querySelectorAll('.v18-admin-only').forEach(el => { el.hidden = !isAdmin; });
+  document.querySelectorAll('.v18-admin-only').forEach(el => { el.hidden = !isAdmin || (el.id === 'v18UsersCard' && me.id !== 'owner'); });
   // Hide admin-only Telegram Render-ENV button & Backup/Restore controls for regular members
   const envBtn = document.querySelector('button[onclick="v1722ConnectTelegramEnv()"]');
   if (envBtn?.parentElement) envBtn.parentElement.hidden = !isAdmin;
@@ -187,7 +187,7 @@ async function v18ChangePassword() {
 
 // 4. Admin User & Invite Management
 async function v18LoadUsers() {
-  if (v18CurrentUser?.role !== 'admin') return;
+  if (v18CurrentUser?.role !== 'admin' || v18CurrentUser?.id !== 'owner') return;
   try {
     const data = await api('/api/admin/users');
     if ($('v18OwnerClaimBox')) $('v18OwnerClaimBox').hidden = !!data.owner_claimed;

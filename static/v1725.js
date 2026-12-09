@@ -250,7 +250,7 @@ function v1725AccountTab(tab) {
 }
 
 function v189FilterAccounts() {
-  const groups = {meta:['facebook','instagram','threads'], telegram:['telegram','telegram_story'], tiktok:['tiktok','youtube','linkedin']};
+  const groups = {meta:['facebook','instagram','threads'], telegram:['telegram','telegram_story'], tiktok:['tiktok','youtube']};
   const allowed=groups[v1725ActiveAccountTab];
   document.querySelectorAll('#connectionCards > .connection').forEach(card=>card.classList.toggle('v1725-hidden', !!allowed && !allowed.includes(card.dataset.provider)));
 }

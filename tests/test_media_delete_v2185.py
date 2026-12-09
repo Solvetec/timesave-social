@@ -85,3 +85,14 @@ class MediaReferenceLockTest(unittest.TestCase):
             worker.join(6)
             self.assertFalse(worker.is_alive())
             self.assertEqual(result, [409])
+
+class LaunchPlatformTest(unittest.TestCase):
+    def test_linkedin_not_available(self):
+        import asyncio
+        self.assertNotIn('linkedin', main.PROVIDERS)
+        self.assertNotIn('linkedin', main.provider_info())
+        with self.assertRaises(HTTPException) as exc:
+            main.oauth_start('linkedin', {'id':'owner'})
+        self.assertEqual(exc.exception.status_code,410)
+        with self.assertRaisesRegex(RuntimeError,'LinkedIn'):
+            asyncio.run(main.dispatch({'platform':'linkedin'},None))

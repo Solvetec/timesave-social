@@ -20,7 +20,7 @@ class RightsTest(unittest.TestCase):
             self.assertEqual(access(conn,{'id':'owner','auth_type':'session'})['plan_code'],'none')
             db.execute('INSERT INTO billing_subscriptions VALUES(?,?,?,?,?,?)',('u','paypal_sandbox','starter','ACTIVE',(now+timedelta(days=10)).isoformat(),now.isoformat()))
             require(conn,user,'core')
-            with self.assertRaises(HTTPException): require(conn,user,'advanced_video')
+            require(conn,user,'advanced_video')
             for code in ('pro','team'):
                 db.execute('UPDATE billing_subscriptions SET plan_code=?',(code,)); require(conn,user,'advanced_video')
             db.execute('UPDATE billing_subscriptions SET updated_at=?',((now-timedelta(days=2)).isoformat(),))

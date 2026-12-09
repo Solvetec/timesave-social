@@ -129,17 +129,25 @@ class StripeEventsTests(unittest.TestCase):
         def conn(): yield db
         app=FastAPI(); install(app,lambda:{},conn)
         ep=next(r.endpoint for r in app.routes if r.path=='/api/billing/stripe/portal')
-        env={'STRIPE_ENABLED':'true','STRIPE_MODE':'sandbox','STRIPE_CHECKOUT_PILOT':'true','STRIPE_SECRET_KEY':'sk_test_example','STRIPE_RETURN_BASE':'https://example.com'}
+        env={'STRIPE_ENABLED':'true','STRIPE_MODE':'sandbox','STRIPE_CHECKOUT_PILOT':'true','STRIPE_SECRET_KEY':'sk_test_example','STRIPE_RETURN_BASE':'https://example.com','STRIPE_STARTER_PORTAL_CONFIGURATION':'bpc_test'}
         session={'id':'cs_test_abc','livemode':False,'client_reference_id':'owner','mode':'subscription','status':'complete','subscription':'sub_abc','customer':'cus_abc'}
         with patch.dict('os.environ',env,clear=True),patch('app.stripe_events.httpx.Client') as client:
             c=client.return_value.__enter__.return_value
-            c.get.return_value.json.return_value=session
+            cfg={'id':'bpc_test','livemode':False,'active':True,'features':{'subscription_update':{'enabled':False}}}
+            from unittest.mock import MagicMock
+            def response_for(url,**kwargs):
+                response=MagicMock(); response.json.return_value=cfg if '/configurations/' in url else session
+                return response
+            c.get.side_effect=response_for
             c.post.return_value.json.return_value={'livemode':False,'url':'https://billing.stripe.com/test'}
             user={'id':'owner','auth_type':'admin_token'}
             self.assertEqual(ep(user)['url'],'https://billing.stripe.com/test')
             c.post.assert_called_once()
             for change in ({'client_reference_id':'other'},{'status':'open'},{'livemode':True}):
-                c.get.return_value.json.return_value={**session,**change}
+                original=session.copy(); session.update(change)
                 with self.assertRaises(HTTPException): ep(user)
+                session.clear(); session.update(original)
+            cfg['features']['subscription_update']['enabled']=True
+            with self.assertRaises(HTTPException): ep(user)
             c.post.assert_called_once()
         db.close()

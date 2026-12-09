@@ -41,8 +41,8 @@ def install(app, current_user, dbconn):
         if not ((user.get('id')=='owner' and user.get('auth_type')=='admin_token') or (user.get('id')!='owner' and user.get('auth_type')=='session' and customer_enabled())):
             raise HTTPException(403,'Stripe-Kundenpilot ist deaktiviert.')
         code = 'team' if req.plan_code=='business' else req.plan_code
-        if code not in PRICE_KEYS:
-            raise HTTPException(400,'Unbekannter Tarif.')
+        if code != 'starter':
+            raise HTTPException(400,'Zum Verkaufsstart ist ausschließlich Starter buchbar.')
         secret=os.getenv('STRIPE_SECRET_KEY','').strip()
         price=os.getenv('STRIPE_PRICE_'+PRICE_KEYS[code],'').strip()
         base=(os.getenv('STRIPE_RETURN_BASE') or os.getenv('PAYPAL_RETURN_BASE') or '').strip().rstrip('/')

@@ -100,10 +100,12 @@ const v17ProviderDefs = [
     { format: 'post', kind: 'image', label: '▧ Bild-Beitrag', group: 'post' },
     { format: 'reel', kind: 'video', label: '▶ 9:16 Video / Reel (MP4)', group: 'video' },
   ]},
+  /* Reserved for Business:
   { provider: 'linkedin', name: 'LinkedIn', icon: '💼', formats: [
     { format: 'post', kind: 'image', label: '▧ Bild-Beitrag', group: 'post' },
     { format: 'video', kind: 'video', label: '▶ 9:16 / Feed-Video (MP4)', group: 'video' },
   ]},
+  */
   { provider: 'telegram', name: 'Telegram-Kanal', icon: '✈️', formats: [
     { format: 'post', kind: 'image', label: '▧ Bild-Beitrag', group: 'post' },
     { format: 'post', kind: 'video', label: '▶ Video-Beitrag', group: 'video' },

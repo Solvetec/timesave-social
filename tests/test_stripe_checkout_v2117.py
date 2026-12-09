@@ -38,10 +38,14 @@ class StripeCheckoutTests(unittest.TestCase):
         with patch.dict(os.environ,self.env,clear=True),patch('app.stripe_checkout.httpx.Client') as client:
             post=client.return_value.__enter__.return_value.post
             post.return_value=MagicMock(is_success=True); post.return_value.json.return_value={'url':'https://checkout.stripe.com/c/pay/test','id':'cs_test_example','livemode':False}
-            r=self.ep(CheckoutInput(plan_code='business'),self.owner)
-            self.assertFalse(r['entitlements_granted']); self.assertEqual(post.call_args.kwargs['data']['line_items[0][price]'],'price_business')
+            for code in ('pro','team','business'):
+                with self.assertRaises(HTTPException) as blocked: self.ep(CheckoutInput(plan_code=code),self.owner)
+                self.assertEqual(blocked.exception.status_code,400)
+            post.assert_not_called()
+            r=self.ep(CheckoutInput(plan_code='starter'),self.owner)
+            self.assertFalse(r['entitlements_granted']); self.assertEqual(post.call_args.kwargs['data']['line_items[0][price]'],'price_example')
             self.assertEqual(self.db.execute('SELECT session_id FROM billing_stripe_pilot').fetchone()[0],'cs_test_example')
-            with self.assertRaises(HTTPException) as e: self.ep(CheckoutInput(plan_code='business'),self.owner)
+            with self.assertRaises(HTTPException) as e: self.ep(CheckoutInput(plan_code='starter'),self.owner)
             self.assertEqual(e.exception.status_code,409); self.assertEqual(post.call_count,1)
     def test_live_key_rejected(self):
         with patch.dict(os.environ,{**self.env,'STRIPE_SECRET_KEY':'sk_live_example'},clear=True),self.assertRaises(HTTPException) as e: self.ep(CheckoutInput(plan_code='starter'),self.owner)

@@ -37,7 +37,7 @@ class CommonBillingTests(unittest.TestCase):
     def test_catalog_and_provider_availability(self):
         r=self.ep['/api/billing/providers']({'id':'alice'})
         self.assertFalse(r['live_enabled']); self.assertTrue(r['providers'][1]['legacy_only']); self.assertEqual(r['providers'][0]['code'],'stripe')
-        self.assertEqual([x['monthly_minor'] for x in r['catalog']],[1999,2499,4999])
+        self.assertEqual([x['monthly_minor'] for x in r['catalog']],[1999])
         self.assertEqual([p['monthly_eur'] for p in plans()],[19.99,24.99,49.99])
     def test_minor_units(self):
         for bad in (None,'NaN','Infinity','-1','1.001','abc','1e99'):
