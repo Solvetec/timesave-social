@@ -1,3 +1,9 @@
+## V22.33 – Plattformübergreifende Statusprüfung
+
+- Faire Statusabfragen für TikTok und Facebook nach letzter Abfrage, einschließlich NULL-Werten.
+- Fehlende Status-ID oder Verbindung erfordert manuelle Prüfung; TikTok-Inbox ist keine veröffentlichte Nachricht.
+- Fehlertexte bereinigt, Medien-Join auf denselben Eigentümer begrenzt.
+
 ## V22.32 – Backup-Sicherheit
 
 - PostgreSQL-Export mit konsistentem Transaktionssnapshot und ergänzten Tabellen.
