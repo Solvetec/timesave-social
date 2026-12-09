@@ -43,7 +43,7 @@ def verified_plan(subscription, invoice, customer, owner, now, previous=None):
     if price.get('unit_amount') != {'starter':1999,'pro':2499,'team':4999}[matches[0]]: return None
     end=item.get('current_period_end') or subscription.get('current_period_end')
     start=item.get('current_period_start') or subscription.get('current_period_start')
-    if not isinstance(end,int) or not isinstance(start,int) or not start<=now<end: return None
+    if type(end) is not int or type(start) is not int or not 0 <= start <= now < end: return None
     lines=invoice.get('lines') or {}
     if lines.get('has_more'): return None
     # A paid zero-cash invoice may be a credit-funded change, but must not
@@ -109,6 +109,17 @@ def access_code(dbconn,owner):
         refund=db.execute("SELECT 1 FROM billing_stripe_events WHERE event_type='charge.refunded' AND customer_id=? LIMIT 1",(row['customer_id'],)).fetchone()
     if refund: return 'none'
     now=datetime.now(timezone.utc)
-    try: age=(now-datetime.fromisoformat(row['checked_at'])).total_seconds()
-    except (ValueError,TypeError): return 'none'
-    return row['plan_code'] if row['plan_code'] in PRICE_KEYS and 0<=age<=86400 and int(row['paid_until'])>now.timestamp() else 'none'
+    if not identifier(row['customer_id'], 'cus_') or row['plan_code'] not in PRICE_KEYS:
+        return 'none'
+    try:
+        checked = datetime.fromisoformat(row['checked_at'])
+        if checked.tzinfo is None:
+            return 'none'
+        age = (now - checked).total_seconds()
+        raw_end = row['paid_until']
+        if type(raw_end) is not int and not (isinstance(raw_end, str) and re.fullmatch(r'[0-9]{1,12}', raw_end)):
+            return 'none'
+        end = int(raw_end)
+    except (ValueError, TypeError, OverflowError):
+        return 'none'
+    return row['plan_code'] if 0 <= age <= 86400 and end > now.timestamp() else 'none'

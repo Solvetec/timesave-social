@@ -61,3 +61,24 @@ class StripeAccessTests(unittest.TestCase):
         self.assertIsNone(self.result())
         self.inv['post_payment_credit_notes_amount']=0
         self.assertEqual(self.result(),('pro',200))
+
+    def test_invalid_cached_payment_data_fails_closed(self):
+        db=sqlite3.connect(':memory:'); db.row_factory=sqlite3.Row
+        db.executescript('CREATE TABLE billing_stripe_access(owner_id,plan_code,paid_until,checked_at,customer_id); CREATE TABLE billing_stripe_events(event_type,customer_id);')
+        @contextmanager
+        def conn(): yield db
+        now=int(time.time()); checked=datetime.now(timezone.utc).isoformat()
+        db.execute('INSERT INTO billing_stripe_access VALUES(?,?,?,?,?)',('user','starter',now+600,checked,'cus_test'))
+        self.assertEqual(access_code(conn,'user'),'starter')
+        for end in (None, '', 'broken', 1.5, now-1, now):
+            with self.subTest(end=end):
+                db.execute('UPDATE billing_stripe_access SET paid_until=?',(end,))
+                self.assertEqual(access_code(conn,'user'),'none')
+        db.execute('UPDATE billing_stripe_access SET paid_until=?',(now+600,))
+        for stamp in (None, 'broken', '2026-01-01T12:00:00', '2999-01-01T00:00:00+00:00'):
+            with self.subTest(stamp=stamp):
+                db.execute('UPDATE billing_stripe_access SET checked_at=?',(stamp,))
+                self.assertEqual(access_code(conn,'user'),'none')
+        db.execute('UPDATE billing_stripe_access SET checked_at=?,customer_id=?',(checked,'invalid'))
+        self.assertEqual(access_code(conn,'user'),'none')
+        db.close()

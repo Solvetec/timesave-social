@@ -1,3 +1,7 @@
+## V21.99.4 – Abonnement-Zugangsschutz
+
+- Ungültige gespeicherte Stripe-Zahlungsdaten führen zur Sperre statt zu einem Serverfehler; Zeitstempel, Ablaufdatum und Kundenkennung werden geprüft. Bestehende Sandbox-Schalter und historische Tarife bleiben unverändert.
+
 ## V21.99.3 – Anmelde- und Registrierungslimits
 
 - Prozesslokale, zeitlich begrenzte IP-Anfragelimits vor der Passwortableitung: 20 Anmeldungen bzw. 8 Registrierungen pro 5 Minuten, HTTP 429 mit Retry-After. Begrenzter Speicher, keine dauerhafte Kontosperre.
