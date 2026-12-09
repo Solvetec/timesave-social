@@ -378,3 +378,28 @@ window.addEventListener('DOMContentLoaded', async () => {
     }
   } catch {}
 });
+
+async function v2205RequestMail() {
+  const button = $('v2205MailRequest');
+  if (button.disabled || v2203AuthBusy) return;
+  button.disabled = true;
+  try {
+    const email = $('v2204RecoveryEmail').value.trim();
+    const response = await fetch('/api/auth/recovery-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email})});
+    const data = await response.json();
+    $('loginMessage').textContent = response.ok ? data.message : 'Bitte überprüfe deine E-Mail-Adresse oder versuche es später erneut.';
+  } catch { $('loginMessage').textContent = 'Verbindung fehlgeschlagen. Bitte später erneut versuchen.'; }
+  finally { button.disabled = false; }
+}
+let v2205AdminBusy = false;
+async function v2205MailAdmin(test) {
+  if (v2205AdminBusy) return;
+  v2205AdminBusy = true;
+  const status = $('v2205MailStatus');
+  status.textContent = 'Prüfung läuft …';
+  try {
+    const data = test ? await json('/api/admin/mail/test',{email:$('v2205TestEmail').value.trim()}) : await api('/api/admin/mail');
+    status.textContent = test ? ({accepted:'Vom Versanddienst angenommen (keine Zustellbestätigung).',disabled:'Versand deaktiviert oder nicht konfiguriert.',failed:'Versand fehlgeschlagen.',invalid:'Ungültige Adresse.'}[data.status] || 'Unbekannter Status') : Object.entries(data.events).map(([k,v])=>({welcome:'Willkommen',password_changed:'Passwortänderung',recovery:'Wiederherstellung',test:'Test'}[k]+': '+(v?'aktiv':'inaktiv'))).join(' · ');
+  } catch { status.textContent = 'Prüfung fehlgeschlagen oder keine Inhaberberechtigung.'; }
+  finally { v2205AdminBusy = false; }
+}

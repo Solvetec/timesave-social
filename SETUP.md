@@ -498,3 +498,17 @@ Keine neuen Variablen oder DB-Migrationen. Nach dem Deployment Browser neu laden
 
 ### V21.76 – Backup-Sicherheit
 Vollständige Sicherungen enthalten sämtliche Kundendaten und den aktiven Verschlüsselungsschlüssel. Nur die Inhaber-Anmeldung darf sie erstellen oder importieren. Archive verschlüsselt und getrennt aufbewahren. Die Sperre gilt pro Serverprozess; keine verteilte Backup-Sperre. Keine neuen Umgebungsvariablen.
+
+## V22.05 – System-E-Mails (optional)
+
+Im Render-Dashboard unter Environment konfigurieren, nicht im Repository:
+
+- `TIMESAVE_MAIL_ENABLED=false` (erst nach Einrichtung auf `true` setzen)
+- `TIMESAVE_MAIL_API_KEY`: Resend API-Schlüssel mit Versandberechtigung
+- `TIMESAVE_MAIL_FROM`: z. B. `TimeSave Social <support@rm-solvetec.de>` (nur nach Verifizierung der Absenderdomain beim Anbieter)
+- `TIMESAVE_MAIL_LOGO_URL`: optional öffentliche HTTPS-Adresse des Original-Logos, z. B. die eigene App-URL plus `/static/icons/icon-192.png`.
+- `TIMESAVE_MAIL_WELCOME`, `TIMESAVE_MAIL_PASSWORD_CHANGED`, `TIMESAVE_MAIL_RECOVERY`, `TIMESAVE_MAIL_TEST`: jeweils `false` zum separaten Abschalten (Standard `true`, wenn Hauptschalter aktiv).
+
+Resend über HTTPS statt SMTP; Domain-Verifizierung/DNS beim Anbieter abschließen. Unter Einstellungen → System-E-Mails als Inhaber Status prüfen und eine Test-E-Mail senden. Anbieterannahme ist keine Zustellbestätigung. Keine Marketing-E-Mails. Vor Produktivbetrieb Datenschutz/AV-Vertrag und Absenderdomain prüfen.
+
+Passwort-Wiederherstellung: nur aktive Kundenkonten, keine Admin-/Inhaberkonten. Existierende gültige Codes werden nicht überschrieben; bei fehlender Zustellung kann der Inhaber nach Identitätsprüfung wie bisher einen neuen Code erstellen. Keine Klartext-Codes in der Datenbank. Versand erfolgt nach Antwort innerhalb des Webprozesses, ohne dauerhafte Warteschlange; Neustarts können Nachrichten verlieren. Bei unklarer Providerantwort kein automatischer Neuversand. Render Free ist nicht dauerhaft verfügbar. Abrechnung, E-Mail-Verifizierung, Veröffentlichungsbenachrichtigungen, Vorlageneditor und persistenter Versandverlauf folgen separat.

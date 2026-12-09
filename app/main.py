@@ -31,7 +31,7 @@ from zoneinfo import ZoneInfo
 import httpx
 from cryptography.fernet import Fernet
 from dotenv import load_dotenv
-from fastapi import FastAPI, UploadFile, File, Form, Header, Depends, HTTPException, Request
+from fastapi import FastAPI, UploadFile, File, Form, Header, Depends, HTTPException, Request, BackgroundTasks
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, StreamingResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
@@ -39,6 +39,8 @@ from PIL import Image, ImageOps, ImageDraw, ImageFont, ImageFilter, ImageEnhance
 from pydantic import BaseModel, Field
 
 load_dotenv(Path(__file__).resolve().parent.parent / '.env')
+
+from app import system_mail
 
 from app.db import (
     DB_BACKEND,
@@ -348,6 +350,9 @@ def init_db():
             created_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id);
+        CREATE TABLE IF NOT EXISTS mail_recovery_cooldown (
+            user_id TEXT PRIMARY KEY, next_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS password_recovery (
             user_id TEXT PRIMARY KEY,
             code_hash TEXT NOT NULL UNIQUE,
@@ -2732,7 +2737,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.04',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.05',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -5818,7 +5823,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '22.04',
+        'version': '22.05',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -5986,7 +5991,7 @@ def auth_login(req: AuthLoginRequest, response: Response):
 
 
 @app.post('/api/auth/register', dependencies=[Depends(_limit_register)])
-def auth_register(req: AuthRegisterRequest, response: Response):
+def auth_register(req: AuthRegisterRequest, response: Response, background_tasks: BackgroundTasks = None):
     email = _clean_email(req.email)
     if not req.display_name.strip():
         raise HTTPException(400, 'Bitte einen Namen eingeben.')
@@ -6016,6 +6021,8 @@ def auth_register(req: AuthRegisterRequest, response: Response):
             if claimed.rowcount != 1:
                 raise HTTPException(409, 'Einladung wurde bereits verwendet oder ist abgelaufen.')
         token = _create_user_session(db, uid)
+    if background_tasks is not None and system_mail.enabled(_ts_env,'welcome'):
+        background_tasks.add_task(system_mail.send,_ts_env,'welcome',email)
     _remember_cookie(response)
     return {
         'token': token,
@@ -6099,6 +6106,64 @@ def _limit_recovery(request: Request):
     _limit_auth_attempt(request, 'password_recovery', 8)
 
 
+class MailRecoveryRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=160)
+
+
+def _limit_mail_recovery(request: Request):
+    _limit_auth_attempt(request, 'mail_recovery', 8)
+
+
+def _mail_recovery_worker(email):
+    if not system_mail.enabled(_ts_env,'recovery'):
+        return
+    raw = secrets.token_urlsafe(32)
+    digest = hashlib.sha256(raw.encode()).hexdigest()
+    current = datetime.now(timezone.utc)
+    with dbconn() as db:
+        locked = db.execute("UPDATE users SET id=id WHERE email=? AND active=1 AND role='user' AND id<>'owner'",(email,))
+        if locked.rowcount != 1:
+            return
+        uid = db.execute('SELECT id FROM users WHERE email=?',(email,)).fetchone()['id']
+        old = db.execute('SELECT next_at FROM mail_recovery_cooldown WHERE user_id=?',(uid,)).fetchone()
+        if old and old['next_at'] > current.isoformat():
+            return
+        # Do not invalidate an existing valid manual or emailed code.
+        existing = db.execute('SELECT 1 FROM password_recovery WHERE user_id=? AND expires_at>?',(uid,current.isoformat())).fetchone()
+        if existing:
+            return
+        db.execute('INSERT INTO mail_recovery_cooldown(user_id,next_at) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET next_at=excluded.next_at',(uid,(current+timedelta(minutes=5)).isoformat()))
+        db.execute('DELETE FROM password_recovery WHERE user_id=?',(uid,))
+        db.execute('INSERT INTO password_recovery(user_id,code_hash,expires_at) VALUES(?,?,?)',(uid,digest,(current+timedelta(minutes=30)).isoformat()))
+    result = system_mail.send(_ts_env,'recovery',email,raw)
+    if result in ('disabled','invalid'):
+        with dbconn() as db:
+            db.execute('DELETE FROM password_recovery WHERE user_id=? AND code_hash=?',(uid,digest))
+
+
+@app.post('/api/auth/recovery-email', dependencies=[Depends(_limit_mail_recovery)])
+def auth_recovery_email(req: MailRecoveryRequest, background_tasks: BackgroundTasks):
+    email = _clean_email(req.email)
+    background_tasks.add_task(_mail_recovery_worker,email)
+    return {'ok':True,'message':'Falls ein berechtigtes Konto existiert und E-Mail-Versand aktiv ist, erhältst du einen Code. Prüfe auch den Spamordner oder wende dich an den Inhaber.'}
+
+
+@app.get('/api/admin/mail')
+def admin_mail_status(admin: dict = Depends(require_admin)):
+    if admin.get('id') != 'owner':
+        raise HTTPException(403,'Nur für den Inhaber.')
+    return {'events': {event:system_mail.enabled(_ts_env,event) for event in system_mail.EVENTS}}
+
+
+@app.post('/api/admin/mail/test')
+def admin_mail_test(req: MailRecoveryRequest, request: Request, admin: dict = Depends(require_admin)):
+    if admin.get('id') != 'owner':
+        raise HTTPException(403,'Nur für den Inhaber.')
+    _limit_auth_attempt(request,'mail_test',5)
+    status = system_mail.send(_ts_env,'test',_clean_email(req.email))
+    return {'status':status}
+
+
 @app.post('/api/admin/users/{uid}/recovery-code')
 def admin_recovery_code(uid: str, response: Response, admin: dict = Depends(require_admin)):
     if admin.get('id') != 'owner':
@@ -6118,7 +6183,7 @@ def admin_recovery_code(uid: str, response: Response, admin: dict = Depends(requ
 
 
 @app.post('/api/auth/recover', dependencies=[Depends(_limit_recovery)])
-def auth_recover(req: PasswordRecoveryRequest, response: Response):
+def auth_recover(req: PasswordRecoveryRequest, response: Response, background_tasks: BackgroundTasks = None):
     error = 'Wiederherstellungscode ungültig oder abgelaufen.'
     email = req.email.strip().lower()
     digest = hashlib.sha256(req.code.strip().encode()).hexdigest()
@@ -6134,11 +6199,13 @@ def auth_recover(req: PasswordRecoveryRequest, response: Response):
         db.execute('UPDATE users SET password_hash=? WHERE id=?',(_hash_password(req.new_password),uid))
         db.execute('DELETE FROM user_sessions WHERE user_id=?',(uid,))
     _remember_cookie(response)
+    if background_tasks is not None and system_mail.enabled(_ts_env,'password_changed'):
+        background_tasks.add_task(system_mail.send,_ts_env,'password_changed',email)
     return {'ok':True, 'message':'Passwort geändert. Bitte erneut anmelden.'}
 
 
 @app.post('/api/auth/password')
-def auth_change_password(req: ChangePasswordRequest, user: dict = Depends(current_user)):
+def auth_change_password(req: ChangePasswordRequest, user: dict = Depends(current_user), background_tasks: BackgroundTasks = None):
     if user.get('auth_type') != 'session':
         raise HTTPException(400, 'Beim Login per ADMIN_TOKEN wird das Passwort über Render → Environment verwaltet.')
     with dbconn() as db:
@@ -6150,6 +6217,8 @@ def auth_change_password(req: ChangePasswordRequest, user: dict = Depends(curren
             raise HTTPException(409, 'Konto wurde zwischenzeitlich geändert. Bitte erneut anmelden.')
         db.execute('DELETE FROM user_sessions WHERE user_id=? AND token_hash<>?', (user['id'], user['token_hash']))
         db.execute('DELETE FROM password_recovery WHERE user_id=?', (user['id'],))
+    if background_tasks is not None and system_mail.enabled(_ts_env,'password_changed') and user.get('email'):
+        background_tasks.add_task(system_mail.send,_ts_env,'password_changed',user['email'])
     return {'ok': True, 'message': 'Passwort geändert. Andere Anmeldungen wurden beendet.'}
 
 
@@ -6261,11 +6330,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.04">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.05">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.04" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.05" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
     )
 
 

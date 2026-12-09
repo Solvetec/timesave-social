@@ -717,3 +717,9 @@ Signaturprüfung, dedupliziertes Ereignisjournal, Inhaber-Testschaltflächen und
 - Unveränderte Timeline- und Textchip-Listen werden nicht erneut aufgebaut. Bereits geladene Medien werden wiederverwendet; veraltete Vorschau-Downloads werden abgebrochen.
 - Stripe-Kundenpilot aktiviert die bestehende serverseitige Tarifprüfung unabhängig vom alten optionalen Schalter. Hinweis im Abo-Menü bei deaktivierter Prüfung.
 - Bestehende Tarife: Starter Basis, Pro/Business erweiterte Videooperationen. Kein vollständiger Zugriffsaudit oder neues Business-Rechtemodell. Lesezugriff und Datenlöschung bleiben verfügbar. Kein Live-Betrieb.
+
+## V22.05 – Optionale System-E-Mails
+- HTTPS-Versandadapter (Resend), standardmäßig deaktiviert; getrennte Schalter für Willkommen, Passwortänderung, Wiederherstellung und Test.
+- Automatische Kunden-Wiederherstellung mit neutraler Antwort, Kontosperre gegen parallele Code-Erstellung und bestehender Einmalcode-Logik.
+- Inhaber-Testversand und Konfigurationsstatus; manueller Wiederherstellungsweg bleibt erhalten.
+- Kein dauerhafter Versandqueue oder Zustelltracking in dieser Version.
