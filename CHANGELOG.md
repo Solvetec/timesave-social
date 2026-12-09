@@ -1,3 +1,8 @@
+## V21.99.5 – Serverseitige Starter-Berechtigungen
+
+- Zusätzliche Tarifprüfung für Medienanalyse, Instagram-Konvertierung, Plattformdiagnose, Verbindungsaktualisierung, Storykit-Aktionen, Medienumbenennung und manuellen Scheduler-Start. OAuth-Rückkehr prüft erneut Kontostatus und Tarif vor dem Token-Austausch.
+- Eigene Originaldateien, Löschung, Abmeldung, Verbindungen trennen und geplante Jobs abbrechen bleiben ohne Abo erreichbar. Historische Tarifdaten und Sandbox-Schalter bleiben bestehen.
+
 ## V21.99.4 – Abonnement-Zugangsschutz
 
 - Ungültige gespeicherte Stripe-Zahlungsdaten führen zur Sperre statt zu einem Serverfehler; Zeitstempel, Ablaufdatum und Kundenkennung werden geprüft. Bestehende Sandbox-Schalter und historische Tarife bleiben unverändert.

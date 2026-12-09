@@ -593,7 +593,7 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
     # 4. TikTok HTTPS-Erreichbarkeit & Verifizierungsdatei Live-Test
     # ------------------------------------------------------------------
     @router.post('/tiktok/test-reachability')
-    async def test_tiktok_reachability(user: dict = Depends(current_user)):
+    async def test_tiktok_reachability(user: dict = Depends(require_core)):
         checks: list[dict[str, Any]] = []
         readiness = tiktok_photo_readiness() if tiktok_photo_readiness else {'configured': False, 'problems': ['Readiness-Check nicht verfügbar']}
         base = public_base() if public_base else ''

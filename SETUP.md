@@ -1,3 +1,7 @@
+## V21.99.5 – Berechtigungsprüfung
+
+Für einen verbindlichen Sandbox-Zugangstest `TIMESAVE_SANDBOX_ENTITLEMENTS=true` setzen (im Stripe-Sandbox-Kundenpilot automatisch aktiv). Ohne diese Aktivierung bleibt der bisherige Entwicklungsmodus möglich. Mit einem normalen Konto ohne Abo die geschützten API-Aktionen testen (403); eigene Originaldateien herunterladen/löschen, Abmelden, Verbindungen trennen und Jobs abbrechen müssen weiterhin möglich sein. Inhaberkonto und aktives Starter-Abo separat testen. Bereits laufende Exporte werden nicht rückwirkend gestoppt. Keine Live-Zahlungsfreigabe.
+
 ## V21.99.4 – Starter-Verkaufsstart
 
 Nur Starter ist buchbar. Das Stripe-Sandbox-Kundenportal nutzt automatisch die aktive Standardkonfiguration. Tarif- und Mengenwechsel dort deaktivieren. `STRIPE_STARTER_PORTAL_CONFIGURATION` ist optional; eine explizite ID wird weiterhin geprüft. Die bisherige Starter-Preis-ID bleibt bestehen. Ältere Hinweise zu Pro, Business, LinkedIn und Tarifwechsel gelten derzeit nicht für den Verkaufsstart.

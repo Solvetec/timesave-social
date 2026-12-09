@@ -55,3 +55,33 @@ class RightsTest(unittest.TestCase):
             db.execute('UPDATE billing_upgrade_access SET checked_at=?',((now-timedelta(days=2)).isoformat(),))
             self.assertEqual(access(conn,user)['plan_code'],'starter')
         db.close()
+
+    def test_paid_operation_dependencies(self):
+        from app import main
+        from fastapi.routing import APIRoute
+        routes={(method, r.path):r for r in main.app.routes if isinstance(r, APIRoute) for method in r.methods}
+        paid=[('POST','/api/media'),('POST','/api/media/render-video'),('GET','/api/media/{ident}/analysis'),('GET','/api/media/{ident}/instagram-jpg'),('POST','/api/meta/refresh'),('POST','/api/connections/{ident}/check'),('POST','/api/telegram/story/discover'),('POST','/api/jobs/run-now'),('POST','/api/storykit/{item_key}/complete'),('GET','/api/storykit/{day}/zip'),('POST','/api/v19/tiktok/test-reachability'),('PATCH','/api/media/{ident}'),('POST','/api/studio/video-export')]
+        for key in paid:
+            with self.subTest(route=key):
+                self.assertTrue(any(d.call in (main.require_core, main.require_advanced_video) for d in routes[key].dependant.dependencies))
+        for key in [('GET','/api/media/{ident}/download'),('DELETE','/api/media/{ident}'),('POST','/api/auth/logout'),('POST','/api/jobs/{ident}/cancel'),('DELETE','/api/connections/{ident}')]:
+            with self.subTest(route=key):
+                self.assertTrue(any(d.call is main.current_user for d in routes[key].dependant.dependencies))
+                self.assertFalse(any(d.call in (main.require_core,main.require_advanced_video) for d in routes[key].dependant.dependencies))
+
+    def test_oauth_callback_rechecks_access(self):
+        import asyncio
+        from app import main
+        db=sqlite3.connect(':memory:'); db.row_factory=sqlite3.Row
+        self.addCleanup(db.close)
+        db.executescript("CREATE TABLE users(id,active); INSERT INTO users VALUES('u',1);")
+        @contextmanager
+        def conn(): yield db
+        with patch.object(main,'consume_state',return_value={'owner_id':'u'}), patch.object(main,'dbconn',conn), patch.object(main,'require_tariff',side_effect=HTTPException(403)), patch.object(main.httpx,'AsyncClient') as client:
+            result=asyncio.run(main.oauth_callback('google','state','code'))
+            self.assertIn('Kein aktives Abo',result.body.decode())
+            client.assert_not_called()
+            db.execute('UPDATE users SET active=0')
+            result=asyncio.run(main.oauth_callback('google','state','code'))
+            self.assertIn('Benutzerkonto nicht aktiv',result.body.decode())
+            client.assert_not_called()

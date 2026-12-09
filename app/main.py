@@ -2724,7 +2724,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V21.99.4',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V21.99.5',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -2819,7 +2819,7 @@ def whatsapp_preferences(user: dict = Depends(current_user)):
 
 
 @app.post('/api/whatsapp/preferences')
-def save_whatsapp_preferences(req: WhatsAppDisplayPreferences, user: dict = Depends(current_user)):
+def save_whatsapp_preferences(req: WhatsAppDisplayPreferences, user: dict = Depends(require_core)):
     phone = re.sub(r'[\s().-]', '', req.phone.strip())
     if phone and not re.fullmatch(r'\+[1-9][0-9]{6,14}', phone):
         raise HTTPException(400, 'Bitte internationale Nummer eingeben, z. B. +491701234567, oder das Feld leeren.')
@@ -2934,7 +2934,7 @@ async def disconnect(ident:str, user: dict = Depends(current_user)):
             'message':notice+' Geplante Aufträge dieser Konten sind storniert.'}
 
 @app.get('/api/tiktok/creator/{account_id}')
-async def tiktok_creator(account_id:str, user: dict = Depends(current_user)):
+async def tiktok_creator(account_id:str, user: dict = Depends(require_core)):
     acc=get_account(account_id, user['id'])
     if acc['provider']!='tiktok':raise HTTPException(400,'Kein TikTok-Konto.')
     try:
@@ -3229,7 +3229,7 @@ async def connect_meta_token(req:MetaTokenInput, user: dict = Depends(require_co
 
 
 @app.post('/api/meta/refresh')
-async def meta_refresh_now(user: dict = Depends(current_user)):
+async def meta_refresh_now(user: dict = Depends(require_core)):
     with dbconn() as db:
         ids=[r['user_id'] for r in db.execute('SELECT user_id FROM meta_sessions WHERE owner_id=?', (user['id'],))]
     if not ids:
@@ -3244,7 +3244,7 @@ async def meta_refresh_now(user: dict = Depends(current_user)):
     return {'ok':all(r['ok'] for r in results),'results':results}
 
 @app.post('/api/connections/{ident}/check')
-async def check_connection(ident:str, user: dict = Depends(current_user)):
+async def check_connection(ident:str, user: dict = Depends(require_core)):
     acc=get_account(ident, user['id'])
     prov=acc['provider']
     token=decrypt(acc['access_enc'])
@@ -3307,7 +3307,7 @@ async def check_connection(ident:str, user: dict = Depends(current_user)):
 # V17.12: Dedicated read-only Telegram diagnostics, visible in Konten & Plattformen.
 # Each saved account is checked against the actual Bot API. No message is sent.
 @app.post('/api/telegram/health')
-async def telegram_health(user: dict = Depends(current_user)):
+async def telegram_health(user: dict = Depends(require_core)):
     with dbconn() as db:
         rows=[dict(row) for row in db.execute(
             "SELECT * FROM connections WHERE owner_id=? AND provider IN ('telegram','telegram_story') ORDER BY provider,label", (user['id'],))]
@@ -3439,7 +3439,7 @@ def telegram_story_channel_bot(ident, owner_id=None):
 
 
 @app.post('/api/telegram/story/discover')
-async def discover_telegram_story(req:TelegramStoryDiscover, user: dict = Depends(current_user)):
+async def discover_telegram_story(req:TelegramStoryDiscover, user: dict = Depends(require_core)):
     """Read pending business_connection updates; no arbitrary channel or story is posted."""
     token=telegram_story_channel_bot(req.channel_connection_id, user['id'])
     try:
@@ -3596,6 +3596,15 @@ async def oauth_callback(provider:str,state:str='',code:str='',error:str=''):
         return callback_page(False,'Die Anmeldung wurde abgebrochen oder nicht erlaubt.')
     owner_id = oauth_session.get('owner_id') or 'owner'
     try:
+        if owner_id != 'owner':
+            with dbconn() as db:
+                member = db.execute('SELECT active FROM users WHERE id=?', (owner_id,)).fetchone()
+            if not member or not member['active']:
+                return callback_page(False, 'Benutzerkonto nicht aktiv.')
+        require_tariff(dbconn, {'id': owner_id, 'auth_type': 'admin_token' if owner_id == 'owner' else 'session'}, 'core')
+    except HTTPException:
+        return callback_page(False, 'Kein aktives Abo. Bitte erneut verbinden, sobald das Abo aktiv ist.')
+    try:
         if provider=='instagram':
             return callback_page(False, 'Der alte Instagram-Direktlogin wurde eingestellt. Bitte Meta Unified Login verwenden.')
         if provider=='instagram_unified':
@@ -3736,7 +3745,7 @@ class RenameMedia(BaseModel):
 
 
 @app.patch('/api/media/{ident}')
-def rename_media(ident: str, req: RenameMedia, user: dict = Depends(current_user)):
+def rename_media(ident: str, req: RenameMedia, user: dict = Depends(require_core)):
     name = Path(req.name.replace('\\', '/')).name.strip()
     if not name or name in ('.', '..') or any(ord(c) < 32 for c in name):
         raise HTTPException(400, 'Bitte einen gültigen Dateinamen eingeben.')
@@ -4947,7 +4956,7 @@ def media_preview_stream(ident: str, ticket: str):
 _media_analysis_lock = threading.BoundedSemaphore(1)
 
 @app.get('/api/media/{ident}/analysis')
-def media_analysis(ident: str, user: dict = Depends(current_user)):
+def media_analysis(ident: str, user: dict = Depends(require_core)):
     row = media_row(ident, user['id'])
     path = MEDIA / row['filename']
     if row['mime'] != 'video/mp4':
@@ -4995,7 +5004,7 @@ def fetch_media(ident:str, user: dict = Depends(current_user)):
     return FileResponse(path,media_type=media['mime'],headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
 
 @app.get('/api/media/{ident}/instagram-jpg')
-def download_instagram_ready_jpg(ident:str,format:str='story', user: dict = Depends(current_user)):
+def download_instagram_ready_jpg(ident:str,format:str='story', user: dict = Depends(require_core)):
     if format not in ('story','post'):
         raise HTTPException(400,'Bitte Story oder Beitrag wählen.')
     media=media_row(ident, user['id'])
@@ -5036,7 +5045,7 @@ def whatsapp_mobile_link(media, minutes=20):
 
 
 @app.get('/api/whatsapp/mobile-qr/{ident}')
-def whatsapp_mobile_qr(ident: str, user: dict = Depends(current_user)):
+def whatsapp_mobile_qr(ident: str, user: dict = Depends(require_core)):
     media=media_row(ident, user['id'])
     try:
         import qrcode
@@ -5472,7 +5481,7 @@ class StorykitComplete(BaseModel):
 
 
 @app.post('/api/storykit/{item_key}/complete')
-def storykit_complete(item_key: str, request: StorykitComplete, user: dict = Depends(current_user)):
+def storykit_complete(item_key: str, request: StorykitComplete, user: dict = Depends(require_core)):
     owner_id = user['id']
     if request.channel not in STORY_CHANNELS:
         raise HTTPException(400,'Unbekannte Story-Plattform.')
@@ -5496,7 +5505,7 @@ def storykit_complete(item_key: str, request: StorykitComplete, user: dict = Dep
 
 
 @app.get('/api/storykit/{day}/zip')
-def storykit_download(day: str, user: dict = Depends(current_user)):
+def storykit_download(day: str, user: dict = Depends(require_core)):
     selected=storykit_collect(storykit_day(day),1,owner_id=user['id'])[0]['items']
     if not selected:
         raise HTTPException(404,'Für diesen Tag sind keine Beiträge vorhanden.')
@@ -5635,13 +5644,13 @@ def delete_job(ident:str, user: dict = Depends(current_user)):
     return {'ok':True}
 
 @app.post('/api/jobs/{ident}/mark-published')
-def mark_job(ident:str, user: dict = Depends(current_user)):
+def mark_job(ident:str, user: dict = Depends(require_core)):
     with dbconn() as db:
         r=db.execute("UPDATE jobs SET status='published_manual',published_at=?,result='Manuell bestätigt' WHERE id=? AND owner_id=? AND status='manual'",(now(),ident,user['id']))
     if not r.rowcount:raise HTTPException(409,'Nur manuelle Aufgaben können bestätigt werden')
     return {'ok':True}
 
-@app.post('/api/jobs/run-now',dependencies=[Depends(guard)])
+@app.post('/api/jobs/run-now',dependencies=[Depends(require_core)])
 async def run_now():
     _PUBLISH_WAKE.set()
     return {'ok':True,'queued':True}
@@ -5801,7 +5810,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '21.99.4',
+        'version': '21.99.5',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6192,11 +6201,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=21.99.4">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=21.99.5">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=21.99.4" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=21.99.5" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
     )
 
 
