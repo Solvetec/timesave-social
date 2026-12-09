@@ -17,9 +17,22 @@
   }
 
   async function pollV195Job(jobId, onProgress) {
+    const session = auth;
+    let failures = 0;
     for (let i = 0; i < 600; i++) {
       await new Promise((r) => setTimeout(r, 1200));
-      const data = await v195Api('/api/studio/slideshow/' + encodeURIComponent(jobId));
+      if (auth !== session) throw new Error('Die Anmeldung hat sich geändert.');
+      let data;
+      try {
+        data = await v195Api('/api/studio/slideshow/' + encodeURIComponent(jobId));
+        failures = 0;
+      } catch (err) {
+        if (auth !== session || !/HTTP (502|503|504|429)$|Failed to fetch|Load failed|NetworkError|Keine Internetverbindung|Serverantwort nicht verfügbar/i.test(String(err?.message || ''))) throw err;
+        if (++failures >= 8) throw new Error('Exportstatus nicht erreichbar. Bitte Mediathek prüfen, bevor du erneut exportierst.');
+        await new Promise(r => setTimeout(r, Math.min(10000, 500 * 2 ** failures)));
+        continue;
+      }
+      if (auth !== session) throw new Error('Die Anmeldung hat sich geändert.');
       if (onProgress) onProgress(data);
       if (data.status === 'done' || data.status === 'error') return data;
     }

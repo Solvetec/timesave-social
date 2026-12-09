@@ -731,7 +731,7 @@ v9RenderVideo = async function(continuePlanning) {
         if (++failures >= 8) throw new Error('Exportstatus derzeit nicht erreichbar. Erneut auf Export klicken, um denselben Auftrag zu prüfen.');
         info.textContent='Verbindung wird wiederhergestellt …'; continue;
       }
-      if(!res || !['running','error','done'].includes(res.status))throw new Error('Unbekannter Exportstatus. Erneut auf Export klicken, um den Auftrag zu prüfen.');
+      if(!res || !['queued','running','error','done'].includes(res.status))throw new Error('Unbekannter Exportstatus. Erneut auf Export klicken, um den Auftrag zu prüfen.');
       const progress=Number(res.progress);
       if(Number.isFinite(progress))bar.value=Math.max(Number(bar.value)||0,Math.min(100,Math.max(0,progress)));
       info.textContent=bar.value+'% · '+String(res.message||'Videoexport');

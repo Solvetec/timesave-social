@@ -1,3 +1,8 @@
+## V22.41 – Fehlerbehandlung
+
+- Videoeditor akzeptiert wartende Aufträge; Statusabfragen können bei temporären Fehlern erneut erfolgen, ohne Export erneut zu starten.
+- Fehlgeschlagene Wartungsoperationen werden nach fünf Minuten erneut versucht, erfolgreiche weiterhin täglich.
+
 ## V22.40 – Mehrbenutzerprüfung
 
 - Ältere synchrone Videoexport-Route nutzt dieselbe begrenzte Studio-Warteschlange; HTTP-Fehler bleiben erhalten.

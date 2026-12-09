@@ -2737,7 +2737,7 @@ def _cleanup_expired_sessions():
         db.execute('DELETE FROM user_sessions WHERE expires_at < ?', (now(),))
 
 
-async def _scheduler_maintenance_cycle():
+async def _scheduler_maintenance_cycle(next_run=None):
     operations = (
         ('refresh_meta', refresh_meta_sessions_auto),
         ('refresh_instagram', refresh_instagram_direct_accounts_auto),
@@ -2745,7 +2745,10 @@ async def _scheduler_maintenance_cycle():
         ('cleanup_sessions', lambda: asyncio.to_thread(_cleanup_expired_sessions)),
         ('cleanup_files', lambda: asyncio.to_thread(_cleanup_stale_files)),
     )
+    loop = asyncio.get_running_loop()
     for name, operation in operations:
+        if next_run is not None and loop.time() < next_run.get(name, 0):
+            continue
         if MIGRATION_ACTIVE or (CLOUD_MODE and not cloud_publishing_enabled()):
             break
         _scheduler_observe(name, 'running')
@@ -2757,22 +2760,24 @@ async def _scheduler_maintenance_cycle():
         except Exception as exc:
             _scheduler_observe(name, 'error')
             logger.warning('TimeSave Social maintenance %s: %s', name, type(exc).__name__)
+            if next_run is not None:
+                next_run[name] = loop.time() + 300
         else:
             _scheduler_observe(name, 'completed')
+            if next_run is not None:
+                next_run[name] = loop.time() + 86400
 
 
 async def scheduler_loop():
-    last_meta_check = 0.0
-    loop = asyncio.get_running_loop()
+    maintenance_next = {}
     while True:
         _PUBLISH_WAKE.clear()
         _scheduler_observe(None, None)
         try:
             if not CLOUD_MODE or (not MIGRATION_ACTIVE and cloud_publishing_enabled()):
                 await _scheduler_publication_cycle()
-            if loop.time()-last_meta_check >= 24*60*60 and not MIGRATION_ACTIVE and (not CLOUD_MODE or cloud_publishing_enabled()):
-                last_meta_check=loop.time()
-                await _scheduler_maintenance_cycle()
+            if not MIGRATION_ACTIVE and (not CLOUD_MODE or cloud_publishing_enabled()):
+                await _scheduler_maintenance_cycle(maintenance_next)
         except Exception as exc:
             # No sensitive data in scheduler logs.
             logger.warning('TimeSave Social scheduler exception: %s', type(exc).__name__)
@@ -2971,7 +2976,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.40',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.41',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -6151,8 +6156,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.40').strip()[:64],
-        'version': '22.40',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.41').strip()[:64],
+        'version': '22.41',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6876,11 +6881,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.40">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.41">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.40" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.41" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 

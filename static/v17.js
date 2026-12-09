@@ -840,7 +840,7 @@ async function v17RenderMontage() {
       await new Promise(resolve => setTimeout(resolve, 1500));
       try { res = await api('/api/studio/slideshow/' + encodeURIComponent(started.job_id)); failures=0; }
       catch (err) {
-        if (++failures >= 8 || !/^HTTP (502|503|504)$|Failed to fetch|Load failed|NetworkError/i.test(err.message)) throw err;
+        if (++failures >= 8 || !/^HTTP (502|503|504)$|Failed to fetch|Load failed|NetworkError|Keine Internetverbindung|Serverantwort nicht verfügbar/i.test(err.message)) throw err;
         if (info) info.textContent = 'Verbindung wird wiederhergestellt …';
         continue;
       }
