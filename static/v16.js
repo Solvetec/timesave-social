@@ -3,6 +3,7 @@
 
 function v16GoToConnection() {
   nav('accounts');
+  if (typeof v1725AccountTab === 'function') v1725AccountTab('telegram');
   $('v16TelegramStoryConnect')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 

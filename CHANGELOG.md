@@ -1,3 +1,8 @@
+## V22.15 – Verbindungsmenüs
+
+- Übersicht ohne technische Zusatzpanels, getrennte TikTok- und YouTube-Bereiche, weitere Plattformen separat.
+- Responsive Kontokarten, Kontenzähler und kompakte Sicherheitshinweise. Keine neuen Render-Variablen.
+
 ## V22.14 – Plattformverbindungen
 
 - Google-, TikTok- und Threads-Token-Erneuerungen prüfen Antwortdaten und schützen vor Überschreiben neuer Anmeldungen.

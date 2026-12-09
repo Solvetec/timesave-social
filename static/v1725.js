@@ -3,7 +3,7 @@
 
 const V1725_SESSION_KEY = 'timesave_tab_token';
 let v1725ActiveVideoTab = 'basis';
-let v1725ActiveAccountTab = 'all';
+let v1725ActiveAccountTab = 'overview';
 
 // 1. Optional branding (makes giving a dedicated instance to another person effortless)
 async function v1725LoadBranding() {
@@ -51,6 +51,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   v1725LoadBranding();
   v1725InitSettingsBadges();
   v1725TagAccountCards();
+  v1725AccountTab(v1725ActiveAccountTab);
   v1725TagVideoGroups();
   v1725VideoTab('basis');
   try {
@@ -239,20 +240,31 @@ function v1725TagAccountCards() {
 }
 
 function v1725AccountTab(tab) {
-  v1725ActiveAccountTab = tab || 'all';
-  document.querySelectorAll('#v1725AccountTabs button').forEach(b => b.classList.toggle('selected', b.dataset.accTab === v1725ActiveAccountTab));
+  v1725ActiveAccountTab = tab === 'all' ? 'overview' : (tab || 'overview');
+  document.querySelectorAll('#v1725AccountTabs button').forEach(b => { const selected = b.dataset.accTab === v1725ActiveAccountTab; b.classList.toggle('selected', selected); b.setAttribute('aria-pressed', String(selected)); });
   document.querySelectorAll('#accounts > .card').forEach(card => {
     const g = card.dataset.accGroup || 'overview';
-    const visible = g === 'overview' || v1725ActiveAccountTab === 'all' || g === v1725ActiveAccountTab;
+    const visible = g === 'overview' || g === v1725ActiveAccountTab;
     card.classList.toggle('v1725-hidden', !visible);
   });
   v189FilterAccounts();
 }
 
 function v189FilterAccounts() {
-  const groups = {meta:['facebook','instagram','threads'], telegram:['telegram','telegram_story'], tiktok:['tiktok','youtube']};
-  const allowed=groups[v1725ActiveAccountTab];
-  document.querySelectorAll('#connectionCards > .connection').forEach(card=>card.classList.toggle('v1725-hidden', !!allowed && !allowed.includes(card.dataset.provider)));
+  const groups = {meta:['facebook','instagram','threads'], telegram:['telegram','telegram_story'], tiktok:['tiktok'], youtube:['youtube']};
+  const allowed = groups[v1725ActiveAccountTab];
+  const known = Object.values(groups).flat();
+  const cards = Array.from(document.querySelectorAll('#connectionCards > .connection'));
+  cards.forEach(card => {
+    const visible = v1725ActiveAccountTab === 'other' ? !known.includes(card.dataset.provider) : (!allowed || allowed.includes(card.dataset.provider));
+    card.classList.toggle('v1725-hidden', !visible);
+  });
+  const visible = cards.filter(card => !card.classList.contains('v1725-hidden'));
+  const names = {overview:'Deine Plattformkonten',meta:'Facebook, Instagram & Threads',telegram:'Telegram',tiktok:'TikTok',youtube:'YouTube',other:'Weitere Plattformen'};
+  const title = document.getElementById('tsConnectionTitle');
+  if (title) title.textContent = names[v1725ActiveAccountTab] || names.overview;
+  const count = document.getElementById('tsConnectionCount');
+  if (count) count.textContent = cards.length ? `${visible.length} Plattformbereiche · ${visible.reduce((n, card) => n + card.querySelectorAll('.ts-linked-account').length, 0)} hinterlegte Konten` : 'Konten werden geladen …';
 }
 
 // 8. Settings: Add clear beginner-friendly priority badges

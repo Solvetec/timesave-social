@@ -3421,3 +3421,36 @@ html[data-theme="dark"] #storykit .v175-daybtn.selected{border-color:#d4b8ff!imp
   #publish .v17-upload-pair, #publish .v17-defaults { grid-template-columns:minmax(0,1fr); }
   #v17ReviewDialog .v17-flex button { flex:1 1 100%; }
 }
+
+/* V22.15 – focused connection workspace */
+#accounts .ts-connection-nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,112px),1fr));width:100%;gap:8px;padding:8px;background:var(--v18-surface-2);border:1px solid var(--v18-border);border-radius:18px}
+#accounts .ts-connection-nav button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;min-width:0;padding:9px 10px;white-space:normal;color:var(--v18-ink);border:1px solid transparent;box-shadow:none}
+#accounts .ts-connection-nav button.selected{color:white;background:linear-gradient(110deg,var(--ts-primary),var(--ts-primary-end));border-color:transparent}
+#accounts .ts-connection-nav button:not(.selected):hover{background:var(--v18-accent-soft);border-color:var(--v18-border)}
+#accounts .ts-connection-nav button span{font-size:19px;line-height:1}
+#accounts .ts-connection-heading{flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:16px}
+#accounts .ts-connection-heading h2{margin:4px 0}
+#accounts .ts-connection-heading p{margin:4px 0}
+#accounts #connectionCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;align-items:stretch}
+#accounts #connectionCards .connection{display:flex;flex-direction:column;gap:12px;padding:16px;background:var(--v18-surface);border:1px solid var(--v18-border);border-top:3px solid var(--ts-primary);border-radius:16px;box-shadow:none;transform:none}
+#accounts #connectionCards .connection.v1725-hidden{display:none!important}
+#accounts .connection[data-provider=facebook]{border-top-color:#1877f2!important}
+#accounts .connection[data-provider=instagram]{border-top-color:#d94690!important}
+#accounts .connection[data-provider=telegram],#accounts .connection[data-provider=telegram_story]{border-top-color:#229ed9!important}
+#accounts .connection[data-provider=youtube]{border-top-color:#e44242!important}
+#accounts .connection[data-provider=linkedin]{border-top-color:#0a66c2!important}
+#accounts .connection>.spread{flex-wrap:wrap;gap:8px;align-items:center}
+#accounts .connection h3{margin:0;font-size:16px;color:var(--v18-ink)}
+#accounts .connection .icon{background:var(--v18-accent-soft);flex:none}
+#accounts .connection .hint{min-height:0;margin:0;color:var(--v18-muted);font-size:13px}
+#accounts .ts-linked-account{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px;border:1px solid var(--v18-border);border-radius:12px;background:var(--v18-surface-2);min-width:0}
+#accounts .ts-linked-account small{flex:1 1 115px;overflow-wrap:anywhere;color:var(--v18-ink)}
+#accounts .ts-linked-account .row{flex-wrap:wrap;gap:6px}
+#accounts .ts-connect-action{margin-top:auto}
+#accounts .ts-connect-action button{width:100%;white-space:normal}
+#accounts :is(button,.ts-connection-help summary){min-height:44px}
+#accounts .ts-connection-help{margin-top:16px;padding:10px 12px;border:1px solid var(--v18-border);border-radius:12px;background:var(--v18-surface-2)}
+#accounts .ts-connection-help summary{display:list-item;align-content:center;cursor:pointer;font-weight:650}
+#accounts > .card:not(#v189AccountOverview) .row{flex-wrap:wrap;gap:8px}
+#accounts > .card:not(#v189AccountOverview) .row button{white-space:normal;max-width:100%}
+@media(max-width:600px){#accounts .ts-connection-nav{grid-template-columns:repeat(2,minmax(0,1fr))}#accounts #connectionCards{grid-template-columns:minmax(0,1fr)}#accounts .ts-linked-account .row{width:100%}#accounts .ts-linked-account .row button{flex:1 1 90px}#accounts .ts-connection-heading>button{width:100%}}
