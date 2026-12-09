@@ -52,6 +52,7 @@ let v1723BackupBusy = false;
 
 async function v1723Backup() {
   if (v1723BackupBusy) return;
+  if (!confirm('Dieses unverschlüsselte Archiv enthält Daten aller Kunden und den geheimen Schlüssel. Nur an einem geschützten Ort speichern. Backup erstellen?')) return;
   const btn = document.querySelector('button[onclick="v1723Backup()"]');
   const statusEl = $('v1723StorageStatus');
   const prevLabel = btn ? btn.textContent : '';

@@ -1,3 +1,10 @@
+## V22.32 – Backup-Sicherheit
+
+- PostgreSQL-Export mit konsistentem Transaktionssnapshot und ergänzten Tabellen.
+- Speicherreserve, SQLite- und ZIP-Integritätsprüfung.
+- SQLite-Import prüft leere Zielinstallation und Archivpfade; alte Sitzungen werden entfernt.
+- Neon-Wiederherstellung weiterhin über Datenbankanbieter; ZIP ist kein nativer PostgreSQL-Dump.
+
 ## V22.31 – Persistenz-Sicherheitsprüfung
 - Optionaler Startschutz für PostgreSQL, festen Schlüssel und persistenten Mount.
 - Speicherstatus zeigt Produktionskonfiguration getrennt an.

@@ -574,3 +574,8 @@ Im Inhaberkonto unter Benutzerverwaltung separates Mitglied erstellen, anschlie�
 
 ## V22.31 – Dauerbetrieb vorbereiten
 Free bleibt unverändert nutzbar. Vor einem Wechsel zuerst ein vollständiges Backup sicher herunterladen; ein neuer PostgreSQL-Server übernimmt SQLite-Daten nicht automatisch. Den vorhandenen Fernet-Schlüssel aus einer gesicherten Installation beibehalten, niemals im Repository speichern. Für einen späteren abgesicherten Betrieb: PostgreSQL über DATABASE_URL, fester TIMESAVE_ENCRYPTION_KEY, persistenter Datenträger (z. B. /var/data), TIMESAVE_DATA_DIR=/var/data/timesave, TIMESAVE_PERSISTENT_STORAGE=1, TIMESAVE_FREE_PREVIEW=0, TIMESAVE_PERSISTENT_MOUNT=/var/data. Erst nach Einrichtung TIMESAVE_REQUIRE_PERSISTENCE=1 aktivieren. Der Start wird dann bei unvollständiger Konfiguration verweigert. Mount-Prüfung ist eine technische Plausibilitätsprüfung, keine Garantie für Datenerhalt. Vor Kundenbetrieb Neustart, Wiederherstellung und Medienzugriff testen.
+
+
+## V22.32 – Datensicherung
+
+Für Neon zusätzlich native PostgreSQL-Sicherungen und separate externe Kopien des Medienordners verwenden. Das App-Archiv ist ein SQLite-Datenexport und kein PostgreSQL-Restore. Es enthält den Schlüssel und vertrauliche Daten aller Kunden unverschlüsselt; niemals auf GitHub hochladen. Für konsistente Medienkopien Schreibvorgänge und Veröffentlichungen pausieren. Wiederherstellung nur in einer isolierten leeren Testinstallation erproben.

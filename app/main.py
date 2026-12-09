@@ -2838,7 +2838,7 @@ def cloud_import_archive(source: Path):
                 raise RuntimeError('Cloud-Veröffentlichungen zuerst pausieren!')
             with dbconn() as db:
                 if any(db.execute('SELECT COUNT(*) FROM '+name).fetchone()[0]
-                       for name in ('media','jobs','connections','meta_sessions')):
+                       for name in ('media','jobs','connections','meta_sessions','users','drafts','designs','billing_subscriptions','account_deletion_requests')):
                     raise RuntimeError('Cloud-Import nur in eine frische, leere Installation möglich.')
             with tempfile.TemporaryDirectory(prefix='timesave_migration_') as tmp:
                 temp=Path(tmp)
@@ -2853,10 +2853,10 @@ def cloud_import_archive(source: Path):
                     for member in members:
                         path=member.filename
                         if member.is_dir():
+                            if path not in ('data/', 'data/media/'):
+                                raise RuntimeError('Unzulässiger Ordner im Migrationspaket.')
                             continue
-                        if path == 'BACKUP_HINWEIS.txt':
-                            continue
-                        if path not in allowed and not (path.startswith('data/media/') and
+                        if path != 'BACKUP_HINWEIS.txt' and path not in allowed and not (path.startswith('data/media/') and
                            re.fullmatch(r'[0-9a-f]{32}\.(jpg|png|mp4)',path.removeprefix('data/media/'))):
                             raise RuntimeError('Migrationspaket enthält nicht erlaubte Dateien.')
                         # Block links, unusual file types and duplicate paths.
@@ -2870,7 +2870,13 @@ def cloud_import_archive(source: Path):
                             raise RuntimeError('Migrationspaket überschreitet die maximale Größe.')
                     if 'data/.secret.key' not in names or not ({'data/timesave.db','data/storypilot.db'} & names):
                         raise RuntimeError('Es fehlen timesave.db oder .secret.key.')
-                    zf.extractall(temp)
+                    for name in names:
+                        if name == 'BACKUP_HINWEIS.txt':
+                            continue
+                        target = temp / name
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        with zf.open(name) as src, target.open('xb') as dst:
+                            shutil.copyfileobj(src, dst, 1024 * 1024)
                 old_key=(temp/'data/.secret.key').read_bytes()
                 if ENV_ENC_KEY and old_key != KEY_BYTES:
                     raise RuntimeError('Backup-Schlüssel stimmt nicht mit dem fest konfigurierten Verschlüsselungsschlüssel überein.')
@@ -2889,8 +2895,10 @@ def cloud_import_archive(source: Path):
                         tested.decrypt(sample['access_enc'].encode())
                     expected={r[0] for r in test_db.execute('SELECT filename FROM media')}
                 available={x.name for x in (temp/'data/media').glob('*')} if (temp/'data/media').exists() else set()
-                if expected - available:
-                    raise RuntimeError('Migrationspaket fehlen Medien für die Datenbank.')
+                if expected != available or any(not p.stat().st_size for p in (temp/'data/media').glob('*')):
+                    raise RuntimeError('Migrationspaket enthält fehlende, zusätzliche oder leere Medien.')
+                if any(MEDIA.iterdir()):
+                    raise RuntimeError('Der Ziel-Medienordner ist nicht leer. Import abgebrochen.')
                 for item in (temp/'data/media').glob('*'):
                     shutil.copy2(item,MEDIA/item.name)
                 with sqlite3.connect(candidate) as src, sqlite3.connect(DB) as dst:
@@ -2904,7 +2912,8 @@ def cloud_import_archive(source: Path):
                 CIPHER=tested
                 init_db()
                 with dbconn() as db:
-                    db.execute('DELETE FROM password_recovery')
+                    for table in ('password_recovery', 'user_sessions', 'oauth_states', 'email_verification', 'reviewer_access', 'invites'):
+                        db.execute('DELETE FROM ' + table)
                 cloud_set_publishing(False)
             return cloud_runtime_status()
         finally:
@@ -2932,7 +2941,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.31',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.32',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -4234,11 +4243,13 @@ def _export_postgres_to_sqlite(snapshot: Path) -> None:
         'media', 'jobs', 'designs', 'settings', 'connections', 'oauth_states',
         'storykit_done', 'meta_sessions', 'meta_detached', 'cloud_media',
         'cloud_control', 'drafts', 'draft_media', 'users', 'user_sessions',
-        'invites', 'reviewer_access', 'user_prefs', 'billing_subscriptions', 'billing_checkout_guard', 'billing_native_intents', 'billing_stripe_pilot', 'billing_stripe_events', 'billing_stripe_access', 'billing_plan_changes', 'billing_payment_events', 'billing_upgrade_orders', 'billing_upgrade_refunds', 'billing_regular_refunds',
+        'invites', 'reviewer_access', 'user_prefs', 'billing_subscriptions', 'billing_checkout_guard', 'billing_native_intents', 'billing_stripe_pilot', 'billing_stripe_events', 'billing_stripe_access', 'billing_plan_changes', 'billing_payment_events', 'billing_upgrade_orders', 'billing_upgrade_refunds', 'billing_regular_refunds', 'billing_upgrade_access',
+        'mail_history', 'account_deletion_requests', 'email_verification', 'mail_recovery_cooldown', 'password_recovery',
     )
     with sqlite3.connect(snapshot) as dst:
         dst.execute('PRAGMA journal_mode=DELETE')
         with dbconn() as src:
+            src.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             for tbl in tables:
                 cols = sorted(_db_table_columns(src, tbl))
                 if not cols:
@@ -4246,13 +4257,12 @@ def _export_postgres_to_sqlite(snapshot: Path) -> None:
                 col_defs = ', '.join(f'"{c}" TEXT' for c in cols)
                 dst.execute(f'CREATE TABLE IF NOT EXISTS "{tbl}" ({col_defs})')
                 col_list = ', '.join(f'"{c}"' for c in cols)
-                rows = src.execute(f'SELECT {col_list} FROM {tbl}').fetchall()
-                if rows:
-                    placeholders = ', '.join('?' for _ in cols)
-                    dst.executemany(
-                        f'INSERT INTO "{tbl}" ({col_list}) VALUES ({placeholders})',
-                        [tuple(r[c] for c in cols) for r in rows],
-                    )
+                placeholders = ', '.join('?' for _ in cols)
+                rows = src.execute(f'SELECT {col_list} FROM {tbl}')
+                dst.executemany(
+                    f'INSERT INTO "{tbl}" ({col_list}) VALUES ({placeholders})',
+                    (tuple(r[c] for c in cols) for r in rows),
+                )
         dst.commit()
 
 
@@ -4274,7 +4284,9 @@ def build_full_backup(destination: Path):
             with sqlite3.connect(DB, timeout=25) as source, sqlite3.connect(snapshot) as target:
                 source.backup(target)
         with sqlite3.connect(snapshot) as db:
-            names = [row[0] for row in db.execute('SELECT filename FROM media')]
+            if db.execute('PRAGMA quick_check').fetchall() != [('ok',)]:
+                raise RuntimeError('Datenbanksicherung hat die Integritätsprüfung nicht bestanden.')
+            names = list(dict.fromkeys(row[0] for row in db.execute('SELECT filename FROM media')))
         present = []
         missing = []
         for filename in names:
@@ -4289,6 +4301,8 @@ def build_full_backup(destination: Path):
         total_bytes = snapshot.stat().st_size + sum(p.stat().st_size for _, p in present)
         if len(present) > 29_998 or total_bytes > 3 * 1024**3:
             raise RuntimeError('Mehr als 3 GB / 30.000 Dateien: bitte Archive in kleineren Abschnitten extern sichern.')
+        if shutil.disk_usage(destination.parent).free < total_bytes + 64 * 1024**2:
+            raise RuntimeError('Nicht genügend freier Speicher für das Backup (64 MB Reserve erforderlich).')
         with zipfile.ZipFile(destination, 'w', compression=zipfile.ZIP_DEFLATED,
                              compresslevel=3, allowZip64=True) as z:
             z.write(snapshot, 'data/timesave.db', compress_type=zipfile.ZIP_DEFLATED)
@@ -4304,6 +4318,10 @@ def build_full_backup(destination: Path):
                     + '\n'.join(missing) + '\n'
                 )
                 z.writestr('BACKUP_HINWEIS.txt', note.encode('utf-8'), compress_type=zipfile.ZIP_DEFLATED)
+        # Read all ZIP entries back from disk; CRC catches incomplete/corrupt writes.
+        with zipfile.ZipFile(destination, 'r') as archive:
+            if archive.testzip() is not None:
+                raise RuntimeError('Backup hat die ZIP-Integritätsprüfung nicht bestanden.')
     return destination, len(missing)
 
 
@@ -6078,8 +6096,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.31').strip()[:64],
-        'version': '22.31',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.32').strip()[:64],
+        'version': '22.32',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6803,11 +6821,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.31">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.32">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.31" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.32" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 
