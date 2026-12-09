@@ -8,6 +8,32 @@
   let requestSeq = 0;
   let dismissedInSession = false;
 
+  let accessSeq = 0;
+  function accessPresentation(e) {
+    if (!e || typeof e.enforced !== 'boolean' || !Array.isArray(e.features)) return ['unknown','Abonnementstatus nicht verfügbar','Bitte aktualisiere den Status. Der Server prüft deine Berechtigungen weiterhin.'];
+    if (!e.enforced) return ['test','Testbetrieb ohne aktive Tarifprüfung','Die Abonnementbeschränkungen sind serverseitig derzeit deaktiviert.'];
+    if (e.features.includes('core') && e.features.includes('advanced_video')) return ['active','Zugang aktiv','Deine regulären Funktionen sind freigeschaltet.'];
+    return ['blocked','Kein vollständiger Starter-Zugang','Für Uploads, Bearbeitung und neue Veröffentlichungen benötigst du ein aktives Abo. Eigene Originaldateien, Kontoverwaltung und Kündigung bleiben erreichbar.'];
+  }
+  function renderAccess(e) {
+    const [state,title,message]=accessPresentation(e);
+    const box=$o('starterAccessNotice'); if(!box)return;
+    $o('starterAccessTitle').textContent=title;
+    $o('starterAccessText').textContent=message;
+    box.hidden=state==='active';
+    box.dataset.accessState=state;
+  }
+  async function refreshAccess() {
+    const token=auth, seq=++accessSeq;
+    if(!token || $o('appShell')?.hidden)return;
+    renderAccess(null);
+    try {
+      const data=await api('/api/billing/overview');
+      if(auth===token && seq===accessSeq)renderAccess(data.entitlements);
+    } catch { if(auth===token && seq===accessSeq)renderAccess(null); }
+  }
+  window.v2200RefreshAccess=refreshAccess;
+
   function stopVideo() {
     const v = $o('v211Video');
     if (v) v.pause();
@@ -53,6 +79,8 @@
     const thisReq = ++requestSeq;
     const signedInToken = auth;
     if (!signedInToken || $o('appShell')?.hidden) return;
+    await refreshAccess();
+    if (requestSeq !== thisReq || signedInToken !== auth) return;
     try {
       const status = await fetchGuide();
       if (requestSeq !== thisReq || signedInToken !== auth || $o('appShell')?.hidden) return;
@@ -83,9 +111,12 @@
     if (!auth) return;
     const root = $o('v211Plans'); if (!root) return;
     const signedIn = auth;
+    const seq=++accessSeq;
     const data = await api('/api/billing/overview');
+    if(auth !== signedIn || seq !== accessSeq) return;
+    renderAccess(data.entitlements);
     const stripe = await api('/api/billing/stripe/pilot-status');
-    if(auth !== signedIn) return;
+    if(auth !== signedIn || seq !== accessSeq) return;
     root.replaceChildren();
     function text(parent, tag, value) { const e=document.createElement(tag); e.textContent=value; parent.append(e); return e; }
     function button(parent,label,action) { const b=text(parent,'button',label); b.type='button'; b.onclick=async()=>{b.disabled=true;try{await action();}catch(e){toast(e.message,true);}finally{b.disabled=false;}}; }
@@ -94,7 +125,8 @@
     const panel=document.createElement('section'); panel.className='v215-membership v215-wide'; root.append(panel);
     text(panel,'strong','Stripe · Abonnements');
     text(panel,'p',stripe.enabled?'Sandbox-Testbetrieb · kein echtes Geld.':'Stripe-Testcheckout ist noch deaktiviert.');
-    text(panel,'p','Berechtigungen: '+(data.entitlements?.label||'Keine Mitgliedschaft'));
+    text(panel,'p',accessPresentation(data.entitlements)[1]);
+    button(panel,'Berechtigungen aktualisieren',loadBilling);
     if(!data.entitlements?.enforced) text(panel,'p','Hinweis: Tarifbeschränkungen sind im Testbetrieb nicht aktiv.');
     if(stripe.refund_review) text(panel,'p','Rückerstattung erfasst · Zahlungsstatus muss manuell geprüft werden. Keine automatische Auszahlung aus einer Gutschrift.');
     const blocked=data.checkout_blocked;
@@ -225,6 +257,9 @@
   if (typeof oldLogout === 'function') {
     window.v1725Logout = async function (...args) {
       requestSeq++;
+      accessSeq++;
+      if($o('starterAccessNotice'))$o('starterAccessNotice').hidden=true;
+      $o('v211Plans')?.replaceChildren();
       dismissedInSession = false;
       closeGuide();
       return oldLogout.apply(this, args);

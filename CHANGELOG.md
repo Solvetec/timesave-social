@@ -1,3 +1,7 @@
+## V22.00 – Starter-Zugangsstatus
+
+- Vierstellige Versionsnummer. Sichtbarer Hinweis bei fehlendem Zugang, deaktivierter Testprüfung oder nicht abrufbarem Status; Abonnementverwaltung und manuelle Aktualisierung. Keine Änderung der serverseitigen Berechtigungen.
+
 ## V21.99.5 – Serverseitige Starter-Berechtigungen
 
 - Zusätzliche Tarifprüfung für Medienanalyse, Instagram-Konvertierung, Plattformdiagnose, Verbindungsaktualisierung, Storykit-Aktionen, Medienumbenennung und manuellen Scheduler-Start. OAuth-Rückkehr prüft erneut Kontostatus und Tarif vor dem Token-Austausch.

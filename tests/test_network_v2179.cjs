@@ -18,3 +18,25 @@ test('offline does not retry',async()=>{const t=setup([new TypeError('network'),
 test('session change prevents stale response',async()=>{const t=setup([()=>{t.ctx.auth='b';return ok;}]);await assert.rejects(t.api('/api/jobs'),/Anmeldung/);});
 test('aborted request is not retried',async()=>{const e=new Error('aborted');e.name='AbortError';const t=setup([e,ok]);await assert.rejects(t.api('/api/jobs',{signal:{aborted:true}}),/aborted/);assert.equal(t.calls(),1);});
 test('successful response with broken JSON is not treated as success',async()=>{const t=setup([{ok:true,json:async()=>{throw new SyntaxError('bad json');}}]);await assert.rejects(t.api('/api/jobs'),/Serverantwort/);});
+const billingSource=fs.readFileSync(require('node:path').join(__dirname,'../static/v211.js'),'utf8');
+function accessSetup(api){
+ const els=Object.fromEntries(['starterAccessNotice','starterAccessTitle','starterAccessText','appShell'].map(k=>[k,{hidden:false,dataset:{}}]));
+ const ctx=vm.createContext({auth:'a',api,$o:k=>els[k],window:{}});
+ vm.runInContext(billingSource.slice(billingSource.indexOf('  let accessSeq'),billingSource.indexOf('  function stopVideo')),ctx);
+ return {ctx,els,refresh:ctx.window.v2200RefreshAccess};
+}
+test('starter access distinguishes active, blocked, disabled and unknown',()=>{
+ const t=accessSetup(); const state=e=>t.ctx.accessPresentation(e)[0];
+ assert.equal(state({enforced:true,features:['core','advanced_video']}),'active');
+ assert.equal(state({enforced:true,features:[]}),'blocked');
+ assert.equal(state({enforced:false,features:[]}),'test');
+ assert.equal(state(null),'unknown');
+});
+test('starter status ignores stale requests and changed session',async()=>{
+ const pending=[];const t=accessSetup(()=>new Promise(r=>pending.push(r)));
+ const a=t.refresh(),b=t.refresh();pending[1]({entitlements:{enforced:true,features:[]}});await b;
+ pending[0]({entitlements:{enforced:true,features:['core','advanced_video']}});await a;
+ assert.equal(t.els.starterAccessNotice.dataset.accessState,'blocked');
+ const c=t.refresh();t.ctx.auth='b';pending[2]({entitlements:{enforced:true,features:['core','advanced_video']}});await c;
+ assert.equal(t.els.starterAccessNotice.dataset.accessState,'unknown');
+});
