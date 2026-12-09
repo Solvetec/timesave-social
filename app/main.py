@@ -3660,8 +3660,8 @@ def list_media(user: dict = Depends(current_user)):
         path = MEDIA / item['filename']
         try:
             st = path.stat()
-            item['missing'] = False
-            item['bytes'] = st.st_size
+            item['missing'] = not path.is_file() or st.st_size <= 0
+            item['bytes'] = 0 if item['missing'] else st.st_size
         except OSError:
             item['missing'] = True
             item['bytes'] = 0
@@ -4095,6 +4095,23 @@ def _compress_import_video(source: Path, destination: Path, limit: int = MAX_VID
     raise HTTPException(413, 'Video konnte nicht zuverlässig unter 100 MB verkleinert werden.')
 
 
+def _verify_import_video(path: Path):
+    """Reject unreadable containers and audio-only files before media registration."""
+    if shutil.which('ffprobe'):
+        info = telegram_story_probe(path)
+        for stream in info.get('streams', []):
+            if stream.get('codec_type') != 'video' or stream.get('disposition', {}).get('attached_pic'):
+                continue
+            try:
+                if int(stream.get('width', 0)) > 0 and int(stream.get('height', 0)) > 0:
+                    return
+            except (TypeError, ValueError):
+                continue
+        raise HTTPException(400, 'Die Datei enthält keine lesbare Videospur.')
+    # Portable installations may have bundled FFmpeg only.
+    _video_duration_seconds(path, _find_ffmpeg('Videoprüfung benötigt FFmpeg.'))
+
+
 @app.post('/api/media')
 async def upload_media(file: UploadFile = File(...),
                        optimize_video: bool = Form(True),
@@ -4187,6 +4204,8 @@ async def upload_media(file: UploadFile = File(...),
                 staged = optimized_path
                 optimized = True
         mime = target_mime
+        if mime == 'video/mp4':
+            await asyncio.to_thread(_verify_import_video, staged)
         stored_size = staged.stat().st_size
         if stored_size > (MAX_VIDEO if mime == 'video/mp4' else MAX_IMAGE):
             raise HTTPException(413, 'Die Datei überschreitet das Veröffentlichungs-Limit.')
@@ -5654,7 +5673,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '21.74',
+        'version': '21.75',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,

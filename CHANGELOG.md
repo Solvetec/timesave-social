@@ -1,3 +1,10 @@
+## V21.75 – Medienimport & Dateiprüfung
+
+- MP4-Import und konvertierte Videos vor Speicherung auf lesbare Videospur prüfen; Audio-only und falsche MP4-Signaturen ablehnen.
+- Leere Dateien und Verzeichnisse in der Mediathek als fehlend markieren.
+- 92 lokale Python-Tests erfolgreich. Keine Änderungen an Stripe, Tarifrechten oder KI.
+- Metadatenprüfung ist keine vollständige Dekodierung; Render-Praxistest offen.
+
 ## V21.74 – Exportprüfung
 
 - Videodauer anhand der Videospur statt der längeren Container-/Audiodauer bestimmen, sofern FFprobe verfügbar ist.

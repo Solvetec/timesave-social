@@ -56,3 +56,18 @@ class ReleaseSchedulerTest(unittest.IsolatedAsyncioTestCase):
             media.assert_called_once_with('m','alice')
             self.assertEqual(db.execute("SELECT status FROM jobs WHERE id='a'").fetchone()[0],'published')
         db.close()
+
+@unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'FFmpeg required')
+class ImportValidationTests(unittest.TestCase):
+    def test_import_rejects_fake_and_audio_only(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            fake = root/'fake.mp4'; fake.write_bytes(b'\x00\x00\x00\x18ftypisom'+b'\x00'*32)
+            audio = root/'audio.mp4'
+            video = root/'video.mp4'
+            subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','sine=frequency=440:duration=1','-c:a','aac',str(audio)],check=True)
+            subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','color=blue:s=64x64:r=25:d=1','-c:v','libx264','-threads','1',str(video)],check=True)
+            for path in (fake,audio):
+                with self.assertRaises(HTTPException) as exc: main._verify_import_video(path)
+                self.assertEqual(exc.exception.status_code,400)
+            main._verify_import_video(video)
