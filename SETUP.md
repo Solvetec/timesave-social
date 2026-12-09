@@ -1,3 +1,7 @@
+## V22.02 – Automatische Zugangsaktualisierung
+
+Keine neuen Variablen. Mit einem angemeldeten Testkonto in einem sichtbaren Tab den gespeicherten Abostatus ändern und auf die automatische Aktualisierung des Zugangshinweises warten oder zum Tab zurückkehren. Die automatische Abfrage liest nur den serverseitigen Status; sie ersetzt keine Stripe-Webhooks oder manuelle Stripe-Synchronisierung.
+
 ## V22.01 – Berechtigungsprüfung
 
 Nach Rückkehr aus Checkout oder Kundenportal wird der Stripe-Abgleich im Abo-Menü angestoßen und anschließend der serverseitige Zugang erneut geladen. Bei Verbindungsfehlern Status erneut prüfen. Keine neuen Variablen.

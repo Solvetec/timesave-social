@@ -8,7 +8,7 @@
   let requestSeq = 0;
   let dismissedInSession = false;
 
-  let accessSeq = 0;
+  let accessSeq = 0, accessForeground = 0;
   function accessPresentation(e) {
     if (!e || typeof e.enforced !== 'boolean' || !Array.isArray(e.features)) return ['unknown','Abonnementstatus nicht verfügbar','Bitte aktualisiere den Status. Der Server prüft deine Berechtigungen weiterhin.'];
     if (!e.enforced) return ['test','Testbetrieb ohne aktive Tarifprüfung','Die Abonnementbeschränkungen sind serverseitig derzeit deaktiviert.'];
@@ -28,10 +28,12 @@
     const token=auth, seq=++accessSeq;
     if(!token || $o('appShell')?.hidden)return;
     renderAccess(null);
+    accessForeground++;
     try {
       const data=await api('/api/billing/overview');
       if(auth===token && seq===accessSeq)renderAccess(data.entitlements);
     } catch { if(auth===token && seq===accessSeq)renderAccess(null); }
+    finally { accessForeground--; }
   }
   window.v2200RefreshAccess=refreshAccess;
   // Reconciliation can change the stored entitlement snapshot. Read it again
@@ -48,6 +50,29 @@
       if (current()) throw error;
       return null;
     }
+  }
+
+  // Background checks read only the local server-side entitlement snapshot.
+  let accessPoll = null, lastPollAt = -Infinity, lastPollToken = null;
+  async function pollAccess() {
+    const token=auth, shell=$o('appShell');
+    if (!token || !shell || shell.hidden || document.hidden || navigator.onLine===false || accessForeground) return;
+    const now=Date.now();
+    if (accessPoll?.token===token || (lastPollToken===token && now-lastPollAt<10000)) return;
+    lastPollAt=now; lastPollToken=token;
+    const seq=accessSeq, controller=new AbortController();
+    const pending={token,controller}; accessPoll=pending;
+    const timeout=setTimeout(()=>controller.abort(),15000);
+    const current=()=>auth===token && seq===accessSeq && accessPoll===pending && !$o('appShell')?.hidden;
+    try {
+      const data=await api('/api/billing/overview',{signal:controller.signal,cache:'no-store'});
+      if(current())renderAccess(data.entitlements);
+    } catch { if(current())renderAccess(null); }
+    finally { clearTimeout(timeout); if(accessPoll===pending)accessPoll=null; }
+  }
+  function resetAccessPoll() {
+    const pending=accessPoll; accessPoll=null; lastPollToken=null; lastPollAt=-Infinity;
+    pending?.controller.abort();
   }
 
   function stopVideo() {
@@ -124,6 +149,10 @@
     } catch {}
   }
   async function loadBilling() {
+    accessForeground++;
+    try { return await loadBillingInner(); } finally { accessForeground--; }
+  }
+  async function loadBillingInner() {
     if (!auth) return;
     const root = $o('v211Plans'); if (!root) return;
     const signedIn = auth;
@@ -252,6 +281,10 @@
     } finally { if (btn) btn.disabled = false; }
   }
   function init() {
+    setInterval(pollAccess,60000);
+    document.addEventListener('visibilitychange',pollAccess);
+    window.addEventListener('focus',pollAccess);
+    window.addEventListener('online',pollAccess);
     $o('v211Close')?.addEventListener('click', postpone);
     $o('v211Later')?.addEventListener('click', postpone);
     $o('v211Complete')?.addEventListener('click', finish);
@@ -286,6 +319,7 @@
     window.v1725Logout = async function (...args) {
       requestSeq++;
       accessSeq++;
+      resetAccessPoll();
       if($o('starterAccessNotice'))$o('starterAccessNotice').hidden=true;
       $o('v211Plans')?.replaceChildren();
       dismissedInSession = false;

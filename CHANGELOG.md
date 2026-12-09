@@ -1,3 +1,7 @@
+## V22.02 – Automatische Zugangsaktualisierung
+
+- Sichtbare angemeldete Sitzungen prüfen den serverseitigen Zugang alle 60 Sekunden sowie bei Fokus, Sichtbarkeit und Wiederverbindung (mindestens 10 Sekunden Abstand). Keine Stripe-Abgleichs- oder Zahlungsanforderungen im Hintergrund. Zeitlimit 15 Sekunden; alte Sitzungen und konkurrierende manuelle Abfragen werden berücksichtigt.
+
 ## V22.01 – Aktualisierung des Starter-Zugangs
 
 - Nach Stripe-Abgleich wird der serverseitige Berechtigungsstatus erneut geladen und sowohl im Zugangshinweis als auch im Abo-Menü angezeigt. Alte Sitzungen und entfernte Ansichten werden ignoriert. Portal-Rückkehr führt zur Statusprüfung. Keine automatische Wiederholung von Zahlungsvorgängen.

@@ -21,7 +21,7 @@ test('successful response with broken JSON is not treated as success',async()=>{
 const billingSource=fs.readFileSync(require('node:path').join(__dirname,'../static/v211.js'),'utf8');
 function accessSetup(api){
  const els=Object.fromEntries(['starterAccessNotice','starterAccessTitle','starterAccessText','appShell'].map(k=>[k,{hidden:false,dataset:{}}]));
- const ctx=vm.createContext({auth:'a',api,$o:k=>els[k],window:{}});
+ const ctx=vm.createContext({auth:'a',api,$o:k=>els[k],window:{},document:{hidden:false},navigator:{onLine:true},AbortController,setTimeout,clearTimeout,Date});
  vm.runInContext(billingSource.slice(billingSource.indexOf('  let accessSeq'),billingSource.indexOf('  function stopVideo')),ctx);
  return {ctx,els,refresh:ctx.window.v2200RefreshAccess};
 }
@@ -57,4 +57,25 @@ test('failed reconciliation rereads access but reports the original error',async
  const t=accessSetup(async()=>({entitlements:{enforced:true,features:[]}}));
  await assert.rejects(t.ctx.reconcileAccess(async()=>{throw new Error('Stripe unavailable');},()=>true),/Stripe unavailable/);
  assert.equal(t.els.starterAccessNotice.dataset.accessState,'blocked');
+});
+
+test('automatic access check updates the server snapshot and skips rapid repeats',async()=>{
+ let reads=0, active=false;const t=accessSetup(async()=>{reads++;return {entitlements:{enforced:true,features:active?['core','advanced_video']:[]}};});
+ await t.ctx.pollAccess();assert.equal(t.els.starterAccessNotice.dataset.accessState,'blocked');
+ active=true;await t.ctx.pollAccess();assert.equal(reads,1);
+ vm.runInContext('lastPollAt=-Infinity',t.ctx);await t.ctx.pollAccess();assert.equal(t.els.starterAccessNotice.dataset.accessState,'active');assert.equal(reads,2);
+});
+test('automatic access skips hidden offline and logged out sessions',async()=>{
+ let reads=0;const t=accessSetup(async()=>{reads++;return {};});
+ t.ctx.document.hidden=true;await t.ctx.pollAccess();t.ctx.document.hidden=false;t.ctx.navigator.onLine=false;await t.ctx.pollAccess();t.ctx.navigator.onLine=true;t.ctx.auth='';await t.ctx.pollAccess();assert.equal(reads,0);
+});
+test('automatic access does not overlap or overwrite manual refresh',async()=>{
+ const pending=[];const t=accessSetup(()=>new Promise(r=>pending.push(r)));
+ const a=t.ctx.pollAccess();await t.ctx.pollAccess();assert.equal(pending.length,1);
+ const b=t.refresh();pending[1]({entitlements:{enforced:true,features:[]}});await b;
+ pending[0]({entitlements:{enforced:true,features:['core','advanced_video']}});await a;
+ assert.equal(t.els.starterAccessNotice.dataset.accessState,'blocked');
+});
+test('automatic access ignores responses after logout and resets pending request',async()=>{
+ let resolve;const t=accessSetup(()=>new Promise(r=>resolve=r));const a=t.ctx.pollAccess();t.ctx.resetAccessPoll();t.ctx.auth='b';resolve({entitlements:{enforced:true,features:['core','advanced_video']}});await a;assert.equal(t.els.starterAccessNotice.dataset.accessState,undefined);
 });
