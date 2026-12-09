@@ -8,6 +8,7 @@ logger = logging.getLogger('timesave.mail')
 EVENTS = {'welcome': ('Willkommen bei TimeSave Social', 'Dein Konto wurde erstellt. Willkommen!'),
           'password_changed': ('Dein Passwort wurde geändert', 'Dein Passwort wurde geändert. Falls du das nicht warst, kontaktiere den Support.'),
           'recovery': ('Dein Wiederherstellungscode', 'Dein Einmalcode ist 30 Minuten gültig.'),
+          'verify': ('Bestätige deine E-Mail-Adresse', 'Dein Bestätigungscode ist 30 Minuten gültig.'),
           'test': ('TimeSave Social – Test-E-Mail', 'Die E-Mail-Anbindung funktioniert.')}
 
 def enabled(env, event):
@@ -21,7 +22,7 @@ def send(env, event, recipient, code=None):
     if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', recipient):
         return 'invalid'
     subject, body = EVENTS[event]
-    if event == 'recovery':
+    if event in ('recovery','verify'):
         if not code:
             return 'invalid'
         body += '\n\n'+code+'\n\nFalls du keinen Code angefordert hast, ignoriere diese Nachricht.'

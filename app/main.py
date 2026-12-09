@@ -350,6 +350,14 @@ def init_db():
             created_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id);
+        CREATE TABLE IF NOT EXISTS mail_history (
+            id TEXT PRIMARY KEY, event TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_mail_history_created ON mail_history(created_at);
+        CREATE TABLE IF NOT EXISTS email_verification (
+            user_id TEXT PRIMARY KEY, email TEXT NOT NULL, code_hash TEXT NOT NULL,
+            expires_at TEXT NOT NULL, next_at TEXT NOT NULL, verified_at TEXT
+        );
         CREATE TABLE IF NOT EXISTS mail_recovery_cooldown (
             user_id TEXT PRIMARY KEY, next_at TEXT NOT NULL
         );
@@ -2737,7 +2745,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.05',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.06',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -5823,7 +5831,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '22.05',
+        'version': '22.06',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6022,7 +6030,7 @@ def auth_register(req: AuthRegisterRequest, response: Response, background_tasks
                 raise HTTPException(409, 'Einladung wurde bereits verwendet oder ist abgelaufen.')
         token = _create_user_session(db, uid)
     if background_tasks is not None and system_mail.enabled(_ts_env,'welcome'):
-        background_tasks.add_task(system_mail.send,_ts_env,'welcome',email)
+        background_tasks.add_task(_send_mail,'welcome',email)
     _remember_cookie(response)
     return {
         'token': token,
@@ -6135,7 +6143,7 @@ def _mail_recovery_worker(email):
         db.execute('INSERT INTO mail_recovery_cooldown(user_id,next_at) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET next_at=excluded.next_at',(uid,(current+timedelta(minutes=5)).isoformat()))
         db.execute('DELETE FROM password_recovery WHERE user_id=?',(uid,))
         db.execute('INSERT INTO password_recovery(user_id,code_hash,expires_at) VALUES(?,?,?)',(uid,digest,(current+timedelta(minutes=30)).isoformat()))
-    result = system_mail.send(_ts_env,'recovery',email,raw)
+    result = _send_mail('recovery',email,raw)
     if result in ('disabled','invalid'):
         with dbconn() as db:
             db.execute('DELETE FROM password_recovery WHERE user_id=? AND code_hash=?',(uid,digest))
@@ -6146,6 +6154,90 @@ def auth_recovery_email(req: MailRecoveryRequest, background_tasks: BackgroundTa
     email = _clean_email(req.email)
     background_tasks.add_task(_mail_recovery_worker,email)
     return {'ok':True,'message':'Falls ein berechtigtes Konto existiert und E-Mail-Versand aktiv ist, erhältst du einen Code. Prüfe auch den Spamordner oder wende dich an den Inhaber.'}
+
+
+def _send_mail(event, email, code=None):
+    status = system_mail.send(_ts_env, event, email, code)
+    try:
+        with dbconn() as db:
+            db.execute('INSERT INTO mail_history(id,event,status,created_at) VALUES(?,?,?,?)',
+                       (uuid.uuid4().hex,event,status,now()))
+            db.execute('DELETE FROM mail_history WHERE created_at<?',
+                       ((datetime.now(timezone.utc)-timedelta(days=30)).isoformat(),))
+    except Exception:
+        # A logging failure must never change the provider result or trigger a duplicate.
+        pass
+    return status
+
+
+def _verification_status(user):
+    if user.get('auth_type') != 'session':
+        return {'available':False,'verified':False}
+    with dbconn() as db:
+        row = db.execute('SELECT verified_at FROM email_verification WHERE user_id=? AND email=?',
+                         (user['id'],user['email'])).fetchone()
+    return {'available':True,'verified':bool(row and row['verified_at']),
+            'sending_enabled':system_mail.enabled(_ts_env,'verify')}
+
+
+@app.get('/api/auth/email-verification')
+def email_verification_status(user: dict = Depends(current_user)):
+    return _verification_status(user)
+
+
+@app.post('/api/auth/email-verification/request')
+def email_verification_request(request: Request, user: dict = Depends(current_user)):
+    _limit_auth_attempt(request,'email_verify_request',8)
+    if user.get('auth_type') != 'session':
+        raise HTTPException(403,'Nur für E-Mail-Konten.')
+    if not system_mail.enabled(_ts_env,'verify'):
+        raise HTTPException(503,'E-Mail-Versand nicht verfügbar.')
+    raw = secrets.token_urlsafe(24)
+    digest = hashlib.sha256(raw.encode()).hexdigest()
+    current = datetime.now(timezone.utc)
+    with dbconn() as db:
+        locked = db.execute('UPDATE users SET id=id WHERE id=? AND email=? AND active=1',(user['id'],user['email']))
+        if locked.rowcount != 1:
+            raise HTTPException(409,'Konto geändert.')
+        row = db.execute('SELECT * FROM email_verification WHERE user_id=?',(user['id'],)).fetchone()
+        if row and row['email']==user['email']:
+            if row['verified_at']:
+                return {'status':'verified'}
+            if row['next_at'] > current.isoformat():
+                raise HTTPException(429,'Bitte fünf Minuten warten.')
+        db.execute('DELETE FROM email_verification WHERE user_id=?',(user['id'],))
+        db.execute('INSERT INTO email_verification(user_id,email,code_hash,expires_at,next_at) VALUES(?,?,?,?,?)',
+                   (user['id'],user['email'],digest,(current+timedelta(minutes=30)).isoformat(),(current+timedelta(minutes=5)).isoformat()))
+    return {'status':_send_mail('verify',user['email'],raw)}
+
+
+class EmailVerificationCode(BaseModel):
+    code: str = Field(min_length=16,max_length=128)
+
+
+@app.post('/api/auth/email-verification/confirm')
+def email_verification_confirm(req: EmailVerificationCode, request: Request, user: dict = Depends(current_user)):
+    _limit_auth_attempt(request,'email_verify_confirm',15)
+    if user.get('auth_type') != 'session':
+        raise HTTPException(403,'Nur für E-Mail-Konten.')
+    digest = hashlib.sha256(req.code.strip().encode()).hexdigest()
+    with dbconn() as db:
+        updated = db.execute("UPDATE email_verification SET verified_at=?,code_hash='' WHERE user_id=? AND email=? AND code_hash=? AND expires_at>? AND verified_at IS NULL",
+                             (now(),user['id'],user['email'],digest,now()))
+        if updated.rowcount != 1:
+            raise HTTPException(400,'Code ungültig oder abgelaufen.')
+    return {'verified':True}
+
+
+@app.get('/api/admin/mail/history')
+def admin_mail_history(admin: dict = Depends(require_admin)):
+    if admin.get('id') != 'owner':
+        raise HTTPException(403,'Nur für den Inhaber.')
+    with dbconn() as db:
+        cutoff = (datetime.now(timezone.utc)-timedelta(days=30)).isoformat()
+        db.execute('DELETE FROM mail_history WHERE created_at<?',(cutoff,))
+        rows = [dict(r) for r in db.execute('SELECT event,status,created_at FROM mail_history ORDER BY created_at DESC LIMIT 100').fetchall()]
+    return {'items':rows}
 
 
 @app.get('/api/admin/mail')
@@ -6160,7 +6252,7 @@ def admin_mail_test(req: MailRecoveryRequest, request: Request, admin: dict = De
     if admin.get('id') != 'owner':
         raise HTTPException(403,'Nur für den Inhaber.')
     _limit_auth_attempt(request,'mail_test',5)
-    status = system_mail.send(_ts_env,'test',_clean_email(req.email))
+    status = _send_mail('test',_clean_email(req.email))
     return {'status':status}
 
 
@@ -6200,7 +6292,7 @@ def auth_recover(req: PasswordRecoveryRequest, response: Response, background_ta
         db.execute('DELETE FROM user_sessions WHERE user_id=?',(uid,))
     _remember_cookie(response)
     if background_tasks is not None and system_mail.enabled(_ts_env,'password_changed'):
-        background_tasks.add_task(system_mail.send,_ts_env,'password_changed',email)
+        background_tasks.add_task(_send_mail,'password_changed',email)
     return {'ok':True, 'message':'Passwort geändert. Bitte erneut anmelden.'}
 
 
@@ -6218,7 +6310,7 @@ def auth_change_password(req: ChangePasswordRequest, user: dict = Depends(curren
         db.execute('DELETE FROM user_sessions WHERE user_id=? AND token_hash<>?', (user['id'], user['token_hash']))
         db.execute('DELETE FROM password_recovery WHERE user_id=?', (user['id'],))
     if background_tasks is not None and system_mail.enabled(_ts_env,'password_changed') and user.get('email'):
-        background_tasks.add_task(system_mail.send,_ts_env,'password_changed',user['email'])
+        background_tasks.add_task(_send_mail,'password_changed',user['email'])
     return {'ok': True, 'message': 'Passwort geändert. Andere Anmeldungen wurden beendet.'}
 
 
@@ -6330,11 +6422,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.05">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.06">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.05" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.06" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
     )
 
 

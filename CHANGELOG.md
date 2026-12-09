@@ -723,3 +723,9 @@ Signaturprüfung, dedupliziertes Ereignisjournal, Inhaber-Testschaltflächen und
 - Automatische Kunden-Wiederherstellung mit neutraler Antwort, Kontosperre gegen parallele Code-Erstellung und bestehender Einmalcode-Logik.
 - Inhaber-Testversand und Konfigurationsstatus; manueller Wiederherstellungsweg bleibt erhalten.
 - Kein dauerhafter Versandqueue oder Zustelltracking in dieser Version.
+
+## V22.06
+- Freiwillige E-Mail-Bestätigung im Profil mit kontogebundenen Einmalcodes und Anfragelimit.
+- Inhaber-exklusiver Versandverlauf mit datensparsamen Statusinformationen und 30-Tage-Bereinigung bei Nutzung.
+- Bestehende Resend-Konfiguration, Registrierung und Passwortwiederherstellung bleiben erhalten.
+- PWA-Cache und Versionsanzeigen aktualisiert.

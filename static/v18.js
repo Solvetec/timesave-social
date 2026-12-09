@@ -166,6 +166,14 @@ async function v18SyncCurrentUser() {
   if (backupBtn) backupBtn.hidden = !(me.id === 'owner' && me.auth_type === 'admin_token');
   const restoreBox = document.querySelector('.v1723-restore');
   if (restoreBox) restoreBox.hidden = !(me.id === 'owner' && me.auth_type === 'admin_token');
+  if ($('v2206MailCard')) $('v2206MailCard').hidden = !isAdmin || me.id !== 'owner';
+  if ($('v2206History')) $('v2206History').replaceChildren();
+  if ($('v2206VerifyBox')) {
+    $('v2206VerifyBox').hidden = me.auth_type !== 'session';
+    $('v2206VerifyStatus').textContent = 'Bestätigungsstatus wird geladen …';
+    $('v2206VerifyCode').value = '';
+    if (me.auth_type === 'session') v2206Verify('status');
+  }
   return me;
 }
 
@@ -399,7 +407,40 @@ async function v2205MailAdmin(test) {
   status.textContent = 'Prüfung läuft …';
   try {
     const data = test ? await json('/api/admin/mail/test',{email:$('v2205TestEmail').value.trim()}) : await api('/api/admin/mail');
-    status.textContent = test ? ({accepted:'Vom Versanddienst angenommen (keine Zustellbestätigung).',disabled:'Versand deaktiviert oder nicht konfiguriert.',failed:'Versand fehlgeschlagen.',invalid:'Ungültige Adresse.'}[data.status] || 'Unbekannter Status') : Object.entries(data.events).map(([k,v])=>({welcome:'Willkommen',password_changed:'Passwortänderung',recovery:'Wiederherstellung',test:'Test'}[k]+': '+(v?'aktiv':'inaktiv'))).join(' · ');
+    status.textContent = test ? ({accepted:'Vom Versanddienst angenommen (keine Zustellbestätigung).',disabled:'Versand deaktiviert oder nicht konfiguriert.',failed:'Versand fehlgeschlagen.',invalid:'Ungültige Adresse.'}[data.status] || 'Unbekannter Status') : Object.entries(data.events).map(([k,v])=>({welcome:'Willkommen',password_changed:'Passwortänderung',recovery:'Wiederherstellung',verify:'E-Mail-Bestätigung',test:'Test'}[k]+': '+(v?'aktiv':'inaktiv'))).join(' · ');
   } catch { status.textContent = 'Prüfung fehlgeschlagen oder keine Inhaberberechtigung.'; }
   finally { v2205AdminBusy = false; }
+}
+
+let v2206Busy = false;
+async function v2206Verify(action) {
+  if (v2206Busy) return;
+  v2206Busy = true;
+  const out = $('v2206VerifyStatus');
+  const box = $('v2206VerifyBox');
+  const session = auth;
+  box.querySelectorAll('button').forEach(b=>b.disabled=true);
+  try {
+    const base='/api/auth/email-verification';
+    const data=action==='status' ? await api(base) : await json(base+'/'+action,action==='confirm'?{code:$('v2206VerifyCode').value.trim()}:{});
+    if (auth !== session) return;
+    if (data.verified || data.status==='verified') { out.textContent='E-Mail-Adresse bestätigt ✓'; $('v2206VerifyCode').value=''; }
+    else if(action==='status') out.textContent=data.sending_enabled?'E-Mail-Adresse noch nicht bestätigt.':'E-Mail-Adresse noch nicht bestätigt – Versand nicht verfügbar.';
+    else out.textContent=data.status==='accepted'?'Code vom Versanddienst angenommen. Bitte Postfach prüfen.':'Versand nicht bestätigt. Bitte später erneut versuchen.';
+  } catch(e) { if(auth===session) out.textContent='Anfrage fehlgeschlagen: '+(e.message||'Bitte später erneut versuchen.'); }
+  finally { v2206Busy=false; box.querySelectorAll('button').forEach(b=>b.disabled=false); }
+}
+async function v2206History() {
+  const out=$('v2206History');
+  out.textContent='Lade Versandverlauf …';
+  const session=auth;
+  try {
+    const data=await api('/api/admin/mail/history');
+    if(auth!==session) return;
+    out.replaceChildren();
+    const labels={accepted:'Angenommen',failed:'Fehlgeschlagen',disabled:'Deaktiviert',invalid:'Ungültig'};
+    const events={welcome:'Willkommen',password_changed:'Passwortänderung',recovery:'Wiederherstellung',verify:'E-Mail-Bestätigung',test:'Test'};
+    for(const item of data.items) { const row=document.createElement('p'); row.textContent=new Date(item.created_at).toLocaleString('de-DE')+' · '+(events[item.event]||item.event)+' · '+(labels[item.status]||item.status); out.append(row); }
+    if(!data.items.length) out.textContent='Noch keine Versandversuche gespeichert.';
+  } catch { if(auth===session) out.textContent='Versandverlauf nicht verfügbar.'; }
 }
