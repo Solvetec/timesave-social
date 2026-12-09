@@ -170,16 +170,20 @@ async function v10UploadMedia(){
   const files=Array.from($('v10UploadFiles').files||[]);
   if(!files.length){toast('Bitte mindestens ein Bild oder MP4 auswählen.',true);return;}
   if(files.some(f=>!['image/jpeg','image/png','video/mp4'].includes(f.type))){toast('Erlaubt sind JPG, PNG und MP4.',true);return;}
+  const uploadSession = auth;
   const button=$('v10UploadButton'),notice=$('v10UploadStatus');button.disabled=true;
   notice.className='v10-upload-status v10-upload-busy';notice.textContent='⏳ '+files.length+' Datei(en) werden in die Mediathek geladen …';
   const successes=[],errors=[];
   try{
     for(const f of files){
+      if (auth !== uploadSession) break;
       try{const r=await v17TransmitMedia(f,(message)=>{notice.textContent='⏳ '+f.name+' · '+message;});successes.push({id:r.id,name:f.name,kind:f.type==='video/mp4'?'video':'image',cloud:r.cloud});if(r.optimized)notice.textContent='✓ '+f.name+' optimiert: '+v176FmtSize(r.original_bytes)+' → '+v176FmtSize(r.stored_bytes);
       }catch(e){errors.push(f.name+': '+e.message);}
     }
+    if (auth !== uploadSession) return;
     if(successes.length){
       await refresh();
+      if (auth !== uploadSession) return;
       for(const item of successes){
         v11SourceDefaults[item.kind]=item.id;
         for(const provider of Object.keys(v10MediaFormats)){

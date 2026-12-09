@@ -76,12 +76,14 @@ async function v12UploadMedia() {
     ...Array.from($('v12VideoFiles')?.files || []),
   ];
   if (!files.length) { toast('Bitte zuerst Bilder oder Videos auswählen.', true); return; }
+  const uploadSession = auth;
   const btn = $('v10UploadButton'), notice = $('v10UploadStatus');
   if (btn) btn.disabled = true;
   if (notice) { notice.className = 'v10-upload-status v10-upload-busy'; notice.textContent = '⏳ Lade ' + files.length + ' Datei(en) hoch …'; }
   const ok = [], errs = [];
   try {
     for (const f of files) {
+      if (auth !== uploadSession) break;
       try {
         const r = await v17TransmitMedia(f, msg => { if (notice) notice.textContent = '⏳ ' + f.name + ' · ' + msg; });
         ok.push({ id: r.id, name: f.name, kind: f.type === 'video/mp4' ? 'video' : 'image' });
@@ -89,8 +91,10 @@ async function v12UploadMedia() {
         errs.push(f.name + ': ' + e.message);
       }
     }
+    if (auth !== uploadSession) return;
     if (ok.length) {
       await refresh();
+      if (auth !== uploadSession) return;
       for (const item of ok) {
         v11SourceDefaults[item.kind] = item.id;
         for (const p of Object.keys(v10MediaFormats)) {

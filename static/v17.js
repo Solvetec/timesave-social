@@ -9,35 +9,61 @@ function v176FmtSize(bytes) {
   return n + ' B';
 }
 
+// One shared transfer at a time; never replay an ambiguous POST.
+let v17ActiveTransfer = null;
+let v17ProgressTimer = null;
 function v17TransmitMedia(file, onProgress, optimizeVideo = true) {
+  if (v17ActiveTransfer) return Promise.reject(new Error('Ein Upload läuft bereits. Bitte zuerst abschließen.'));
+  const session = auth;
+  if (!session) return Promise.reject(new Error('Bitte zuerst anmelden.'));
+  const token = {};
+  v17ActiveTransfer = token;
+  clearTimeout(v17ProgressTimer);
   return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/media', true);
-    xhr.setRequestHeader('X-Admin-Token', auth);
-    xhr.upload.onprogress = ev => {
-      if (!ev.lengthComputable) return;
-      const pct = Math.min(99, Math.round((ev.loaded / ev.total) * 100));
+    const uncertain = 'Upload nicht bestätigt. Bitte zuerst die Mediathek aktualisieren und prüfen, bevor du erneut hochlädst.';
+    const changed = 'Die Anmeldung hat sich geändert. Upload-Ergebnis wird nicht übernommen.';
+    let done = false;
+    const finish = (error, body) => {
+      if (done) return;
+      done = true;
+      if (v17ActiveTransfer === token) v17ActiveTransfer = null;
+      if (auth !== session) error = changed;
       const bar = $('v176Progress');
-      if (bar) { bar.hidden = false; bar.value = pct; }
-      if (onProgress) onProgress(pct < 99 ? pct + ' % übertragen …' : 'Wird auf dem Server geprüft / optimiert …');
+      if (bar) {
+        if (error) { bar.hidden = true; bar.value = 0; }
+        else {
+          bar.value = 100;
+          v17ProgressTimer = setTimeout(() => { if (!v17ActiveTransfer) { bar.hidden = true; bar.value = 0; } }, 1200);
+        }
+      }
+      if (error) reject(new Error(error)); else resolve(body);
     };
-    xhr.onload = () => {
-      const bar = $('v176Progress');
-      if (bar) { bar.value = 100; setTimeout(() => { bar.hidden = true; bar.value = 0; }, 1200); }
-      let body = {};
-      try { body = JSON.parse(xhr.responseText || '{}'); } catch {}
-      if (xhr.status >= 200 && xhr.status < 300) resolve(body);
-      else reject(new Error(typeof body.detail === 'string' ? body.detail : 'Upload fehlgeschlagen (HTTP ' + xhr.status + ')'));
-    };
-    xhr.onerror = () => {
-      const bar = $('v176Progress');
-      if (bar) bar.hidden = true;
-      reject(new Error('Netzwerkfehler beim Hochladen.'));
-    };
-    const fd = new FormData();
-    fd.append('file', file);
-    fd.append('optimize_video', optimizeVideo ? 'true' : 'false');
-    xhr.send(fd);
+    try {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/media', true);
+      xhr.setRequestHeader('X-Admin-Token', session);
+      xhr.upload.onprogress = ev => {
+        if (done || auth !== session || !ev.lengthComputable || ev.total <= 0) return;
+        const pct = Math.min(99, Math.round((ev.loaded / ev.total) * 100));
+        const bar = $('v176Progress');
+        if (bar) { bar.hidden = false; bar.value = pct; }
+        if (onProgress) onProgress(pct < 99 ? pct + ' % übertragen …' : 'Wird auf dem Server geprüft / optimiert …');
+      };
+      xhr.onload = () => {
+        let body;
+        try { body = JSON.parse(xhr.responseText || '{}'); } catch { body = null; }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          if (typeof body?.id !== 'string' || !body.id.trim()) finish(uncertain);
+          else finish(null, body);
+        } else if (xhr.status === 0 || xhr.status >= 500) finish(uncertain);
+        else finish(typeof body?.detail === 'string' ? body.detail : 'Upload fehlgeschlagen (HTTP ' + xhr.status + ')');
+      };
+      xhr.onerror = xhr.onabort = xhr.ontimeout = () => finish(uncertain);
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('optimize_video', optimizeVideo ? 'true' : 'false');
+      xhr.send(fd);
+    } catch { finish(uncertain); }
   });
 }
 
@@ -190,6 +216,7 @@ async function v17UploadFiles() {
     ...Array.from($('v17VideoFiles')?.files || []),
   ];
   if (!files.length) { toast('Bitte zuerst Bilder oder Videos auswählen.', true); return; }
+  const uploadSession = auth;
   const btn = $('v17Upload'), status = $('v17FileStatus');
   if (btn) btn.disabled = true;
   if (status) status.textContent = '⏳ Übertrage ' + files.length + ' Datei(en) …';
@@ -197,6 +224,7 @@ async function v17UploadFiles() {
   let lastOptId = '';
   try {
     for (const f of files) {
+      if (auth !== uploadSession) break;
       try {
         const res = await v17TransmitMedia(f, msg => { if (status) status.textContent = '⏳ ' + f.name + ' · ' + msg; });
         uploaded.push({ id: res.id, kind: f.type === 'video/mp4' ? 'video' : 'image', optimized: !!res.optimized, orig: res.original_bytes, stored: res.stored_bytes });
@@ -205,8 +233,10 @@ async function v17UploadFiles() {
         errors.push(f.name + ': ' + e.message);
       }
     }
+    if (auth !== uploadSession) return;
     if (uploaded.length) {
       await refresh();
+      if (auth !== uploadSession) return;
       for (const u of uploaded) {
         if (u.kind === 'video') v17State.defaultVideo = u.id;
         else v17State.defaultImage = u.id;

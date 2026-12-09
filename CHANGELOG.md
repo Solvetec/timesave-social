@@ -1,3 +1,8 @@
+## V21.82 – Upload-Stabilität
+- Gemeinsamer XHR-Medienupload: parallele Übertragungen blockieren, unbestätigte Antworten und Abbrüche eindeutig melden, keine automatische Wiederholung.
+- Fortschrittsanzeige vor alten Timern schützen; Batch-Uploads bei Anmeldungswechsel stoppen.
+- Keine Änderungen an Stripe oder Tarifen.
+
 ## V21.81 – Entwurfsschutz
 - Warnung bei ungespeicherten Publisher-Änderungen vor Neuladen und Ersetzen eines Entwurfs.
 - Gleichzeitige Speicher- und Öffnungsvorgänge begrenzt; spätere Änderungen bleiben als ungespeichert erkennbar.
