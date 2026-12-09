@@ -24,7 +24,7 @@ services:
       - key: TIMESAVE_BRAND_NAME
         value: TimeSave Social
       - key: TIMESAVE_BRAND_SUBTITLE
-        value: BY SOLVETEC · V22.20
+        value: BY SOLVETEC · V22.21
       - key: TIMESAVE_OPERATOR_NAME
         value: Solvetec
       - key: TIMESAVE_CONTACT_EMAIL
@@ -41,3 +41,7 @@ services:
       # Empfohlen bei PostgreSQL (einmalig erzeugter Fernet-Schluessel, niemals aendern!):
       # - key: TIMESAVE_ENCRYPTION_KEY
       #   sync: false
+
+# Eigene Domain (nach DNS/TLS-Prüfung im Dashboard setzen):
+# TIMESAVE_APP_URL=https://app.rm-solvetec.de
+# TIMESAVE_OAUTH_BASE_URL und TIMESAVE_MEDIA_BASE_URL erst nach Anbieterfreigabe umstellen.

@@ -1,3 +1,12 @@
+## V22.21 – Eigene Domain / gestaffelte URL-Umstellung
+
+- Render Environment: `TIMESAVE_APP_URL=https://app.rm-solvetec.de` setzen. Die bisherige Render-Domain und `TIMESAVE_PUBLIC_URL` unverändert lassen.
+- OAuth und öffentliche Medien behalten zunächst ihre bisherige Basisadresse. `TIMESAVE_OAUTH_BASE_URL` erst nach Registrierung der neuen Callback-URLs setzen; explizite Provider-Redirects haben weiterhin Vorrang. `TIMESAVE_MEDIA_BASE_URL` erst nach Prüfung der Medienabrufe und des TikTok-Präfixes setzen.
+- Meta und Google verwenden beim Token-Tausch die im OAuth-State gespeicherte Redirect-Adresse. Einladungslinks und Rückkehrlinks verwenden die neue App-Adresse. PWA bleibt origin-relativ, separate Browser-Sitzungen sind normal.
+- Stripe/PayPal-Rückkehradressen und Webhooks bleiben absichtlich unverändert, bis separat getestet. Keine erzwungene Weiterleitung der alten Domain. Resend-Codes bleiben unverändert.
+- Neue Callback-Kandidaten: `https://app.rm-solvetec.de/oauth/meta/callback`, `/oauth/instagram_unified/callback`, `/oauth/threads/callback`, `/oauth/google/callback`, `/oauth/tiktok/callback` (jeweils mit neuer HTTPS-Origin). TikTok-Medienpräfix: `https://app.rm-solvetec.de/public/media/`.
+- Vor Freigabe: Live-Anmeldung, Medienabruf, Plattform-Callbacks, Zahlungsrückkehr und PWA auf neuer Origin testen. Render Free ist nicht persistent.
+
 ## V22.20 – Sichere Vorbereitung der Kontolöschung
 
 Inhaber prüft Löschanfragen und Bestände, sperrt auf ausdrückliche Bestätigung das Konto, beendet Sitzungen und storniert geplante Beiträge. Laufende Veröffentlichungen blockieren die Vorbereitung. Abrechnung, externe Berechtigungen, Dateien und endgültige Löschung bleiben separat zu bearbeiten. Keine neuen Render-Variablen.

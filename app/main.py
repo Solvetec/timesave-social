@@ -673,10 +673,41 @@ def parse_local(value):
         raise HTTPException(400,'Datum ungültig.')
 
 
-def public_base():
+def _https_origin(value):
+    """Only a configured HTTPS origin, never an incoming Host header."""
+    value = (value or '').strip().rstrip('/')
+    if not value:
+        return ''
+    try:
+        uri = urlsplit(value)
+        if (uri.scheme != 'https' or not uri.hostname or uri.username or uri.password
+                or uri.path or uri.query or uri.fragment or any(c.isspace() for c in value)
+                or '\\' in value):
+            raise ValueError()
+        _ = uri.port
+    except ValueError:
+        raise RuntimeError('Öffentliche Basisadresse muss eine gültige HTTPS-Origin ohne Pfad sein.') from None
+    return value
+
+
+def legacy_public_base():
     if CLOUD_MODE:
         return (_ts_env('PUBLIC_URL') or os.getenv('RENDER_EXTERNAL_URL') or setting('public_base_url') or '').rstrip('/')
     return setting('public_base_url').rstrip('/')
+
+
+def public_base():
+    return _https_origin(_ts_env('APP_URL')) or legacy_public_base() if CLOUD_MODE else legacy_public_base()
+
+
+def oauth_base():
+    # Keep registered callback addresses until the provider configuration is migrated.
+    return (_https_origin(_ts_env('OAUTH_BASE_URL')) or legacy_public_base()) if CLOUD_MODE else legacy_public_base()
+
+
+def media_base():
+    # TikTok URL-prefix verification is independent of the app's public address.
+    return (_https_origin(_ts_env('MEDIA_BASE_URL')) or legacy_public_base()) if CLOUD_MODE else legacy_public_base()
 
 
 def callback_url(provider):
@@ -684,24 +715,24 @@ def callback_url(provider):
         # Desktop registration explicitly permits localhost; web hosting requires HTTPS.
         saved=setting('tiktok_redirect_uri')
         if CLOUD_MODE and (not saved or urlsplit(saved).hostname in ('localhost','127.0.0.1')):
-            return public_base() + '/oauth/tiktok/callback'
+            return oauth_base() + '/oauth/tiktok/callback'
         return saved or 'http://localhost:8000/oauth/tiktok/callback'
     if provider == 'instagram':
         return (setting('instagram_redirect_uri') or
-                ((public_base() + '/oauth/instagram/callback') if public_base() else ''))
+                ((oauth_base() + '/oauth/instagram/callback') if oauth_base() else ''))
     if provider == 'instagram_unified':
-        return ((public_base() + '/oauth/instagram_unified/callback') if public_base() else '')
+        return ((oauth_base() + '/oauth/instagram_unified/callback') if oauth_base() else '')
     if provider == 'threads':
         saved = setting('threads_redirect_uri')
         if CLOUD_MODE and saved and urlsplit(saved).hostname in ('localhost', '127.0.0.1'):
             saved = ''
-        return saved or ((public_base() or 'http://localhost:8000') + '/oauth/threads/callback')
+        return saved or ((oauth_base() or 'http://localhost:8000') + '/oauth/threads/callback')
     if provider == 'linkedin':
         saved = setting('linkedin_redirect_uri')
         if CLOUD_MODE and saved and urlsplit(saved).hostname in ('localhost', '127.0.0.1'):
             saved = ''
-        return saved or ((public_base() or 'http://localhost:8000') + '/oauth/linkedin/callback')
-    return (public_base() or 'http://localhost:8000') + '/oauth/' + provider + '/callback'
+        return saved or ((oauth_base() or 'http://localhost:8000') + '/oauth/linkedin/callback')
+    return (oauth_base() or 'http://localhost:8000') + '/oauth/' + provider + '/callback'
 
 
 def tiktok_desktop_login():
@@ -1004,7 +1035,7 @@ def gcs_diagnostic():
 
 
 def secure_media_url(media_id, minutes=60, instagram_format=None):
-    base = public_base()
+    base = media_base()
     if not base.startswith('https://'):
         raise RuntimeError('Instagram benötigt eine öffentlich erreichbare HTTPS-Adresse (Cloud-Betrieb oder veröffentlichte URL).')
     if instagram_format not in (None, 'story','post'):
@@ -1957,7 +1988,7 @@ def tiktok_photo_url(media):
     prefix=setting('tiktok_verified_media_prefix').strip()
     if not prefix or not prefix.startswith('https://') or not prefix.endswith('/'):
         raise RuntimeError('MANUAL: TikTok-Fotos brauchen ein bei TikTok verifiziertes HTTPS-URL-Präfix, das mit / endet. Google-Storage-Links allein reichen dafür nicht.')
-    if not public_base().startswith('https://'):
+    if not media_base().startswith('https://'):
         raise RuntimeError('MANUAL: TikTok-Foto benötigt einen öffentlich erreichbaren HTTPS-TimeSave-Social-Server oder eine verifizierte Medien-Domain.')
     result=secure_media_url(media['id'],minutes=240)
     if not result.startswith(prefix):
@@ -2698,6 +2729,8 @@ def cloud_runtime_status(owner_id: str | None = None):
             'database_persistent_configured': DB_BACKEND == 'postgres' or media_persistence_configured(),
             'publishing_enabled': cloud_publishing_enabled(),
             'url': public_base() if CLOUD_MODE else 'http://localhost:8000',
+            'oauth_base_url': oauth_base(),
+            'media_base_url': media_base(),
             'counts': counts,
             'migration_active': MIGRATION_ACTIVE,
             'runtime_warning': ('Free-Instanz kann nach 15 Minuten ohne eingehende Requests einschlafen; '
@@ -2832,7 +2865,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.20',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.21',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -3692,7 +3725,7 @@ def callback_page(success,detail):
     import html
     return HTMLResponse('<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TimeSave Social · Kontoverbindung</title><style>body{font-family:system-ui;max-width:720px;margin:10vh auto;background:#f7f2ff;padding:25px}h1{color:#6541a0}</style>'
        +'<h1>'+('✅ Verbindung abgeschlossen' if success else '⚠️ Verbindung nicht abgeschlossen')+'</h1>'
-       +'<p>'+html.escape(detail)+'</p><p>Du kannst dieses Fenster schließen. TimeSave Social aktualisiert den Kontostatus anschließend automatisch.</p><p><a href="/">Zurück zu TimeSave Social</a></p></html>')
+       +'<p>'+html.escape(detail)+'</p><p>Du kannst dieses Fenster schließen. TimeSave Social aktualisiert den Kontostatus anschließend automatisch.</p><p><a href="'+html.escape(public_base() or '/', quote=True)+'">Zurück zu TimeSave Social</a></p></html>')
 
 @app.get('/oauth/{provider}/callback')
 @app.get('/api/{provider}/callback')
@@ -3740,7 +3773,7 @@ async def oauth_callback(provider:str,state:str='',code:str='',error:str=''):
             async with httpx.AsyncClient(timeout=30) as client:
                 r=await client.get(f'{GRAPH}/oauth/access_token',params={
                     'client_id':setting('meta_app_id'),'client_secret':setting('meta_app_secret'),
-                    'redirect_uri':callback_url('meta'),'code':code})
+                    'redirect_uri':oauth_session['redirect_uri'] or callback_url('meta'),'code':code})
                 obj=require_ok(r)
                 token=obj['access_token']
                 # Always exchange user token BEFORE retrieving Page/IG tokens.
@@ -3751,7 +3784,7 @@ async def oauth_callback(provider:str,state:str='',code:str='',error:str=''):
             async with httpx.AsyncClient(timeout=30) as client:
                 tok=require_ok(await client.post('https://oauth2.googleapis.com/token',data={
                     'code':code,'client_id':setting('google_client_id'),
-                    'client_secret':setting('google_client_secret'),'redirect_uri':callback_url('google'),
+                    'client_secret':setting('google_client_secret'),'redirect_uri':oauth_session['redirect_uri'] or callback_url('google'),
                     'grant_type':'authorization_code'}))
                 ch=require_ok(await client.get('https://www.googleapis.com/youtube/v3/channels',
                     params={'part':'snippet','mine':'true'},headers={'Authorization':'Bearer '+tok['access_token']}))
@@ -4547,7 +4580,7 @@ def prepare_tiktok_existing_photo(ident: str, user: dict = Depends(require_core)
 def tiktok_photo_readiness():
     """Configuration-only readiness. Domain verification and external reachability
     can only be confirmed with TikTok and a real public HTTPS fetch."""
-    base = public_base()
+    base = media_base()
     prefix = setting('tiktok_verified_media_prefix').strip()
     parsed_base = urlsplit(base)
     parsed_prefix = urlsplit(prefix)
@@ -5935,8 +5968,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.20').strip()[:64],
-        'version': '22.20',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.21').strip()[:64],
+        'version': '22.21',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6610,11 +6643,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.20">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.21">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.20" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.21" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
     )
 
 
