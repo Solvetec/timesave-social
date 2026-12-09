@@ -5600,7 +5600,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '21.17',
+        'version': '21.71',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -5742,7 +5742,9 @@ def auth_register(req: AuthRegisterRequest, response: Response):
             (uid, email, req.display_name.strip(), _hash_password(req.password), role, 1, now(), now()),
         )
         if code:
-            db.execute('UPDATE invites SET used_by=?,used_at=? WHERE code=?', (uid, now(), code))
+            claimed = db.execute('UPDATE invites SET used_by=?,used_at=? WHERE code=? AND used_by IS NULL AND expires_at>?', (uid, now(), code, now()))
+            if claimed.rowcount != 1:
+                raise HTTPException(409, 'Einladung wurde bereits verwendet oder ist abgelaufen.')
         token = _create_user_session(db, uid)
     _remember_cookie(response)
     return {
@@ -5814,7 +5816,7 @@ def auth_logout(response: Response, request: Request, user: dict = Depends(curre
     cookie=request.cookies.get(REMEMBER_COOKIE)
     if cookie:
         with dbconn() as db:
-            db.execute('DELETE FROM user_sessions WHERE token_hash=?',(hashlib.sha256(cookie.encode()).hexdigest(),))
+            db.execute('DELETE FROM user_sessions WHERE token_hash=? AND user_id=?',(hashlib.sha256(cookie.encode()).hexdigest(), _admin_session_owner() if user.get('auth_type')=='admin_token' else user['id']))
     if user.get('token_hash'):
         with dbconn() as db:
             db.execute('DELETE FROM user_sessions WHERE token_hash=?', (user['token_hash'],))
@@ -5829,8 +5831,11 @@ def auth_change_password(req: ChangePasswordRequest, user: dict = Depends(curren
         row = db.execute('SELECT password_hash FROM users WHERE id=?', (user['id'],)).fetchone()
         if not row or not _verify_password(req.current_password, row['password_hash']):
             raise HTTPException(400, 'Aktuelles Passwort stimmt nicht.')
-        db.execute('UPDATE users SET password_hash=? WHERE id=?', (_hash_password(req.new_password), user['id']))
-    return {'ok': True, 'message': 'Passwort erfolgreich geändert.'}
+        updated = db.execute('UPDATE users SET password_hash=? WHERE id=? AND password_hash=? AND active=1', (_hash_password(req.new_password), user['id'], row['password_hash']))
+        if updated.rowcount != 1:
+            raise HTTPException(409, 'Konto wurde zwischenzeitlich geändert. Bitte erneut anmelden.')
+        db.execute('DELETE FROM user_sessions WHERE user_id=? AND token_hash<>?', (user['id'], user['token_hash']))
+    return {'ok': True, 'message': 'Passwort geändert. Andere Anmeldungen wurden beendet.'}
 
 
 @app.get('/api/admin/users')
@@ -5887,7 +5892,11 @@ def admin_update_user(uid: str, req: AdminUpdateUser, admin: dict = Depends(requ
         if req.display_name is not None:
             db.execute('UPDATE users SET display_name=? WHERE id=?', (req.display_name.strip(), uid))
         if req.role is not None and uid != 'owner':
+            if uid == admin['id'] and req.role != row['role']:
+                raise HTTPException(400, 'Die eigene Administratorrolle kann nicht geändert werden.')
             db.execute('UPDATE users SET role=? WHERE id=?', (req.role, uid))
+            if req.role != row['role']:
+                db.execute('DELETE FROM user_sessions WHERE user_id=?', (uid,))
         if req.active is not None:
             db.execute('UPDATE users SET active=? WHERE id=?', (1 if req.active else 0, uid))
             if not req.active:

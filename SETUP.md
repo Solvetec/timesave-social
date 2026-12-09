@@ -456,3 +456,6 @@ Keine neuen Variablen. Geplanten Beitrag verschieben, stornieren und regulär ve
 
 ### V21.69 – Abnahme Mediathek
 Mehrfach dieselbe Datei auswählen, kurze MP4 prüfen, Medien herunterladen und zwischen zwei Testkonten wechseln. Private Antworten werden nicht im HTTP-Cache gespeichert; serverseitige Vorschaubilder bleiben wiederverwendbar. Keine neuen Einstellungen.
+
+### V21.71 Kontosicherheit
+Mit zwei Browsern am selben Testkonto anmelden, Passwort ändern, zweite Sitzung prüfen (401 erwartet), aktuelle Sitzung bleibt aktiv. Rollenwechsel eines separaten Testkontos prüfen. Einladungscode darf nur einmal erfolgreich genutzt werden. Keine neuen Variablen.

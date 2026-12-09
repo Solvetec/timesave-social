@@ -1,3 +1,11 @@
+## V21.71 – Kontosicherheit
+
+- Passwortwechsel beendet andere Sitzungen, behält die aktuelle Sitzung. Gleichzeitige Passwortänderungen werden abgefangen.
+- Einladungscodes werden beim Verbrauch atomar geprüft. Logout widerruft gespeicherte Sitzungen nur für das eigene Konto.
+- Administratoren können sich nicht selbst herabstufen; Rollenänderungen widerrufen betroffene Sitzungen.
+- Versionsanzeige und Service-Worker-Cache aktualisiert. Keine neuen Variablen. Stripe, Tarife und KI-Status unverändert.
+- Lokale SQLite-Tests; PostgreSQL- und Browser-Praxistests offen. Vorschautickets bleiben bis zu ihrem Ablauf gültig.
+
 ## V21.70 – Speicherdiagnose & Backup
 
 - Medienpersistenz getrennt von Datenbankpersistenz anzeigen; PostgreSQL allein bedeutet keine dauerhaften Uploads.

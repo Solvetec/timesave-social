@@ -53,3 +53,36 @@ class MediaPersistenceStatusTest(unittest.TestCase):
                 self.assertEqual((st['media_count'],st['media_present'],st['missing_count'],st['media_bytes']),(4,1,3,3))
                 self.assertFalse(st['persisted']); self.assertTrue(st['database_persistent_configured'])
             db.close()
+
+class AccountSecurityTest(unittest.TestCase):
+    def test_password_revokes_other_sessions_only(self):
+        from app import main
+        db=sqlite3.connect(':memory:'); db.row_factory=sqlite3.Row
+        db.executescript('CREATE TABLE users(id TEXT, password_hash TEXT, active INTEGER); CREATE TABLE user_sessions(user_id TEXT,token_hash TEXT);')
+        db.execute('INSERT INTO users VALUES(?,?,1)',('alice',main._hash_password('old-password')))
+        db.executemany('INSERT INTO user_sessions VALUES(?,?)',[('alice','current'),('alice','old'),('bob','other')]); db.commit()
+        @contextmanager
+        def conn():
+            with db: yield db
+        with patch.object(main,'dbconn',conn):
+            req=main.ChangePasswordRequest(current_password='old-password',new_password='new-password')
+            self.assertTrue(main.auth_change_password(req,{'id':'alice','auth_type':'session','token_hash':'current'})['ok'])
+            self.assertEqual([tuple(r) for r in db.execute('SELECT * FROM user_sessions ORDER BY user_id')],[('alice','current'),('bob','other')])
+            self.assertTrue(main._verify_password('new-password',db.execute('SELECT password_hash FROM users').fetchone()[0]))
+            with self.assertRaises(HTTPException): main.auth_change_password(req,{'id':'alice','auth_type':'session','token_hash':'current'})
+        db.close()
+
+    def test_admin_cannot_demote_self_and_role_change_revokes_sessions(self):
+        from app import main
+        db=sqlite3.connect(':memory:'); db.row_factory=sqlite3.Row
+        db.executescript("CREATE TABLE users(id TEXT,role TEXT); CREATE TABLE user_sessions(user_id TEXT,token_hash TEXT); INSERT INTO users VALUES('alice','admin'),('bob','admin'); INSERT INTO user_sessions VALUES('alice','a'),('bob','b');")
+        @contextmanager
+        def conn():
+            with db: yield db
+        with patch.object(main,'dbconn',conn):
+            req=main.AdminUpdateUser(role='user')
+            with self.assertRaises(HTTPException): main.admin_update_user('alice',req,{'id':'alice'})
+            self.assertTrue(main.admin_update_user('bob',req,{'id':'alice'})['ok'])
+            self.assertEqual(db.execute('SELECT role FROM users WHERE id=?',('bob',)).fetchone()[0],'user')
+            self.assertEqual([tuple(r) for r in db.execute('SELECT * FROM user_sessions')],[('alice','a')])
+        db.close()
