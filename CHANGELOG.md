@@ -1,3 +1,9 @@
+## V21.78 – Video-Ressourcen
+
+- Kamera-Konvertierung, Importkompression und Bild-zu-Video: FFmpeg-Threadlimit auch für Encoder anwenden; Filterthreads im Cloud-Modus begrenzen.
+- Älteren direkten Studioexport in einen Worker auslagern, damit die API nicht durch synchrone Arbeit blockiert wird.
+- 96 Python-Tests und alle vorhandenen JavaScript-Tests erfolgreich; tatsächlicher RAM-Verbrauch auf Render noch nicht gemessen.
+
 ## V21.77 – Live-Vorschau
 
 - Doppelte Vorschauanfragen für dieselbe Quelle und Anmeldung unterdrücken, ohne Zeitleiste zurückzusetzen.

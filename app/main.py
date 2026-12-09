@@ -143,6 +143,10 @@ def _ffmpeg_thread_args() -> list[str]:
     return ['-threads', threads] if threads.isdigit() and int(threads) > 0 else []
 
 
+def _ffmpeg_filter_args() -> list[str]:
+    return ['-filter_threads', '1', '-filter_complex_threads', '1'] if CLOUD_MODE else []
+
+
 def _run_ffmpeg(cmd: list[str], *, timeout: int, **kwargs):
     # Cap concurrent FFmpeg invocations to avoid RAM exhaustion (especially on Render Free).
     with _FFMPEG_SEM:
@@ -4090,9 +4094,9 @@ def _compress_import_video(source: Path, destination: Path, limit: int = MAX_VID
         if preserve_studio_format:
             vf = 'setsar=1'  # retain studio canvas and original frame rate
         cmd = [ffmpeg, '-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
-               *_ffmpeg_thread_args(),
+               *_ffmpeg_filter_args(), *_ffmpeg_thread_args(),
                '-i', str(source), '-map', '0:v:0', '-map', '0:a:0?',
-               '-vf', vf, '-c:v', 'libx264', '-preset', 'veryfast',
+               '-vf', vf, '-c:v', 'libx264', *_ffmpeg_thread_args(), '-preset', 'veryfast',
                '-b:v', f'{bitrate}k', '-maxrate', f'{int(bitrate * 1.2)}k',
                '-bufsize', f'{bitrate * 2}k', '-pix_fmt', 'yuv420p',
                '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart',
@@ -4193,9 +4197,9 @@ async def upload_media(file: UploadFile = File(...),
             mp4_path = Path(temp) / 'kamera.mp4'
             cmd = [
                 exe, '-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
-                *_ffmpeg_thread_args(), '-i', str(staged),
+                *_ffmpeg_filter_args(), *_ffmpeg_thread_args(), '-i', str(staged),
                 '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p',
-                '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23',
+                '-c:v', 'libx264', *_ffmpeg_thread_args(), '-preset', 'veryfast', '-crf', '23',
                 '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart',
                 str(mp4_path)
             ]
@@ -4361,9 +4365,9 @@ async def make_tiktok_video(ident:str,req:TikTokVideoConvert, user: dict = Depen
     new_id=uuid.uuid4().hex
     output=MEDIA/(new_id+'.mp4')
     vf='scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=25,format=yuv420p'
-    cmd=[exe,'-nostdin','-hide_banner','-loglevel','error','-y',*_ffmpeg_thread_args(),'-loop','1',
+    cmd=[exe,'-nostdin','-hide_banner','-loglevel','error','-y',*_ffmpeg_filter_args(),*_ffmpeg_thread_args(),'-loop','1',
          '-framerate','25','-i',str(MEDIA/media['filename']),'-t',str(req.seconds),
-         '-vf',vf,'-c:v','libx264','-preset','fast','-crf','23',
+         '-vf',vf,'-c:v','libx264',*_ffmpeg_thread_args(),'-preset','fast','-crf','23',
          '-pix_fmt','yuv420p','-movflags','+faststart',str(output)]
     try:
         proc=await asyncio.to_thread(_run_ffmpeg,cmd,capture_output=True,timeout=120)
@@ -4552,7 +4556,7 @@ def _video_studio_overlay(req, size, out_path):
 
 @app.post('/api/media/render-video')
 async def render_video_studio(req: VideoStudioRequest, user: dict = Depends(require_advanced_video)):
-    return await _render_video_studio(req, user, lambda pct, msg: None)
+    return await asyncio.to_thread(lambda: asyncio.run(_render_video_studio(req, user, lambda pct, msg: None)))
 
 
 def _studio_has_audio(path, exe):
@@ -5691,7 +5695,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '21.77',
+        'version': '21.78',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
