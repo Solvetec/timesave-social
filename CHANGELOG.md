@@ -1,3 +1,9 @@
+## V21.66 – Smart Edit (erste lokale Effekt-Engine)
+
+- Textakzente anhand einer deutschen Schlüsselwortliste aus vorhandenen Untertiteln, Intensität und freie Farbe. Normale Studio-Texte mit kurzer Animation, bearbeitbar und im regulären Export enthalten.
+- Hook und Beitragstext als Originaltextauszüge, einfache Hashtags. Kein zusätzlicher API-Aufruf; Spracherkennung weiterhin wie bisher.
+- 82 Python-Tests, 6 neue Smart-Edit-Assertions; Browser- und echter Exporttest der neuen Bedienung offen. Keine Änderung an Tarifen oder Stripe.
+
 ## V21.65 – KI-Beitragstexte
 
 - Optionale KI-Erstellung von Titel, Begleittext und Hashtags aus eigenem Text oder Untertiteln, mit Plattformwahl und ausdrücklicher Zustimmung.
