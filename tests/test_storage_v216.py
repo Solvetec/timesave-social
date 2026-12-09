@@ -176,3 +176,36 @@ class LoginRegistrationStabilityTest(unittest.TestCase):
             self.assertTrue(main.auth_logout(Response(),req,{'id':'alice','auth_type':'session','token_hash':'current'})['ok'])
         self.assertEqual(set(db.execute('SELECT token_hash,user_id FROM user_sessions')), {(cookie_hash,'bob'),('other','alice')})
         db.close()
+
+class AuthAttemptLimitTest(unittest.TestCase):
+    def test_limit_expiry_and_separation(self):
+        from app import main
+        from fastapi import Request
+        a=Request({'type':'http','client':('192.0.2.1',123)})
+        b=Request({'type':'http','client':('192.0.2.2',123)})
+        with patch.object(main,'_AUTH_LIMIT_BUCKETS',{}), patch.object(main.time,'monotonic',return_value=100) as clock:
+            for _ in range(20): main._limit_login(a)
+            with self.assertRaises(HTTPException) as ctx: main._limit_login(a)
+            self.assertEqual(ctx.exception.status_code,429)
+            self.assertGreaterEqual(int(ctx.exception.headers['Retry-After']),300)
+            main._limit_login(b)
+            for _ in range(8): main._limit_register(a)
+            with self.assertRaises(HTTPException): main._limit_register(a)
+            clock.return_value=401
+            main._limit_login(a)
+            main._limit_register(a)
+            self.assertEqual(len(main._AUTH_LIMIT_BUCKETS),2)
+
+    def test_bounded_buckets_and_route_dependencies(self):
+        from app import main
+        from fastapi import Request
+        a=Request({'type':'http','client':('192.0.2.1',1)})
+        b=Request({'type':'http','client':('192.0.2.2',1)})
+        with patch.object(main,'_AUTH_LIMIT_BUCKETS',{}), patch.object(main,'_AUTH_LIMIT_MAX_BUCKETS',1):
+            main._limit_login(a)
+            with self.assertRaises(HTTPException): main._limit_login(b)
+            main._limit_login(a)
+            self.assertEqual(len(main._AUTH_LIMIT_BUCKETS),1)
+        for name,dep in [('login',main._limit_login),('register',main._limit_register)]:
+            route=next(r for r in main.app.routes if r.path=='/api/auth/'+name)
+            self.assertIn(dep,[d.call for d in route.dependant.dependencies])

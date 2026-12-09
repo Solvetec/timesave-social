@@ -1,3 +1,8 @@
+## V21.99.3 – Anmelde- und Registrierungslimits
+
+- Prozesslokale, zeitlich begrenzte IP-Anfragelimits vor der Passwortableitung: 20 Anmeldungen bzw. 8 Registrierungen pro 5 Minuten, HTTP 429 mit Retry-After. Begrenzter Speicher, keine dauerhafte Kontosperre.
+- Kein verteilter Schutz; korrekte vertrauenswürdige Proxy-Konfiguration erforderlich. Starter, Stripe, Logo und Production-Freigaben unverändert.
+
 ## V21.99.2 – Sitzungs- und Anmeldeschutz
 
 - Einheitliche Passwortableitung auch bei unbekannten oder deaktivierten Konten, um offensichtliche Timing-Unterschiede zu reduzieren. Kein Brute-Force-Limit.

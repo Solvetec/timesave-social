@@ -1,6 +1,8 @@
-## V21.99.2 – Starter-Verkaufsstart
+## V21.99.3 – Starter-Verkaufsstart
 
 Nur Starter ist buchbar. Das Stripe-Sandbox-Kundenportal nutzt automatisch die aktive Standardkonfiguration. Tarif- und Mengenwechsel dort deaktivieren. `STRIPE_STARTER_PORTAL_CONFIGURATION` ist optional; eine explizite ID wird weiterhin geprüft. Die bisherige Starter-Preis-ID bleibt bestehen. Ältere Hinweise zu Pro, Business, LinkedIn und Tarifwechsel gelten derzeit nicht für den Verkaufsstart.
+
+Anmeldung und Registrierung sind pro Serverprozess und ASGI-Client-IP begrenzt (20 bzw. 8 Anfragen pro 5 Minuten). Bei HTTP 429 Wartezeit beachten. Die vertrauenswürdige Proxy-Konfiguration muss die echte Client-IP liefern; bei gemeinsam genutzten IPs gilt das Limit gemeinsam. Keine neuen Variablen.
 
 ## V21.74 – Export-Abnahme
 

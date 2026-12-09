@@ -2724,7 +2724,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V21.99.2',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V21.99.3',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -5801,7 +5801,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '21.99.2',
+        'version': '21.99.3',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -5898,7 +5898,42 @@ def auth_resume(request: Request, response: Response):
     return {'token':token}
 
 
-@app.post('/api/auth/login')
+# Limit expensive public authentication attempts before password derivation.
+# Use the ASGI peer address, not a client-supplied forwarding header here.
+_AUTH_LIMIT_LOCK = threading.Lock()
+_AUTH_LIMIT_BUCKETS = {}
+_AUTH_LIMIT_MAX_BUCKETS = 4096
+_AUTH_LIMIT_WINDOW = 300
+
+
+def _limit_auth_attempt(request: Request, action: str, limit: int):
+    peer = request.client.host if request.client else 'unknown'
+    key = (action, peer)
+    with _AUTH_LIMIT_LOCK:
+        current = time.monotonic()
+        for expired in [k for k, (end, _) in _AUTH_LIMIT_BUCKETS.items() if end <= current]:
+            del _AUTH_LIMIT_BUCKETS[expired]
+        bucket = _AUTH_LIMIT_BUCKETS.get(key)
+        if bucket is None and len(_AUTH_LIMIT_BUCKETS) >= _AUTH_LIMIT_MAX_BUCKETS:
+            end = min(v[0] for v in _AUTH_LIMIT_BUCKETS.values())
+            raise HTTPException(429, 'Zu viele Anfragen. Bitte später erneut versuchen.',
+                                headers={'Retry-After': str(max(1, int(end-current)+1))})
+        end, count = bucket or (current + _AUTH_LIMIT_WINDOW, 0)
+        if count >= limit:
+            raise HTTPException(429, 'Zu viele Anfragen. Bitte später erneut versuchen.',
+                                headers={'Retry-After': str(max(1, int(end-current)+1))})
+        _AUTH_LIMIT_BUCKETS[key] = (end, count + 1)
+
+
+def _limit_login(request: Request):
+    _limit_auth_attempt(request, 'login', 20)
+
+
+def _limit_register(request: Request):
+    _limit_auth_attempt(request, 'register', 8)
+
+
+@app.post('/api/auth/login', dependencies=[Depends(_limit_login)])
 def auth_login(req: AuthLoginRequest, response: Response):
     email = _clean_email(req.email)
     with dbconn() as db:
@@ -5927,7 +5962,7 @@ def auth_login(req: AuthLoginRequest, response: Response):
     }
 
 
-@app.post('/api/auth/register')
+@app.post('/api/auth/register', dependencies=[Depends(_limit_register)])
 def auth_register(req: AuthRegisterRequest, response: Response):
     email = _clean_email(req.email)
     if not req.display_name.strip():
@@ -6157,11 +6192,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=21.99.2">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=21.99.3">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=21.99.2" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=21.99.3" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
     )
 
 
