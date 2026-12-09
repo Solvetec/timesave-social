@@ -2724,7 +2724,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V21.98',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V21.99.1',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -5801,7 +5801,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '21.98',
+        'version': '21.99.1',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -5905,8 +5905,12 @@ def auth_login(req: AuthLoginRequest, response: Response):
         row = db.execute('SELECT * FROM users WHERE email=?', (email,)).fetchone()
         if not row or not row['active'] or not _verify_password(req.password, row['password_hash']):
             raise HTTPException(401, 'E-Mail oder Passwort ist falsch (oder Konto deaktiviert).')
+        # Serialize with password resets, deactivation and role changes before issuing a session.
+        updated = db.execute('UPDATE users SET last_login_at=? WHERE id=? AND active=1 AND password_hash=? AND role=?',
+                             (now(), row['id'], row['password_hash'], row['role']))
+        if updated.rowcount != 1:
+            raise HTTPException(401, 'Konto wurde zwischenzeitlich geändert. Bitte erneut anmelden.')
         token = _create_user_session(db, row['id'])
-        db.execute('UPDATE users SET last_login_at=? WHERE id=?', (now(), row['id']))
     _remember_cookie(response, token if req.remember else None)
     return {
         'token': token,
@@ -5923,6 +5927,8 @@ def auth_login(req: AuthLoginRequest, response: Response):
 @app.post('/api/auth/register')
 def auth_register(req: AuthRegisterRequest, response: Response):
     email = _clean_email(req.email)
+    if not req.display_name.strip():
+        raise HTTPException(400, 'Bitte einen Namen eingeben.')
     open_signup = _ts_env('OPEN_SIGNUP').lower() in ('1', 'true', 'yes')
     code = req.invite_code.strip().upper()
     if not open_signup and not code:
@@ -5938,10 +5944,12 @@ def auth_register(req: AuthRegisterRequest, response: Response):
                 raise HTTPException(400, 'Einladungscode ist ungültig, bereits genutzt oder abgelaufen.')
             role = inv['role']
         uid = uuid.uuid4().hex
-        db.execute(
-            'INSERT INTO users(id,email,display_name,password_hash,role,active,created_at,last_login_at) VALUES(?,?,?,?,?,?,?,?)',
+        inserted = db.execute(
+            'INSERT INTO users(id,email,display_name,password_hash,role,active,created_at,last_login_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(email) DO NOTHING',
             (uid, email, req.display_name.strip(), _hash_password(req.password), role, 1, now(), now()),
         )
+        if inserted.rowcount != 1:
+            raise HTTPException(409, 'Diese E-Mail-Adresse ist bereits registriert.')
         if code:
             claimed = db.execute('UPDATE invites SET used_by=?,used_at=? WHERE code=? AND used_by IS NULL AND expires_at>?', (uid, now(), code, now()))
             if claimed.rowcount != 1:
@@ -6144,11 +6152,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title>
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=21.99.1">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=21.99.1" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
     )
 
 
@@ -6462,6 +6470,11 @@ def pwa_service_worker():
         media_type='application/javascript',
         headers={'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/'},
     )
+
+
+@app.get('/favicon.ico')
+def pwa_favicon():
+    return FileResponse(ROOT / 'static' / 'icons' / 'favicon.ico', media_type='image/x-icon', headers={'Cache-Control': 'no-cache'})
 
 
 @app.get('/apple-touch-icon.png')

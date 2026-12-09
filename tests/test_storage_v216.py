@@ -111,3 +111,36 @@ class BackupAccessTest(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError,'bereits'): main._build_backup_exclusive(path)
                 build.assert_not_called()
             self.assertEqual(main._build_backup_exclusive(path),(path,0))
+
+class LoginRegistrationStabilityTest(unittest.TestCase):
+    def test_login_rechecks_account_before_issuing_session(self):
+        from app import main
+        from fastapi import Response
+        from unittest.mock import MagicMock
+        db=MagicMock()
+        row={'id':'alice','email':'alice@example.com','display_name':'Alice','active':1,'role':'user','password_hash':'old'}
+        db.execute.side_effect=[MagicMock(fetchone=lambda:row),MagicMock(rowcount=0)]
+        @contextmanager
+        def conn(): yield db
+        with patch.object(main,'dbconn',conn),patch.object(main,'_verify_password',return_value=True),patch.object(main,'_create_user_session') as create:
+            with self.assertRaises(HTTPException) as ctx:
+                main.auth_login(main.AuthLoginRequest(email=row['email'],password='old-password'),Response())
+            self.assertEqual(ctx.exception.status_code,401)
+            create.assert_not_called()
+            self.assertIn('active=1 AND password_hash=? AND role=?',db.execute.call_args.args[0])
+
+    def test_registration_rejects_blank_name_and_insert_conflict(self):
+        from app import main
+        from fastapi import Response
+        from unittest.mock import MagicMock
+        req=main.AuthRegisterRequest(email='alice@example.com',display_name='   ',password='password123')
+        with self.assertRaises(HTTPException) as ctx: main.auth_register(req,Response())
+        self.assertEqual(ctx.exception.status_code,400)
+        db=MagicMock(); db.execute.side_effect=[MagicMock(fetchone=lambda:None),MagicMock(rowcount=0)]
+        @contextmanager
+        def conn(): yield db
+        req.display_name='Alice'
+        with patch.object(main,'dbconn',conn),patch.object(main,'_ts_env',return_value='true'),patch.object(main,'_create_user_session') as create:
+            with self.assertRaises(HTTPException) as ctx: main.auth_register(req,Response())
+            self.assertEqual(ctx.exception.status_code,409)
+            create.assert_not_called()

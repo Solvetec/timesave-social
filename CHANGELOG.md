@@ -1,3 +1,14 @@
+## V21.99.1 – Offizielles Logo
+
+- Originalmotiv des Inhabers für Login, Navigation, Rechtstexte, Favicon und PWA-Icons. Maskable-Version mit Sicherheitsrand.
+- Cache-Version aktualisiert. Keine Änderung der Production-Freigaben oder Abos.
+
+## V21.99 – Registrierung und Sitzungsstabilität
+
+- Anmeldung prüft Passwort-Hash, Kontostatus und Rolle erneut atomar vor der Sitzungserstellung.
+- Registrierung behandelt gleichzeitige Anmeldungen derselben E-Mail als Konflikt und weist reine Leerzeichen als Namen ab.
+- Starter, Stripe, Studio und Production-Freigaben unverändert.
+
 ## V21.98 – Exportstart und Verbindungsabbruch
 
 - Browser erzeugt eine zufällige Exportkennung vor dem Start. Bei unklarer Startantwort wird der bekannte Auftrag abgefragt, ohne erneut einen Export zu starten.

@@ -3382,3 +3382,6 @@ html[data-theme="dark"] #storykit .v175-daybtn.selected{border-color:#d4b8ff!imp
 #videoStudio .v177-clock-row {font-size:14px;}
 #mediaHub .v17-hub-assets :is(.asset,.v17-asset) {overflow-wrap:anywhere;}
 #mediaHub .v17-hub-assets button {min-height:44px;white-space:normal;}
+
+/* Official TimeSave Social artwork */
+.ts-official-logo{display:block;object-fit:contain;background:none!important; padding:0; border-radius:8px;flex-shrink:0;}
