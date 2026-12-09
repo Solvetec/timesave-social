@@ -12,6 +12,7 @@ import queue
 import re
 import sqlite3
 import threading
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -47,6 +48,8 @@ _PG_POOL_IDLE = min(_PG_MAX_CONNS, _env_int('TIMESAVE_DB_POOL_IDLE', 8, 2, 32))
 _PG_ACQUIRE_TIMEOUT = _env_float('TIMESAVE_DB_ACQUIRE_TIMEOUT', 10.0, 1.0, 60.0)
 _PG_STATEMENT_TIMEOUT_MS = _env_int('TIMESAVE_DB_STATEMENT_TIMEOUT_MS', 30000, 3000, 120000)
 _PG_LOCK_TIMEOUT_MS = _env_int('TIMESAVE_DB_LOCK_TIMEOUT_MS', 10000, 1000, 60000)
+
+_PG_IDLE_SECONDS = _env_float('TIMESAVE_DB_IDLE_SECONDS', 120, 10, 3600)
 
 _PG_POOL: queue.LifoQueue | None = queue.LifoQueue(maxsize=_PG_POOL_IDLE) if DB_BACKEND == 'postgres' else None
 _PG_SEMAPHORE: threading.BoundedSemaphore | None = (
@@ -240,6 +243,20 @@ class _DummyCursor:
         return iter(())
 
 
+def _close_pg_conn(conn):
+    try:
+        conn.close()
+    except Exception:
+        pass
+
+
+def _configure_pg_transaction(conn):
+    # Transaction-local settings work with direct and transaction-pooled endpoints.
+    with conn.cursor() as cur:
+        cur.execute(f'SET LOCAL statement_timeout = {_PG_STATEMENT_TIMEOUT_MS}')
+        cur.execute(f'SET LOCAL lock_timeout = {_PG_LOCK_TIMEOUT_MS}')
+
+
 def _borrow_pg_conn():
     try:
         import psycopg
@@ -254,23 +271,27 @@ def _borrow_pg_conn():
         if _PG_POOL is not None:
             while True:
                 try:
-                    conn = _PG_POOL.get_nowait()
+                    conn, returned_at = _PG_POOL.get_nowait()
                 except queue.Empty:
                     break
+                if (getattr(conn, 'closed', False) or getattr(conn, 'broken', False)
+                        or time.monotonic() - returned_at >= _PG_IDLE_SECONDS):
+                    _close_pg_conn(conn)
+                    continue
                 try:
-                    if getattr(conn, 'closed', False):
-                        continue
-                    with conn.cursor() as cur:
-                        cur.execute('SELECT 1')
-                    conn.rollback()
+                    _configure_pg_transaction(conn)
                     return conn
-                except Exception:
-                    try:
-                        conn.close()
-                    except Exception:
-                        pass
-        pg_options = f'-c statement_timeout={_PG_STATEMENT_TIMEOUT_MS} -c lock_timeout={_PG_LOCK_TIMEOUT_MS}'
-        return psycopg.connect(DATABASE_URL, connect_timeout=15, autocommit=False, options=pg_options)
+                except BaseException as exc:
+                    _close_pg_conn(conn)
+                    if not isinstance(exc, Exception):
+                        raise
+        conn = psycopg.connect(DATABASE_URL, connect_timeout=15, autocommit=False)
+        try:
+            _configure_pg_transaction(conn)
+        except BaseException:
+            _close_pg_conn(conn)
+            raise
+        return conn
     except BaseException:
         if _PG_SEMAPHORE is not None:
             _PG_SEMAPHORE.release()
@@ -279,16 +300,13 @@ def _borrow_pg_conn():
 
 def _return_pg_conn(conn, *, broken: bool = False):
     try:
-        if not broken and _PG_POOL is not None and not getattr(conn, 'closed', False):
+        if not broken and _PG_POOL is not None and not getattr(conn, 'closed', False) and not getattr(conn, 'broken', False):
             try:
-                _PG_POOL.put_nowait(conn)
+                _PG_POOL.put_nowait((conn, time.monotonic()))
                 return
             except queue.Full:
                 pass
-        try:
-            conn.close()
-        except Exception:
-            pass
+        _close_pg_conn(conn)
     finally:
         if _PG_SEMAPHORE is not None:
             _PG_SEMAPHORE.release()

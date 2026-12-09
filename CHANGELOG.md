@@ -1,3 +1,8 @@
+## V22.50 – PostgreSQL-Verbindungspool
+- Transaktionslokale SQL-Zeitlimits statt inkompatibler Startup-Optionen für Neon/PgBouncer; keine automatische Wiederholung von Schreibtransaktionen.
+- Alte oder defekte Pool-Verbindungen werden bei Entnahme verworfen; neue Verbindungen bei Initialisierungsfehler geschlossen. Pool-Plätze auch bei Abbruch freigegeben.
+- Optional TIMESAVE_DB_IDLE_SECONDS (Standard 120 Sekunden, Prüfung bei Wiederverwendung). Bestehende Verbindungsgrenzen unverändert.
+
 ## V22.49 – Upload-Schutz
 - ASGI-Eingangslimit zählt tatsächlich empfangene Bytes auch ohne Content-Length; übergroße Requests erhalten HTTP 413, ungültige Längenangaben HTTP 400.
 - Upload-Authentifizierung und Tarifprüfung vor Multipart-Parsing; separate Eingangsplätze pro Kunde und Prozess, Freigabe auch bei Fehlern.
