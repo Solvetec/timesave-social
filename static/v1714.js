@@ -30,6 +30,17 @@ async function v1714CloudRefresh() {
         `<strong>Bestand:</strong> ${rt.counts?.media ?? 0} Medien · ${rt.counts?.connections ?? 0} Konten · ${rt.counts?.jobs ?? 0} Aufträge` +
         (rt.runtime_warning ? `<br><small>${esc(rt.runtime_warning)}</small>` : '');
     }
+    if (statusBox && rt.scheduler_diagnostics) {
+      const diag = rt.scheduler_diagnostics;
+      const labels = {poll_tiktok_pending: 'TikTok-Prüfung', poll_facebook_video_pending: 'Facebook-Prüfung', process_due: 'Beitragsplanung'};
+      const states = {running: 'Läuft', completed: 'Abgeschlossen', error: 'Fehler', interrupted: 'Unterbrochen'};
+      statusBox.innerHTML += `<br><strong>Letzter Scheduler-Durchlauf (Beginn):</strong> ${esc(diag.last_loop_at ? new Date(diag.last_loop_at).toLocaleString() : 'Noch nicht gestartet')}`;
+      for (const [key, label] of Object.entries(labels)) {
+        const op = diag.operations?.[key];
+        statusBox.innerHTML += `<br>${esc(label)}: ${esc(op ? (states[op.state] || 'Unbekannt') + ' · ' + new Date(op.at).toLocaleString() : 'Noch nicht ausgeführt')}`;
+      }
+      if (rt.storage_diagnostics) statusBox.innerHTML += `<br><strong>Freier Dateisystemspeicher:</strong> ${(rt.storage_diagnostics.free_bytes / 1073741824).toFixed(2)} GiB (keine Aussage zur Dauerhaftigkeit)`;
+    }
     const toggle = $('v1718PublishingToggle');
     if (toggle) {
       toggle.disabled = !rt.cloud_mode;

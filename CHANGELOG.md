@@ -1,3 +1,10 @@
+## V21.84 – Systemdiagnose
+
+- Administratoren sehen den letzten Beginn des Scheduler-Durchlaufs und den letzten beobachteten Zustand der drei Veröffentlichungsschritte.
+- Freier Dateisystemspeicher als Diagnose, keine Aussage über Persistenz.
+- Keine Zugangsdaten oder Ausnahmeinhalte in der neuen Diagnose; Prozesszustand nicht dauerhaft gespeichert.
+- 101 Python-Tests erfolgreich; kein Live-Render-Test.
+
 ## V21.83 – Veröffentlichungsstabilität
 
 - Unterbrochene laufende Veröffentlichungen werden bei geordnetem Abbruch als prüfbedürftig markiert; keine automatische Wiederholung unklarer Veröffentlichungen.

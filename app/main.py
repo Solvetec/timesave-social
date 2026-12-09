@@ -2480,21 +2480,48 @@ async def _process_due_unlocked():
                 _PUBLISH_PROGRESS.pop(ident,None)
 
 
+# Process-local observations only; never persist credentials or exception messages.
+_scheduler_diagnostics_lock = threading.Lock()
+_scheduler_diagnostics = {'last_loop_at': None, 'operations': {}}
+
+
+def _scheduler_observe(operation, state):
+    with _scheduler_diagnostics_lock:
+        if operation is None:
+            _scheduler_diagnostics['last_loop_at'] = now()
+        else:
+            _scheduler_diagnostics['operations'][operation] = {'state': state, 'at': now()}
+
+
+def scheduler_diagnostics():
+    with _scheduler_diagnostics_lock:
+        return {'last_loop_at': _scheduler_diagnostics['last_loop_at'],
+                'operations': {key: dict(value) for key, value in _scheduler_diagnostics['operations'].items()}}
+
+
 async def _scheduler_publication_cycle():
     # A failed queue pass must not prevent confirmation checks on other platforms.
-    for operation in (poll_tiktok_pending, poll_facebook_video_pending, process_due):
+    for name, operation in (('poll_tiktok_pending', poll_tiktok_pending), ('poll_facebook_video_pending', poll_facebook_video_pending), ('process_due', process_due)):
         if CLOUD_MODE and (MIGRATION_ACTIVE or not cloud_publishing_enabled()):
             break
+        _scheduler_observe(name, 'running')
         try:
             await operation()
+        except asyncio.CancelledError:
+            _scheduler_observe(name, 'interrupted')
+            raise
         except Exception as exc:
-            logger.warning('TimeSave Social scheduler %s: %s', getattr(operation, "__name__", "operation"), type(exc).__name__)
+            _scheduler_observe(name, 'error')
+            logger.warning('TimeSave Social scheduler %s: %s', name, type(exc).__name__)
+        else:
+            _scheduler_observe(name, 'completed')
 
 
 async def scheduler_loop():
     last_meta_check = 0.0
     loop = asyncio.get_running_loop()
     while True:
+        _scheduler_observe(None, None)
         try:
             if not CLOUD_MODE or (not MIGRATION_ACTIVE and cloud_publishing_enabled()):
                 await _scheduler_publication_cycle()
@@ -2687,7 +2714,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V21.83',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V21.84',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -5656,7 +5683,15 @@ class CloudPublishSetting(BaseModel):
 
 @app.get('/api/cloud/runtime')
 def api_cloud_runtime(user: dict = Depends(current_user)):
-    return cloud_runtime_status(owner_id=None if user.get('role') == 'admin' else user['id'])
+    result = cloud_runtime_status(owner_id=None if user.get('role') == 'admin' else user['id'])
+    if user.get('role') == 'admin':
+        result['scheduler_diagnostics'] = scheduler_diagnostics()
+        try:
+            disk = shutil.disk_usage(DATA)
+            result['storage_diagnostics'] = {'free_bytes': disk.free, 'total_bytes': disk.total}
+        except OSError:
+            result['storage_diagnostics'] = None
+    return result
 
 
 @app.post('/api/cloud/publishing',dependencies=[Depends(require_admin)])
@@ -5711,7 +5746,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '21.83',
+        'version': '21.84',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
