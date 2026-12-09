@@ -1,3 +1,7 @@
+## V21.74 – Export-Abnahme
+
+Keine neuen Variablen. Videos mit und ohne Ton sowie mit Hintergrundton in allen vier Formaten exportieren; Dauer, Ton und Abmessungen kontrollieren. Die zusätzliche FFprobe-Prüfung validiert Metadaten, nicht jedes einzelne Bild oder hörbare Audioqualität. Ohne FFprobe bleibt die bisherige portable FFmpeg-Dauerprüfung verfügbar.
+
 ## V21.73 – Kamera-Abnahme
 
 Keine neuen Variablen. Auf Desktop und Smartphone Foto, Video, Abbruch, erneute Aufnahme, Kamerawechsel sowie Teleprompter und Aufnahmevorschau prüfen. Insbesondere unmittelbar nach dem Stoppen nicht gespeicherte Aufnahmen kontrollieren.

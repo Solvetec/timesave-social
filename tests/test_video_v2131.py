@@ -27,3 +27,20 @@ class VideoStudioTest(unittest.TestCase):
                 main._compress_import_video(out,compressed,limit=2_000_000,target=1_000_000,preserve_studio_format=True)
                 stream=next(s for s in inspect(compressed)['streams'] if s['codec_type']=='video')
                 self.assertEqual((stream['width'],stream['height'],stream['r_frame_rate']),(1280,720,'25/1'))
+
+    def test_long_audio_does_not_extend_video(self):
+        from app import main
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td); src=root/'source.mp4'
+            subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','color=red:s=160x120:r=25:d=1.5','-f','lavfi','-i','sine=frequency=440:duration=3','-c:v','libx264','-threads','1','-c:a','aac',str(src)],check=True)
+            with patch.object(main,'MEDIA',root),patch.object(main,'media_row',return_value={'mime':'video/mp4','filename':src.name,'original_name':src.name}),patch.object(main,'dbconn',return_value=MagicMock()):
+                result=asyncio.run(main._render_video_studio(main.VideoStudioRequest(media_id='test',format='landscape'),{'id':'test'},lambda *args:None))
+                self.assertAlmostEqual(result['seconds'],1.52,delta=.08)
+                main._studio_verify_output(root/(result['id']+'.mp4'),1280,720,result['seconds'],True)
+                with self.assertRaises(main.HTTPException): main._studio_verify_output(root/(result['id']+'.mp4'),720,1280,result['seconds'],True)
+                with self.assertRaises(main.HTTPException): main._studio_verify_output(root/(result['id']+'.mp4'),1280,720,5,True)
+                with self.assertRaises(main.HTTPException): main._studio_verify_output(root/(result['id']+'.mp4'),1280,720,result['seconds'],False)
+                src.unlink()
+                with self.assertRaises(main.HTTPException) as exc:
+                    asyncio.run(main._render_video_studio(main.VideoStudioRequest(media_id='test'),{'id':'test'},lambda *args:None))
+                self.assertEqual(exc.exception.status_code,404)

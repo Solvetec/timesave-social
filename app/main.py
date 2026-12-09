@@ -4534,6 +4534,38 @@ def _studio_audio_fades(req, seconds):
     return ([f'afade=t=in:st=0:d={a:.6f}'] if a else []) + ([f'afade=t=out:st={seconds-b:.6f}:d={b:.6f}'] if b else [])
 
 
+def _studio_video_length(path, exe):
+    """Use video-track duration rather than a potentially longer audio track."""
+    info = telegram_story_probe(path)
+    video = next((v for v in info.get('streams', [])
+                  if v.get('codec_type') == 'video' and not v.get('disposition', {}).get('attached_pic')), {})
+    try:
+        duration = float(video.get('duration'))
+        if 0.2 < duration <= 4 * 3600:
+            return duration
+    except (TypeError, ValueError):
+        pass
+    return _video_duration_seconds(path, exe)
+
+
+def _studio_verify_output(path, width, height, seconds, expect_audio):
+    """Reject visibly truncated or malformed exports before registering them."""
+    info = telegram_story_probe(path)
+    if not info:
+        if shutil.which('ffprobe'):
+            raise HTTPException(400, 'Das fertige Video konnte nicht geprüft werden. Original unverändert.')
+        return  # portable installations may only have bundled FFmpeg
+    streams = info.get('streams', [])
+    video = next((v for v in streams if v.get('codec_type') == 'video'), {})
+    try:
+        actual = float(video.get('duration') or info.get('format', {}).get('duration'))
+        valid = (video.get('width'), video.get('height')) == (width, height) and abs(actual-seconds) <= max(.20, 2/25)
+    except (TypeError, ValueError):
+        valid = False
+    if not valid or bool(any(v.get('codec_type') == 'audio' for v in streams)) != expect_audio:
+        raise HTTPException(400, 'Videoexport unvollständig oder fehlerhaft. Original unverändert.')
+
+
 async def _render_video_studio(req, user, progress):
     progress(3, 'Original wird geprüft …')
     source = media_row(req.media_id, user['id'])
@@ -4544,9 +4576,11 @@ async def _render_video_studio(req, user, progress):
     except RuntimeError as exc:
         raise HTTPException(503, str(exc)) from None
     source_path = MEDIA / source['filename']
+    if not source_path.is_file() or source_path.stat().st_size == 0:
+        raise HTTPException(404, 'Originaldatei fehlt oder ist leer.')
     is_video = source['mime'] == 'video/mp4'
     if is_video:
-        source_seconds = await asyncio.to_thread(_video_duration_seconds, source_path, exe)
+        source_seconds = await asyncio.to_thread(_studio_video_length, source_path, exe)
         if req.start_seconds >= source_seconds:
             raise HTTPException(400, 'Der Startpunkt liegt hinter dem Videoende.')
         available = source_seconds - req.start_seconds
@@ -4574,6 +4608,8 @@ async def _render_video_studio(req, user, progress):
         if music['mime'] != 'video/mp4':
             raise HTTPException(400, 'Als Hintergrundton bitte ein MP4 mit Tonspur wählen.')
         music_path = MEDIA / music['filename']
+        if not music_path.is_file() or music_path.stat().st_size == 0:
+            raise HTTPException(404, 'Hintergrundton-Datei fehlt oder ist leer.')
         if not await asyncio.to_thread(_studio_has_audio, music_path, exe):
             raise HTTPException(400, 'Das gewählte Hintergrundvideo enthält keine Tonspur.')
     if req.text_layers:
@@ -4715,6 +4751,8 @@ async def _render_video_studio(req, user, progress):
                                         MAX_VIDEO, VIDEO_TARGET_BYTES, preserve_studio_format=True)
                 os.replace(compressed, output)
                 optimized = True
+        progress(97, 'Fertiges Video wird geprüft …')
+        await asyncio.to_thread(_studio_verify_output, output, w, h, output_seconds, bool(audio_heads))
         progress(98, 'Video wird in der Mediathek gespeichert …')
         with dbconn() as db:
             db.execute('INSERT INTO media(id,filename,original_name,mime,created_at,owner_id) VALUES(?,?,?,?,?,?)',
@@ -5616,7 +5654,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '21.73',
+        'version': '21.74',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,

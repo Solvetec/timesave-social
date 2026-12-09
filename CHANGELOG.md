@@ -1,3 +1,10 @@
+## V21.74 – Exportprüfung
+
+- Videodauer anhand der Videospur statt der längeren Container-/Audiodauer bestimmen, sofern FFprobe verfügbar ist.
+- Fehlende oder leere Original- und Hintergrundtondateien früh erkennen.
+- Vor Registrierung eines Studioexports Auflösung, Videodauer und Vorhandensein der erwarteten Tonspur prüfen; fehlerhafte Ausgaben entfernen.
+- 91 Python-Tests erfolgreich, einschließlich tatsächlichem MP4 mit längerer Tonspur. Keine neuen Tarif- oder KI-Funktionen.
+
 ## V21.73 – Kamera & Aufnahmestabilität
 
 - Aufnahmebereinigung idempotent; alte Recorder-Ereignisse verändern keine neuere Aufnahme. Foto-Callbacks prüfen die Kamerageneration vor Zustandsänderungen. Bei Kameraabbruch wird eine ausstehende Fotokonvertierung freigegeben.
