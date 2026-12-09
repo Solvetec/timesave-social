@@ -3393,3 +3393,31 @@ html[data-theme="dark"] #storykit .v175-daybtn.selected{border-color:#d4b8ff!imp
   align-self:center; justify-self:center;
 }
 #videoStudio #v177Scrubber {touch-action:pan-y;}
+
+/* V22.12 – responsive publishing workspace; use available column width. */
+#publish .v17-col, #publish .v17-surface, #publish .v17-schedule,
+#publish .v17-file-tile, #publish .v17-target-card { box-sizing:border-box; min-inline-size:0; max-inline-size:100%; }
+#publish .v17-provider-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); }
+#publish .v17-target-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); }
+#publish .v17-pub-grid :is(input:not([type=checkbox]):not([type=radio]),select,textarea) { box-sizing:border-box; max-inline-size:100%; min-inline-size:0; }
+#publish .v17-pub-grid :is(button,label,small,strong), #v17ReviewDialog :is(button,label,strong) { overflow-wrap:anywhere; }
+#publish .v17-mini-actions button { min-width:0; flex:1 1 125px; }
+#publish .v17-provider-btns button { flex:1 1 100px; min-width:0; white-space:normal; }
+#publish .v17-segments { flex-wrap:wrap; max-width:100%; box-sizing:border-box; }
+#publish .v17-schedule label { min-height:44px; }
+#publish .v17-schedule input, #publish .v17-check input, #v17ReviewDialog .v17-check input { flex:0 0 auto; }
+#v17ReviewDialog { box-sizing:border-box; max-width:calc(100% - 24px); max-height:calc(100vh - 24px); max-height:calc(100dvh - 24px); overflow:auto; overscroll-behavior:contain; }
+#v17ReviewDialog .v17-flex > * { min-width:0; max-width:100%; }
+#v17ReviewDialog button { min-height:44px; white-space:normal; }
+#publish button:focus-visible, #v17ReviewDialog button:focus-visible { outline:2px solid currentColor; outline-offset:3px; }
+@media (max-width:720px), (pointer:coarse) {
+  #publish .v17-pub-grid button, #publish .v17-filterbar button, #mediaHub .v17-segments button { min-height:44px; white-space:normal; }
+  #publish .v17-pub-grid :is(input:not([type=checkbox]):not([type=radio]),select,textarea) { font-size:16px; }
+  #publish .v17-media-filter > *, #mediaHub .v17-media-filter > * { flex:1 1 100%; width:100%; min-width:0; box-sizing:border-box; }
+  #publish .v17-defaults strong { white-space:normal; overflow-wrap:anywhere; }
+  #v17ReviewDialog { padding:16px; }
+}
+@media (max-width:380px) {
+  #publish .v17-upload-pair, #publish .v17-defaults { grid-template-columns:minmax(0,1fr); }
+  #v17ReviewDialog .v17-flex button { flex:1 1 100%; }
+}

@@ -1,3 +1,7 @@
+## V22.12 – Responsive Veröffentlichung
+
+Flexible Plattform- und Zielkarten, größere Touch-Flächen, umbruchfähige Dateinamen und Schaltflächen, begrenzter scrollbarer Bestätigungsdialog und zugängliche Beschriftungen. Keine neuen Render-Variablen.
+
 ## V22.11 – Veröffentlichungswarteschlange
 
 Fällige Aufträge werden in Seiten zu 100 gelesen. Blockierte Serienkarten verbrauchen kein Versandkontingent mehr; maximal 100 tatsächliche Übernahmen pro Durchlauf. Cloud-Freigabe wird vor jeder weiteren Übernahme geprüft. Wecksignal während eines Durchlaufs bleibt bis zum nächsten Durchlauf erhalten. Keine neuen Render-Variablen.
