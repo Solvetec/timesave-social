@@ -1214,7 +1214,7 @@ def telegram_story_probe(path):
     if not exe:
         return {}
     try:
-        cp=subprocess.run([exe,'-v','error','-show_streams','-show_format','-of','json',str(path)],capture_output=True,timeout=20,check=True)
+        cp=_run_ffmpeg([exe,'-v','error','-show_streams','-show_format','-of','json',str(path)],capture_output=True,timeout=20,check=True)
         return json.loads(cp.stdout)
     except (OSError,subprocess.SubprocessError,ValueError):
         return {}
@@ -1241,7 +1241,7 @@ def telegram_story_video(path, progress=lambda pct,msg: None):
         compatible=False
         if video.get('codec_name')=='hevc' and (video.get('width'),video.get('height'))==(720,1280) and video.get('pix_fmt')=='yuv420p' and path.stat().st_size<29_000_000 and shutil.which('ffprobe'):
             try:
-                cp=subprocess.run(['ffprobe','-v','error','-select_streams','v:0','-skip_frame','nokey','-show_entries','frame=best_effort_timestamp_time','-of','json',str(path)],capture_output=True,timeout=25,check=True)
+                cp=_run_ffmpeg(['ffprobe','-v','error','-select_streams','v:0','-skip_frame','nokey','-show_entries','frame=best_effort_timestamp_time','-of','json',str(path)],capture_output=True,timeout=25,check=True)
                 keys=[float(f['best_effort_timestamp_time']) for f in json.loads(cp.stdout)['frames']]
                 compatible=bool(keys) and abs(keys[0])<.08 and all(.90<=y-x<=1.08 for x,y in zip(keys,keys[1:])) and duration-keys[-1]<=1.08 and all(x.get('codec_name')=='aac' for x in streams if x.get('codec_type')=='audio')
             except (OSError,subprocess.SubprocessError,ValueError,KeyError):
@@ -2769,7 +2769,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.09',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.10',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -4196,7 +4196,7 @@ def media_thumbnail(ident:str, user: dict = Depends(current_user)):
 def _video_duration_seconds(source: Path, ffmpeg: str) -> float:
     """Read local duration via the bundled ffmpeg (ffprobe is not required on Windows)."""
     try:
-        proc = subprocess.run([ffmpeg, '-nostdin', '-hide_banner', '-i', str(source)],
+        proc = _run_ffmpeg([ffmpeg, '-nostdin', '-hide_banner', '-i', str(source)],
                               stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                               timeout=25)
     except (OSError, subprocess.TimeoutExpired):
@@ -4715,7 +4715,7 @@ async def render_video_studio(req: VideoStudioRequest, user: dict = Depends(requ
 
 def _studio_has_audio(path, exe):
     try:
-        result = subprocess.run([exe, '-nostdin', '-hide_banner', '-i', str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=25)
+        result = _run_ffmpeg([exe, '-nostdin', '-hide_banner', '-i', str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=25)
     except (OSError, subprocess.TimeoutExpired):
         raise HTTPException(400, 'Tonspur konnte nicht geprüft werden.') from None
     return bool(re.search(r'Stream #.*Audio:', result.stderr.decode('utf-8', errors='replace')))
@@ -4858,6 +4858,10 @@ async def _render_video_studio(req, user, progress):
     # Apply bounded manual color adjustments before text overlays.
     if (req.brightness, req.contrast, req.saturation) != (0, 100, 100):
         base += f',eq=brightness={req.brightness/100:.3f}:contrast={req.contrast/100:.3f}:saturation={req.saturation/100:.3f}'
+    # Reduce high-frame-rate video before expensive scaling/blur/color filters.
+    # Keep the existing final 25 fps normalization for image and video outputs.
+    if is_video:
+        base = 'fps=25,' + base
     # Trim before changing speed: otherwise slow-motion can read beyond the selected clip.
     base += f',trim=duration={duration:.6f},fps=25,format=yuv420p,setpts=PTS-STARTPTS'
     if req.fade:
@@ -5862,7 +5866,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '22.09',
+        'version': '22.10',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6453,11 +6457,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.09">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.10">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.09" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.10" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
     )
 
 
@@ -6662,6 +6666,7 @@ def v183_slideshow_status(job: str,user: dict=Depends(current_user)):
 def _v184_ffmpeg_progress(cmd, timeout, duration, progress):
     with tempfile.TemporaryDirectory(prefix='sp_progress_') as td:
         log = Path(td)/'progress.txt'
+        progress(10, 'Videoencoder wird reserviert …')
         with tempfile.TemporaryFile() as errors, _FFMPEG_SEM:
             args = [cmd[0], '-progress', str(log), '-nostats', *cmd[1:]]
             with subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=errors) as proc:
@@ -6676,18 +6681,22 @@ def _v184_ffmpeg_progress(cmd, timeout, duration, progress):
                             with log.open('rb') as stream:
                                 stream.seek(max(0, log.stat().st_size-8192))
                                 matches = re.findall(rb'out_time_us=(\d+)', stream.read())
-                            if matches:
+                            if matches and duration > 0:
                                 seconds = min(duration, int(matches[-1])/1_000_000)
                                 new = min(91, 10+int(81*seconds/duration))
                                 if new > pct:
                                     pct = new
-                                    progress(pct, f'Video gerendert: {seconds:.1f} / {duration:.1f} Sek.')
+                                    message = ('MP4 wird finalisiert …' if pct == 91 else
+                                               f'Video gerendert: {seconds:.1f} / {duration:.1f} Sek.')
+                                    progress(pct, message)
                         time.sleep(.4)
                 finally:
                     if proc.poll() is None:
                         proc.kill()
                         proc.wait()
-                errors.seek(0)
+                # Only the diagnostic tail is needed; do not load an unlimited log into RAM.
+                errors.seek(0, os.SEEK_END)
+                errors.seek(max(0, errors.tell() - 65536))
                 return subprocess.CompletedProcess(args, proc.returncode, stderr=errors.read())
 
 

@@ -1,3 +1,7 @@
+## V22.10 – Videoexport und Ressourcen
+
+Medienprüfungen teilen sich das vorhandene Encoder-Limit; hohe Bildraten werden vor aufwendigen Studiofiltern auf 25 fps normalisiert. Export meldet Encoder-Wartezeit und Finalisierung; Fehlerdiagnose liest maximal 64 KiB. Keine neuen Render-Variablen.
+
 ## V22.09 – Videovorschau und Spulen
 
 Bei laufendem Seek bleibt nur das neueste Sprungziel vorgemerkt; schnelle Sprünge werden kumuliert. Zeitregler reagiert sofort, alte Medien und Sitzungen werden verworfen. Vorschauformat explizit proportional im Desktop- und Mobil-Layout. Keine neuen Render-Variablen.
