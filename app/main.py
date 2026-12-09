@@ -2446,31 +2446,49 @@ async def _process_due_unlocked():
         pid=''
         next_retry_at=None
         attempts=int(job.get('retry_attempts') or 0)
-        _publish_progress(ident,3,'Veröffentlichung wird vorbereitet …')
         try:
-            result=await dispatch(job,media_row(job['media_id'], job.get('owner_id') or 'owner'))
-            status='awaiting_confirmation' if isinstance(result,dict) and result.get('status')=='awaiting_confirmation' else 'published'
-            pid=result.get('publish_id','') if isinstance(result,dict) else ''
-            if isinstance(result,dict): result=result.get('message','')
-        except TelegramRetryLater as exc:
-            attempts += 1
-            if job['platform'] in ('telegram','telegram_story') and attempts <= 3:
-                status='scheduled'
-                delay=min(300, exc.delay * (2 ** (attempts-1)))
-                next_retry_at=(datetime.now(timezone.utc)+timedelta(seconds=delay)).isoformat()
-                result=f'{str(exc)} Automatischer Versuch {attempts}/3 in etwa {delay} Sekunden.'
-            else:
-                status='needs_review'
-                result='Telegram: Nach 3 sicheren Wiederholungen weiterhin nicht erreichbar. Bitte Verbindung prüfen.'
+            _publish_progress(ident,3,'Veröffentlichung wird vorbereitet …')
+            try:
+                result=await dispatch(job,media_row(job['media_id'], job.get('owner_id') or 'owner'))
+                status='awaiting_confirmation' if isinstance(result,dict) and result.get('status')=='awaiting_confirmation' else 'published'
+                pid=result.get('publish_id','') if isinstance(result,dict) else ''
+                if isinstance(result,dict): result=result.get('message','')
+            except asyncio.CancelledError:
+                with dbconn() as db:
+                    db.execute("UPDATE jobs SET status='needs_review',result=? WHERE id=? AND status='processing'",
+                               ('Veröffentlichung unterbrochen; Zielplattform vor erneutem Versuch prüfen.', ident))
+                raise
+            except TelegramRetryLater as exc:
+                attempts += 1
+                if job['platform'] in ('telegram','telegram_story') and attempts <= 3:
+                    status='scheduled'
+                    delay=min(300, exc.delay * (2 ** (attempts-1)))
+                    next_retry_at=(datetime.now(timezone.utc)+timedelta(seconds=delay)).isoformat()
+                    result=f'{str(exc)} Automatischer Versuch {attempts}/3 in etwa {delay} Sekunden.'
+                else:
+                    status='needs_review'
+                    result='Telegram: Nach 3 sicheren Wiederholungen weiterhin nicht erreichbar. Bitte Verbindung prüfen.'
+            except Exception as exc:
+                msg=str(exc)
+                status='manual' if msg.startswith('MANUAL:') else 'needs_review'
+                result=msg[:650]
+            with dbconn() as db:
+                db.execute("UPDATE jobs SET status=?,result=?,published_at=?,publish_id=?,retry_at=?,retry_attempts=? WHERE id=? AND status='processing'",
+                           (status,result,now() if status=='published' else None,pid,next_retry_at,attempts,ident))
+        finally:
+            with _PUBLISH_PROGRESS_LOCK:
+                _PUBLISH_PROGRESS.pop(ident,None)
+
+
+async def _scheduler_publication_cycle():
+    # A failed queue pass must not prevent confirmation checks on other platforms.
+    for operation in (poll_tiktok_pending, poll_facebook_video_pending, process_due):
+        if CLOUD_MODE and (MIGRATION_ACTIVE or not cloud_publishing_enabled()):
+            break
+        try:
+            await operation()
         except Exception as exc:
-            msg=str(exc)
-            status='manual' if msg.startswith('MANUAL:') else 'needs_review'
-            result=msg[:650]
-        with dbconn() as db:
-            db.execute("UPDATE jobs SET status=?,result=?,published_at=?,publish_id=?,retry_at=?,retry_attempts=? WHERE id=? AND status='processing'",
-                       (status,result,now() if status=='published' else None,pid,next_retry_at,attempts,ident))
-        with _PUBLISH_PROGRESS_LOCK:
-            _PUBLISH_PROGRESS.pop(ident,None)
+            logger.warning('TimeSave Social scheduler %s: %s', getattr(operation, "__name__", "operation"), type(exc).__name__)
 
 
 async def scheduler_loop():
@@ -2479,9 +2497,7 @@ async def scheduler_loop():
     while True:
         try:
             if not CLOUD_MODE or (not MIGRATION_ACTIVE and cloud_publishing_enabled()):
-                await process_due()
-                await poll_tiktok_pending()
-                await poll_facebook_video_pending()
+                await _scheduler_publication_cycle()
             if loop.time()-last_meta_check >= 24*60*60 and not MIGRATION_ACTIVE and (not CLOUD_MODE or cloud_publishing_enabled()):
                 last_meta_check=loop.time()
                 await refresh_meta_sessions_auto()
@@ -2671,7 +2687,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V21.68',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V21.83',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -5695,7 +5711,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '21.82',
+        'version': '21.83',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,

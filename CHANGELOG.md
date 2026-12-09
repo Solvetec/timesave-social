@@ -1,3 +1,10 @@
+## V21.83 – Veröffentlichungsstabilität
+
+- Unterbrochene laufende Veröffentlichungen werden bei geordnetem Abbruch als prüfbedürftig markiert; keine automatische Wiederholung unklarer Veröffentlichungen.
+- Fortschrittsanzeige wird auch bei Fehlern und Abbruch bereinigt.
+- TikTok- und Facebook-Bestätigungen werden vor neuen Veröffentlichungen geprüft; Fehler einzelner Scheduler-Schritte blockieren nicht automatisch die anderen Schritte.
+- 99 lokale Python-Tests erfolgreich, einschließlich drei neuer Scheduler-Tests. Kein Live-Plattform- oder Neon-Test.
+
 ## V21.82 – Upload-Stabilität
 - Gemeinsamer XHR-Medienupload: parallele Übertragungen blockieren, unbestätigte Antworten und Abbrüche eindeutig melden, keine automatische Wiederholung.
 - Fortschrittsanzeige vor alten Timern schützen; Batch-Uploads bei Anmeldungswechsel stoppen.
