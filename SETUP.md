@@ -570,3 +570,7 @@ Im Inhaberkonto unter Benutzerverwaltung separates Mitglied erstellen, anschlie�
 4. Login und Direct Post mit einem separaten Prüfzugang testen. Scopes nur entsprechend der tatsächlich demonstrierten Funktionen beantragen; Sichtbarkeit aktiv auswählen, Einwilligung und tatsächlichen Veröffentlichungsstatus zeigen.
 5. Demo-Video auf der neuen Domain aufnehmen, alle beantragten Scopes zeigen und Ablehnungsgründe einzeln beantworten. Prüferkonto bis zum Ende der Prüfung gültig und dauerhaft verfügbar halten.
 6. Keine öffentliche Freigabe versprechen, bis TikTok die App und Direct Post genehmigt hat.
+
+
+## V22.31 – Dauerbetrieb vorbereiten
+Free bleibt unverändert nutzbar. Vor einem Wechsel zuerst ein vollständiges Backup sicher herunterladen; ein neuer PostgreSQL-Server übernimmt SQLite-Daten nicht automatisch. Den vorhandenen Fernet-Schlüssel aus einer gesicherten Installation beibehalten, niemals im Repository speichern. Für einen späteren abgesicherten Betrieb: PostgreSQL über DATABASE_URL, fester TIMESAVE_ENCRYPTION_KEY, persistenter Datenträger (z. B. /var/data), TIMESAVE_DATA_DIR=/var/data/timesave, TIMESAVE_PERSISTENT_STORAGE=1, TIMESAVE_FREE_PREVIEW=0, TIMESAVE_PERSISTENT_MOUNT=/var/data. Erst nach Einrichtung TIMESAVE_REQUIRE_PERSISTENCE=1 aktivieren. Der Start wird dann bei unvollständiger Konfiguration verweigert. Mount-Prüfung ist eine technische Plausibilitätsprüfung, keine Garantie für Datenerhalt. Vor Kundenbetrieb Neustart, Wiederherstellung und Medienzugriff testen.

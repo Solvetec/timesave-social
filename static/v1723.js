@@ -38,6 +38,7 @@ async function v1723LoadStorage() {
         `<span class="pill ${st.persisted ? 'green' : 'amber'}">${st.persisted ? 'Dauerhafter Medienordner konfiguriert' : 'Medien nicht dauerhaft gespeichert'}</span>` +
         `<span class="pill ${st.database_persistent_configured ? 'green' : 'amber'}">Datenbank: ${st.database_persistent_configured ? 'dauerhaft konfiguriert' : 'flüchtig'}</span>` +
         `<span class="pill">Medien: ${st.media_present} / ${st.media_count} (${v176FmtSize(st.media_bytes)})</span>` +
+        `<span class="pill ${st.production_storage_ready ? 'green' : 'amber'}">Produktivspeicher: ${st.production_storage_ready ? 'Konfiguration geprüft' : 'nicht vollständig konfiguriert'}</span>` +
         `<span class="pill">Entwürfe: ${st.draft_count}</span>` +
         `<span class="pill">Aufträge: ${st.job_count}</span>` +
         (st.missing_count ? `<span class="pill red">Fehlende Dateien: ${st.missing_count}</span>` : '');

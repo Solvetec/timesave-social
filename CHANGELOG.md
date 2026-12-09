@@ -1,3 +1,8 @@
+## V22.31 – Persistenz-Sicherheitsprüfung
+- Optionaler Startschutz für PostgreSQL, festen Schlüssel und persistenten Mount.
+- Speicherstatus zeigt Produktionskonfiguration getrennt an.
+- SQLite-Import akzeptiert aktuelle oder alte DB-Dateinamen; abweichender fest konfigurierter Schlüssel wird vor Import abgelehnt.
+
 ## V22.30 – Stripe: Rechnungszugriff und Berechtigungsabgleich (Sandbox)
 
 - Kontogebundene Stripe-Rechnungs- und PDF-Links mit HTTPS-Allowlist.
