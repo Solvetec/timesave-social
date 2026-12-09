@@ -242,7 +242,7 @@ def install(app,current_user,dbconn):
                     cfg=configs[0]; config_id=cfg.get('id')
                 if not identifier(config_id,'bpc_') or cfg.get('id')!=config_id or cfg.get('livemode') is not False or cfg.get('active') is not True or (cfg.get('features') or {}).get('subscription_update',{}).get('enabled') is not False:
                     raise HTTPException(503,'Bitte Tarif- und Mengenwechsel im Stripe-Kundenportal deaktivieren.')
-                r=client.post('https://api.stripe.com/v1/billing_portal/sessions',auth=(secret,''),data={'customer':customer,'return_url':base+'/','configuration':config_id})
+                r=client.post('https://api.stripe.com/v1/billing_portal/sessions',auth=(secret,''),data={'customer':customer,'return_url':base+'/?stripe_return=portal','configuration':config_id})
                 r.raise_for_status(); result=r.json(); url=result['url']; p=urlsplit(url)
                 if result.get('livemode') is not False or p.scheme!='https' or p.hostname!='billing.stripe.com': raise ValueError()
         except (httpx.HTTPError,ValueError,KeyError,TypeError,AttributeError): raise HTTPException(502,'Stripe-Portal konnte nicht sicher geöffnet werden.')

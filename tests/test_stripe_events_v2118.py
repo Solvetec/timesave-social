@@ -143,6 +143,7 @@ class StripeEventsTests(unittest.TestCase):
             user={'id':'owner','auth_type':'admin_token'}
             self.assertEqual(ep(user)['url'],'https://billing.stripe.com/test')
             c.post.assert_called_once()
+            self.assertEqual(c.post.call_args.kwargs['data']['return_url'],'https://example.com/?stripe_return=portal')
             for change in ({'client_reference_id':'other'},{'status':'open'},{'livemode':True}):
                 original=session.copy(); session.update(change)
                 with self.assertRaises(HTTPException): ep(user)

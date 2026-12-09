@@ -1,4 +1,6 @@
-## V22.00 – Berechtigungsprüfung
+## V22.01 – Berechtigungsprüfung
+
+Nach Rückkehr aus Checkout oder Kundenportal wird der Stripe-Abgleich im Abo-Menü angestoßen und anschließend der serverseitige Zugang erneut geladen. Bei Verbindungsfehlern Status erneut prüfen. Keine neuen Variablen.
 
 Für einen verbindlichen Sandbox-Zugangstest `TIMESAVE_SANDBOX_ENTITLEMENTS=true` setzen (im Stripe-Sandbox-Kundenpilot automatisch aktiv). Ohne diese Aktivierung bleibt der bisherige Entwicklungsmodus möglich. Mit einem normalen Konto ohne Abo die geschützten API-Aktionen testen (403); eigene Originaldateien herunterladen/löschen, Abmelden, Verbindungen trennen und Jobs abbrechen müssen weiterhin möglich sein. Inhaberkonto und aktives Starter-Abo separat testen. Bereits laufende Exporte werden nicht rückwirkend gestoppt. Keine Live-Zahlungsfreigabe.
 

@@ -1,3 +1,7 @@
+## V22.01 – Aktualisierung des Starter-Zugangs
+
+- Nach Stripe-Abgleich wird der serverseitige Berechtigungsstatus erneut geladen und sowohl im Zugangshinweis als auch im Abo-Menü angezeigt. Alte Sitzungen und entfernte Ansichten werden ignoriert. Portal-Rückkehr führt zur Statusprüfung. Keine automatische Wiederholung von Zahlungsvorgängen.
+
 ## V22.00 – Starter-Zugangsstatus
 
 - Vierstellige Versionsnummer. Sichtbarer Hinweis bei fehlendem Zugang, deaktivierter Testprüfung oder nicht abrufbarem Status; Abonnementverwaltung und manuelle Aktualisierung. Keine Änderung der serverseitigen Berechtigungen.

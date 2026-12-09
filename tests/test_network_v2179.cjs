@@ -40,3 +40,21 @@ test('starter status ignores stale requests and changed session',async()=>{
  const c=t.refresh();t.ctx.auth='b';pending[2]({entitlements:{enforced:true,features:['core','advanced_video']}});await c;
  assert.equal(t.els.starterAccessNotice.dataset.accessState,'unknown');
 });
+test('Stripe reconciliation rereads actual access after payment or cancellation',async()=>{
+ let active=true; const t=accessSetup(async()=>({entitlements:{enforced:true,features:active?['core','advanced_video']:[]}}));
+ await t.refresh(); assert.equal(t.els.starterAccessNotice.dataset.accessState,'active');
+ await t.ctx.reconcileAccess(async()=>{active=false;return {payment_status:'paid'};},()=>true);
+ assert.equal(t.els.starterAccessNotice.dataset.accessState,'blocked');
+ await t.ctx.reconcileAccess(async()=>{active=true;return {entitlements_granted:true};},()=>true);
+ assert.equal(t.els.starterAccessNotice.dataset.accessState,'active');
+});
+test('Stripe reconciliation ignores detached or changed session',async()=>{
+ let reads=0; const t=accessSetup(async()=>{reads++;return {};}); let current=true;
+ const result=await t.ctx.reconcileAccess(async()=>{current=false;return {payment_status:'paid'};},()=>current);
+ assert.equal(result,null);assert.equal(reads,0);
+});
+test('failed reconciliation rereads access but reports the original error',async()=>{
+ const t=accessSetup(async()=>({entitlements:{enforced:true,features:[]}}));
+ await assert.rejects(t.ctx.reconcileAccess(async()=>{throw new Error('Stripe unavailable');},()=>true),/Stripe unavailable/);
+ assert.equal(t.els.starterAccessNotice.dataset.accessState,'blocked');
+});

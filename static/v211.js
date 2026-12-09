@@ -22,6 +22,7 @@
     $o('starterAccessText').textContent=message;
     box.hidden=state==='active';
     box.dataset.accessState=state;
+    const label=$o('starterBillingAccessLabel'); if(label)label.textContent=title;
   }
   async function refreshAccess() {
     const token=auth, seq=++accessSeq;
@@ -33,6 +34,21 @@
     } catch { if(auth===token && seq===accessSeq)renderAccess(null); }
   }
   window.v2200RefreshAccess=refreshAccess;
+  // Reconciliation can change the stored entitlement snapshot. Read it again
+  // only after the server finishes, never infer access from checkout status.
+  async function reconcileAccess(post, current) {
+    if (!current()) return null;
+    try {
+      const result=await post('/api/billing/stripe/reconcile');
+      if (!current()) return null;
+      await refreshAccess();
+      return current() ? result : null;
+    } catch (error) {
+      if (current()) await refreshAccess();
+      if (current()) throw error;
+      return null;
+    }
+  }
 
   function stopVideo() {
     const v = $o('v211Video');
@@ -103,8 +119,8 @@
         for (const key of ['paypal_return','subscription_id','ba_token','token']) url.searchParams.delete(key);
         history.replaceState(null, '', url.pathname + url.search + url.hash);
       }
-      if(url.searchParams.has('stripe_return')) { nav('settings'); toast('Stripe-Zahlungsstatus im Abo-Menü prüfen.'); url.searchParams.delete('stripe_return'); url.searchParams.delete('session_id'); history.replaceState(null,'',url.pathname+url.search+url.hash); }
-      await loadBilling();
+      if(url.searchParams.has('stripe_return')) { if(signedInToken!==auth || requestSeq!==thisReq)return; nav('settings'); toast('Stripe-Status wird geprüft.'); url.searchParams.delete('stripe_return'); url.searchParams.delete('session_id'); history.replaceState(null,'',url.pathname+url.search+url.hash); }
+      if(signedInToken===auth && requestSeq===thisReq) await loadBilling();
     } catch {}
   }
   async function loadBilling() {
@@ -121,11 +137,12 @@
     function text(parent, tag, value) { const e=document.createElement(tag); e.textContent=value; parent.append(e); return e; }
     function button(parent,label,action) { const b=text(parent,'button',label); b.type='button'; b.onclick=async()=>{b.disabled=true;try{await action();}catch(e){toast(e.message,true);}finally{b.disabled=false;}}; }
     const post=(route,body={})=>api(route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-    const open=async(route,body)=>{const r=await post('/api/billing/stripe/'+route,body);location.assign(r.url);};
+    const open=async(route,body)=>{if(auth!==signedIn)return;const r=await post('/api/billing/stripe/'+route,body);if(auth===signedIn)location.assign(r.url);};
     const panel=document.createElement('section'); panel.className='v215-membership v215-wide'; root.append(panel);
     text(panel,'strong','Stripe · Abonnements');
     text(panel,'p',stripe.enabled?'Sandbox-Testbetrieb · kein echtes Geld.':'Stripe-Testcheckout ist noch deaktiviert.');
-    text(panel,'p',accessPresentation(data.entitlements)[1]);
+    const accessLabel=text(panel,'p',accessPresentation(data.entitlements)[1]);
+    accessLabel.id='starterBillingAccessLabel';
     button(panel,'Berechtigungen aktualisieren',loadBilling);
     if(!data.entitlements?.enforced) text(panel,'p','Hinweis: Tarifbeschränkungen sind im Testbetrieb nicht aktiv.');
     if(stripe.refund_review) text(panel,'p','Rückerstattung erfasst · Zahlungsstatus muss manuell geprüft werden. Keine automatische Auszahlung aus einer Gutschrift.');
@@ -160,7 +177,12 @@
       const actions=document.createElement('div'); recovery.append(actions);
       actions.style.cssText='display:flex;flex-wrap:wrap;gap:8px;align-items:center';
       const show=async()=>{
-        const r=await post('/api/billing/stripe/reconcile');
+        const current=()=>auth===signedIn && recovery.isConnected;
+        if(!current() || recovery.dataset.checking==='true')return;
+        recovery.dataset.checking='true';
+        let r;
+        try { r=await reconcileAccess(post,current); } finally { delete recovery.dataset.checking; }
+        if(!r || !current())return;
         actions.replaceChildren();
         if(r.released){toast('Alter Stripe-Vorgang abgeschlossen. Du kannst erneut buchen.');await loadBilling();return;}
         if(r.status==='open'&&r.payment_status==='unpaid'){
@@ -168,7 +190,7 @@
           button(actions,'Zahlung fortsetzen',async()=>{const result=await post('/api/billing/stripe/resume');if(result.url)location.assign(result.url);else await loadBilling();});
           button(actions,'Zahlung abbrechen',async()=>{if(!confirm('Offenen Stripe-Checkout abbrechen? Danach kannst du erneut einen Tarif wählen.'))return;const result=await post('/api/billing/stripe/abort');toast(result.expired?'Checkout beendet.':'Stripe-Status erneut prüfen.');await loadBilling();});
         }else if(r.status==='complete'){
-          message.textContent=r.payment_status==='paid'?'Zahlung bestätigt.':'Checkout abgeschlossen. Zahlungsbestätigung steht noch aus.';
+          message.textContent=r.entitlements_granted?'Starter-Zugang serverseitig bestätigt.':'Checkout abgeschlossen. Der aktuelle Zugang ergibt sich aus der Berechtigungsprüfung, nicht allein aus dem Checkout.';
           if(stripe.portal_available)button(actions,'Abonnement & Rechnungen verwalten',()=>open('portal',{}));
           else text(actions,'p','Kundenportal noch nicht eingerichtet.');
           await membership();
@@ -189,6 +211,12 @@
       button(old,'Altbestand aktualisieren',async()=>{const r=await post('/api/billing/paypal/refresh');await loadBilling();if(r.errors?.length)toast(r.errors.map(e=>e.message).join(' · '),true);else toast('Altbestand aktualisiert.');});
     }
   }
+  window.v2201RefreshBilling = async function () {
+    const token=auth;
+    try { await loadBilling(); } catch(e) {
+      if(auth===token) { await refreshAccess(); if(auth===token)toast('Abonnementstatus konnte nicht vollständig geprüft werden. Bitte erneut versuchen.',true); }
+    }
+  };
   window.v211OpenOnboarding = async function () {
     if (!auth) return;
     try { await fetchGuide(); } catch (e) { toast('Anleitung kann gerade nicht geladen werden: ' + e.message,true); return; }
