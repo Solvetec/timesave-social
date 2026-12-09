@@ -721,7 +721,7 @@ function v17RenderHub() {
   }));
   root.querySelectorAll('[data-hub-del]').forEach(b => b.addEventListener('click', async () => {
     if (!confirm('Diese ungenutzte Datei dauerhaft aus der Mediathek löschen?')) return;
-    try { await api('/api/media/' + encodeURIComponent(b.dataset.hubDel), { method: 'DELETE' }); await refresh(); toast('Datei gelöscht.'); }
+    try { const result = await api('/api/media/' + encodeURIComponent(b.dataset.hubDel), { method: 'DELETE' }); await refresh(); toast(result?.cleanup_pending ? 'Datei aus der Mediathek entfernt. Technische Dateibereinigung noch offen.' : 'Datei gelöscht.', Boolean(result?.cleanup_pending)); }
     catch (e) { toast(e.message, true); }
   }));
 }

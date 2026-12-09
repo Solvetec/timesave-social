@@ -2714,7 +2714,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V21.84',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V21.85',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -3745,23 +3745,42 @@ def delete_unused_media(ident: str, user: dict = Depends(current_user)):
             raise HTTPException(409, 'Diese Datei gehört zu einem gespeicherten Bilddesign.')
         if db.execute('SELECT 1 FROM draft_media WHERE media_id=? LIMIT 1', (ident,)).fetchone():
             raise HTTPException(409, 'Diese Datei wird von einem Entwurf verwendet. Bitte zuerst den Entwurf ändern.')
-        # Older TikTok photo rows may refer to additional images in JSON.
-        for job in db.execute("SELECT tiktok_photo_ids FROM jobs WHERE tiktok_photo_ids != '[]'"):
+        # Check legacy JSON references within this workspace. Malformed arrays
+        # must not silently permit removal of a potentially referenced file.
+        for job in db.execute("SELECT tiktok_photo_ids FROM jobs WHERE owner_id=? AND tiktok_photo_ids != '[]'", (user['id'],)):
             try:
-                if ident in json.loads(job['tiktok_photo_ids'] or '[]'):
-                    raise HTTPException(409, 'Diese Datei wird von einer TikTok-Bilderreihe verwendet.')
+                photo_ids = json.loads(job['tiktok_photo_ids'])
+                if not isinstance(photo_ids, list) or any(not isinstance(mid, str) for mid in photo_ids):
+                    raise ValueError('invalid photo ids')
             except (TypeError, ValueError):
                 raise HTTPException(409, 'Ein älterer TikTok-Auftrag muss vor dem Löschen geprüft werden.')
+            if ident in photo_ids:
+                raise HTTPException(409, 'Diese Datei wird von einer TikTok-Bilderreihe verwendet.')
+        # Imported backups may contain multiple records for one physical file.
+        shared_file = db.execute('SELECT 1 FROM media WHERE filename=? AND id<>? LIMIT 1', (row['filename'], ident)).fetchone() is not None
         db.execute('DELETE FROM cloud_media WHERE media_id=?', (ident,))
-        db.execute('DELETE FROM media WHERE id=?', (ident,))
-    # Delete only server-managed UUID files, never arbitrary paths.
+        if not db.execute('DELETE FROM media WHERE id=? AND owner_id=?', (ident, user['id'])).rowcount:
+            raise HTTPException(409, 'Die Datei wurde bereits geändert oder gelöscht.')
+    # Database deletion is committed. A filesystem error must not suggest
+    # that the media record still exists. Keep shared originals intact.
     name = row['filename']
-    if re.fullmatch(r'[0-9a-f]{32}\.(jpg|png|mp4)', name):
-        (MEDIA/name).unlink(missing_ok=True)
-        for derivative in MEDIA.glob(ident+'.instagram-*.jpg'):
-            derivative.unlink(missing_ok=True)
-        (DATA/'thumbs'/(ident+'.jpg')).unlink(missing_ok=True)
-    return {'ok': True}
+    cleanup_pending = False
+    if re.fullmatch(r'[0-9a-f]{32}\.(jpg|png|mp4)', name) and re.fullmatch(r'[0-9a-f]{32}', ident):
+        try:
+            paths = [DATA/'thumbs'/(ident+'.jpg'), *MEDIA.glob(ident+'.instagram-*.jpg')]
+            if not shared_file:
+                paths.append(MEDIA/name)
+            for path in paths:
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    cleanup_pending = True
+        except OSError:
+            cleanup_pending = True
+    if cleanup_pending:
+        logger.warning('Media deletion: local file cleanup incomplete')
+    return {'ok': True, 'cleanup_pending': cleanup_pending}
+
 
 
 # V17.23: Drafts are not publication jobs: saving must NEVER post or schedule.
@@ -5746,7 +5765,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '21.84',
+        'version': '21.85',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,

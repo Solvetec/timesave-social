@@ -1,3 +1,10 @@
+## V21.85 – Löschschutz der Mediathek
+
+- TikTok-Bilderreihen im eigenen Arbeitsbereich werden auf gültige JSON-Listen geprüft; fehlerhafte Altdaten verhindern das Löschen.
+- Gemeinsam referenzierte physische Originaldateien bleiben erhalten.
+- Dateisystemfehler nach erfolgreichem Löschen des Datenbankeintrags werden separat gemeldet.
+- 104 lokale Python-Tests erfolgreich, darunter drei neue Löschschutztests. Keine Live-Render- oder PostgreSQL-Tests; kein transaktionsübergreifender Schutz vor gleichzeitig neu angelegten Referenzen.
+
 ## V21.84 – Systemdiagnose
 
 - Administratoren sehen den letzten Beginn des Scheduler-Durchlaufs und den letzten beobachteten Zustand der drei Veröffentlichungsschritte.
