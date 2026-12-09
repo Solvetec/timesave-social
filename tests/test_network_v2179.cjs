@@ -79,3 +79,28 @@ test('automatic access does not overlap or overwrite manual refresh',async()=>{
 test('automatic access ignores responses after logout and resets pending request',async()=>{
  let resolve;const t=accessSetup(()=>new Promise(r=>resolve=r));const a=t.ctx.pollAccess();t.ctx.resetAccessPoll();t.ctx.auth='b';resolve({entitlements:{enforced:true,features:['core','advanced_video']}});await a;assert.equal(t.els.starterAccessNotice.dataset.accessState,undefined);
 });
+
+const authSource=fs.readFileSync(require('node:path').join(__dirname,'../static/v18.js'),'utf8');
+function registrationSetup(fetch){
+ const ids=['v18RegCode','v18RegName','v18RegEmail','v18RegPass','v2203RegConfirm','v18RegBtn','v18EmailLoginBtn','loginButton','loginMessage','v2203RegHeading','v2203RegTab','v2203CodeLabel','v2203RegInfo'];
+ const els=Object.fromEntries(ids.map(id=>[id,{value:'',textContent:'',disabled:false}]));
+ Object.assign(els.v18RegName,{value:'Test'});els.v18RegEmail.value='test@example.com';els.v18RegPass.value=els.v2203RegConfirm.value='password123';
+ const ctx=vm.createContext({$:id=>els[id],document:{querySelectorAll:()=>[]},fetch,toast(){}});
+ vm.runInContext(authSource.slice(authSource.indexOf('let v18CurrentUser'),authSource.indexOf('// 1. Dark')),ctx);
+ vm.runInContext(authSource.slice(authSource.indexOf('async function v18Register()'),authSource.indexOf('// 3. Sync')),ctx);
+ let sessions=[];ctx.v18FinishSession=async token=>sessions.push(token);
+ return {ctx,els,sessions};
+}
+test('registration honors configured public signup and invitation mode',()=>{
+ const t=registrationSetup();const check=()=>t.ctx.v2203RegistrationError('','Test','test@example.com','password123','password123');
+ assert.match(check(),/Einladungscode/);t.ctx.v2203SignupMode(true);assert.equal(check(),'');assert.match(t.els.v2203RegInfo.textContent,/19,99/);t.ctx.v2203SignupMode(false);assert.match(check(),/Einladungscode/);
+});
+test('registration validates password confirmation and email before sending',async()=>{
+ let calls=0;const t=registrationSetup(async()=>{calls++;});t.ctx.v2203SignupMode(true);t.els.v2203RegConfirm.value='different';await t.ctx.v18Register();assert.match(t.els.loginMessage.textContent,/stimmen nicht/);assert.equal(calls,0);t.els.v2203RegConfirm.value='password123';t.els.v18RegEmail.value='invalid';await t.ctx.v18Register();assert.match(t.els.loginMessage.textContent,/E-Mail/);assert.equal(calls,0);
+});
+test('registration locks manual authentication and rejects a missing session token',async()=>{
+ let calls=0,resolve;const t=registrationSetup(()=>{calls++;return new Promise(r=>resolve=r);});t.ctx.v2203SignupMode(true);const p=t.ctx.v18Register();assert.equal(t.els.loginButton.disabled,true);await t.ctx.v18Register();assert.equal(calls,1);resolve({ok:true,json:async()=>({})});await p;assert.match(t.els.loginMessage.textContent,/Serverantwort/);assert.equal(t.sessions.length,0);assert.equal(t.els.loginButton.disabled,false);
+});
+test('successful registration starts session and clears both password fields',async()=>{
+ const t=registrationSetup(async()=>({ok:true,json:async()=>({token:'valid-session',user:{display_name:'Test'}})}));t.ctx.v2203SignupMode(true);await t.ctx.v18Register();assert.deepEqual(t.sessions,['valid-session']);assert.equal(t.els.v18RegPass.value,'');assert.equal(t.els.v2203RegConfirm.value,'');
+});

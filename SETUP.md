@@ -1,3 +1,7 @@
+## V22.03 – Kundenregistrierung
+
+Registrierungsansicht berücksichtigt die vorhandene serverseitige Einstellung `OPEN_SIGNUP=true` (optional; ohne Einstellung weiterhin Einladung erforderlich). Passwortbestätigung, Eingabeprüfung und gemeinsame Sperre für manuelle Anmeldewege. Registrierung erstellt kein kostenpflichtiges Abo. Bestehende Stripe- und Berechtigungslogik unverändert.
+
 ## V22.02 – Automatische Zugangsaktualisierung
 
 Keine neuen Variablen. Mit einem angemeldeten Testkonto in einem sichtbaren Tab den gespeicherten Abostatus ändern und auf die automatische Aktualisierung des Zugangshinweises warten oder zum Tab zurückkehren. Die automatische Abfrage liest nur den serverseitigen Status; sie ersetzt keine Stripe-Webhooks oder manuelle Stripe-Synchronisierung.

@@ -2,6 +2,30 @@
 'use strict';
 
 let v18CurrentUser = null;
+let v2203OpenSignup = false;
+let v2203AuthBusy = false;
+let v2203TabTouched = false;
+function v2203SignupMode(open) {
+  v2203OpenSignup = open === true;
+  const labels = {v2203RegHeading: v2203OpenSignup ? 'Konto erstellen' : 'Einladung einlösen',
+    v2203RegTab: v2203OpenSignup ? 'Konto erstellen' : 'Einladung verwenden',
+    v2203CodeLabel: v2203OpenSignup ? 'Einladungscode (optional)' : 'Einladungscode',
+    v2203RegInfo: v2203OpenSignup ? 'Erstelle dein Konto kostenlos. Starter kostet 19,99 € monatlich; ein Abonnement wird separat abgeschlossen.' : 'Für die Registrierung benötigst du eine Einladung.'};
+  for (const [id,label] of Object.entries(labels)) if ($(id)) $(id).textContent=label;
+}
+function v2203AuthLock(busy) {
+  v2203AuthBusy=busy;
+  for(const id of ['v18EmailLoginBtn','v18RegBtn','loginButton']) if($(id)) $(id).disabled=busy;
+  document.querySelectorAll('.v18-auth-tabs button').forEach(b=>b.disabled=busy);
+}
+function v2203RegistrationError(code,name,email,password,confirm) {
+  if (!v2203OpenSignup && !code) return 'Bitte gib deinen Einladungscode ein.';
+  if (!name || name.length>80) return 'Bitte gib einen Namen mit höchstens 80 Zeichen ein.';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length>160) return 'Bitte gib eine gültige E-Mail-Adresse ein.';
+  if (password.length<8 || password.length>200) return 'Das Passwort muss 8 bis 200 Zeichen lang sein.';
+  if (password!==confirm) return 'Die Passwörter stimmen nicht überein.';
+  return '';
+}
 
 // 1. Dark / Light Studio Theme Toggle
 function v18ApplyTheme(theme) {
@@ -18,7 +42,9 @@ function v18ToggleTheme() {
 }
 
 // 2. Auth Tabs (Email Login / Invite Registration / Admin Key)
-function v18AuthTab(tab) {
+function v18AuthTab(tab, automatic=false) {
+  if (v2203AuthBusy) return;
+  if (!automatic) v2203TabTouched=true;
   const active = ['email', 'register', 'token'].includes(tab) ? tab : 'email';
   document.querySelectorAll('.v18-auth-tabs button').forEach(b => {
     const selected = b.dataset.authTab === active;
@@ -42,11 +68,12 @@ async function v18FinishSession(token) {
 }
 
 async function v18EmailLogin() {
+  if (v2203AuthBusy) return;
   const email = ($('v18LoginEmail')?.value || '').trim();
   const password = $('v18LoginPass')?.value || '';
   const btn = $('v18EmailLoginBtn');
   if (!email || !password) { if ($('loginMessage')) $('loginMessage').textContent = 'Bitte E-Mail und Passwort eingeben.'; return; }
-  if (btn) btn.disabled = true;
+  v2203AuthLock(true);
   if ($('loginMessage')) $('loginMessage').textContent = '';
   try {
     const resp = await fetch('/api/auth/login', {
@@ -57,25 +84,28 @@ async function v18EmailLogin() {
     const body = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(typeof body.detail === 'string' ? body.detail : 'Anmeldung fehlgeschlagen.');
     if ($('v18LoginPass')) $('v18LoginPass').value = '';
+    if (typeof body.token !== 'string' || !body.token.trim()) throw new Error('Ungültige Serverantwort. Bitte melde dich erneut an.');
     await v18FinishSession(body.token);
   } catch (e) {
     if ($('loginMessage')) $('loginMessage').textContent = e.message;
   } finally {
-    if (btn) btn.disabled = false;
+    v2203AuthLock(false);
   }
 }
 
 async function v18Register() {
+  if (v2203AuthBusy) return;
   const invite_code = ($('v18RegCode')?.value || '').trim();
   const display_name = ($('v18RegName')?.value || '').trim();
   const email = ($('v18RegEmail')?.value || '').trim();
   const password = $('v18RegPass')?.value || '';
   const btn = $('v18RegBtn');
-  if (!display_name || !email || password.length < 8) {
-    if ($('loginMessage')) $('loginMessage').textContent = 'Bitte Name, gültige E-Mail und Passwort (mind. 8 Zeichen) eingeben.';
+  const validation = v2203RegistrationError(invite_code,display_name,email,password,$('v2203RegConfirm')?.value || '');
+  if (validation) {
+    if ($('loginMessage')) $('loginMessage').textContent = validation;
     return;
   }
-  if (btn) btn.disabled = true;
+  v2203AuthLock(true);
   if ($('loginMessage')) $('loginMessage').textContent = '';
   try {
     const resp = await fetch('/api/auth/register', {
@@ -86,12 +116,14 @@ async function v18Register() {
     const body = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(typeof body.detail === 'string' ? body.detail : 'Registrierung fehlgeschlagen.');
     if ($('v18RegPass')) $('v18RegPass').value = '';
+    if ($('v2203RegConfirm')) $('v2203RegConfirm').value = ''; 
+    if (typeof body.token !== 'string' || !body.token.trim()) throw new Error('Ungültige Serverantwort. Bitte melde dich erneut an.');
     await v18FinishSession(body.token);
     toast('Willkommen im Studio, ' + (body.user?.display_name || '') + '!');
   } catch (e) {
     if ($('loginMessage')) $('loginMessage').textContent = e.message;
   } finally {
-    if (btn) btn.disabled = false;
+    v2203AuthLock(false);
   }
 }
 
@@ -125,11 +157,12 @@ async function v18SyncCurrentUser() {
 // Wrap login & logout so both ADMIN_TOKEN and session logins stay 100% synced
 const v18PrevLogin = login;
 login = async function() {
+  if (v2203AuthBusy) return;
   const btn = $('loginButton');
   auth = ($('admin')?.value || '').trim();
   if (!auth) { if ($('loginMessage')) $('loginMessage').textContent = 'Bitte Zugangsschlüssel eingeben.'; return; }
   if ($('loginMessage')) $('loginMessage').textContent = '';
-  if (btn) btn.disabled = true;
+  v2203AuthLock(true);
   try {
     await v18SyncCurrentUser();
     if ($('v186RememberAdmin')?.checked && v18CurrentUser?.auth_type === 'admin_token') {
@@ -147,7 +180,7 @@ login = async function() {
     auth = '';
     if ($('loginMessage')) $('loginMessage').textContent = e.message;
   } finally {
-    if (btn) btn.disabled = false;
+    v2203AuthLock(false);
   }
 };
 
@@ -310,13 +343,13 @@ window.addEventListener('DOMContentLoaded', async () => {
   if (invite) {
     if ($('v18RegCode')) $('v18RegCode').value = invite.trim().toUpperCase();
     v18AuthTab('register');
-    return;
   }
   try {
     const r = await fetch('/api/branding');
     if (r.ok) {
       const b = await r.json();
-      v18AuthTab(b.has_users ? 'email' : 'token');
+      v2203SignupMode(b.open_signup);
+      if (!invite && !auth && !v2203AuthBusy && !v2203TabTouched && !$('v18LoginEmail')?.value && !$('v18LoginPass')?.value) v18AuthTab(b.has_users ? 'email' : 'token',true);
     }
   } catch {}
 });

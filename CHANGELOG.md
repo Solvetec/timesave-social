@@ -1,3 +1,7 @@
+## V22.03 – Kundenregistrierung
+
+Registrierungsansicht berücksichtigt die vorhandene serverseitige Einstellung `OPEN_SIGNUP=true` (optional; ohne Einstellung weiterhin Einladung erforderlich). Passwortbestätigung, Eingabeprüfung und gemeinsame Sperre für manuelle Anmeldewege. Registrierung erstellt kein kostenpflichtiges Abo. Bestehende Stripe- und Berechtigungslogik unverändert.
+
 ## V22.02 – Automatische Zugangsaktualisierung
 
 - Sichtbare angemeldete Sitzungen prüfen den serverseitigen Zugang alle 60 Sekunden sowie bei Fokus, Sichtbarkeit und Wiederverbindung (mindestens 10 Sekunden Abstand). Keine Stripe-Abgleichs- oder Zahlungsanforderungen im Hintergrund. Zeitlimit 15 Sekunden; alte Sitzungen und konkurrierende manuelle Abfragen werden berücksichtigt.
