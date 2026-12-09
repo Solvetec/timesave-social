@@ -17,3 +17,20 @@ test('preview rotation swaps canvas dimensions and mirrors after rotation',()=>{
  nodes.v1724Rotation.value='0';nodes.v1724Mirror.checked=false;vm.runInContext('v1724ApplyPreviewTransform()',ctx);
  assert.equal(nodes.v9PreviewImage.style.width,'100%');assert.equal(nodes.v9PreviewImage.style.height,'100%');
 });
+
+test('blur reuses a bounded canvas and clears on session change',()=>{
+ let draws=0; const canvas={style:{},hidden:true,getContext:()=>({drawImage(){draws++;}})};
+ const source={videoWidth:1920,videoHeight:1080,currentTime:0,currentSrc:'/video',readyState:2};
+ const nodes={v2194BlurCanvas:canvas,v9PreviewVideo:source,v9VideoSource:{value:'a'},v1724Rotation:{value:'90'},v1724Mirror:{checked:true}};
+ const ctx=vm.createContext({$:id=>nodes[id],v177State:{isVideo:true},v9PreviewAuth:'s',auth:'s',v9LoadedSource:'a'});
+ vm.runInContext(src.slice(src.indexOf('let v2194BlurKey'),src.indexOf('let v177PaintKey')),ctx);
+ const paint=()=>vm.runInContext("v2194PaintBlur('blur','none')",ctx);
+ paint();assert.equal(canvas.width,320);assert.equal(canvas.height,180);assert.equal(canvas.hidden,false);assert.equal(draws,1);assert.equal(canvas.style.width,'100cqh');
+ paint();assert.equal(draws,1);source.currentTime=1;paint();assert.equal(draws,2);
+ ctx.auth='other';paint();assert.equal(canvas.hidden,true);
+ ctx.auth='s';paint();assert.equal(draws,3);vm.runInContext("v2194PaintBlur('cover','none')",ctx);assert.equal(canvas.hidden,true);
+});
+test('vivid filter uses export saturation and contrast values',()=>{
+ const ctx=vm.createContext({});vm.runInContext(src.slice(src.indexOf('function v2194VideoFilter'),src.indexOf('let v177PaintKey')),ctx);
+ assert.equal(vm.runInContext("v2194VideoFilter('vivid',{brightness:0,contrast:100,saturation:100})",ctx),'saturate(1.35) brightness(1.015) contrast(1.08) brightness(1) contrast(1) saturate(1)');
+});

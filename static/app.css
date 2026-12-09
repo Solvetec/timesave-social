@@ -3340,8 +3340,12 @@ html[data-theme="dark"] #storykit .v175-daybtn.selected{border-color:#d4b8ff!imp
   .ts-picker { scroll-padding-bottom: 16px; }
 }
 
-/* V21.93: scale text against the export canvas, not the browser viewport. */
+/* V21.94: scale text against the export canvas, not the browser viewport. */
 #v9PreviewFrame .v9-preview-overlay{box-sizing:border-box;padding:4cqw 5cqw;gap:1cqw;border-radius:3.3cqw;min-height:0;}
 #v9PreviewFrame .v9-preview-overlay strong{line-height:1.32;}
 #v9PreviewFrame .v9-preview-overlay span{line-height:1.30;}
 #v9PreviewFrame .v9-preview-overlay span:empty,#v9PreviewFrame .v9-preview-overlay strong:empty{display:none;}
+
+/* V21.94: low-resolution background, behind original media and text. */
+#v2194BlurCanvas{position:absolute;left:50%;top:50%;object-fit:cover;pointer-events:none;}
+#v2194BlurCanvas[hidden]{display:none!important;}

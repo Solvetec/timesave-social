@@ -1,3 +1,9 @@
+## V21.94 – Hintergrundvorschau
+
+- Weichgezeichneter Hintergrund aus bereits geladenem Medium, ohne zweiten Videostream; Canvas maximal 320 Pixel Kantenlänge. Aktualisierung über vorhandene Wiedergabeereignisse.
+- Farblooks näher an Exportparametern, weiterhin CSS-Annäherung. Keine Änderungen an Export, Tarifen oder Stripe.
+- Echte Browser- und Mobiltests stehen aus.
+
 ## V21.93 – Vorschau und Exportgeometrie
 
 - Seitenverhältnis explizit am Vorschaucontainer setzen. Drehung um 90/270 Grad berücksichtigt vertauschte Abmessungen; Spiegelung nach Drehung wie im Export.

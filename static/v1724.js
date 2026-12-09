@@ -24,6 +24,7 @@ function v1724ApplyPreviewTransform() {
     el.style.height = swapped ? '100cqw' : '100%';
     el.style.transform = `translate(-50%, -50%) scaleX(${mirror ? -1 : 1}) rotate(${rot}deg)`;
   }
+  if (typeof v2194PaintBlur === 'function' && typeof v2194VideoFilter === 'function' && typeof v2135ColorValues === 'function') v2194PaintBlur($('v179BackgroundMode')?.value, v2194VideoFilter($('v9VideoFilter')?.value, v2135ColorValues()));
   if ($('v1724EditorInfo') && v177State?.isVideo && v177State.duration > 0) {
     const outSec = Math.round((v177ClipLength() / speed) * 10) / 10;
     $('v1724EditorInfo').textContent = 'Original: ' + v177FmtClock(v177State.duration) + ' · Bei ' + speed + '× Tempo ca. ' + v177FmtClock(outSec) + ' Ausgabelänge.';
