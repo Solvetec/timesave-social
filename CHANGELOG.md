@@ -1,3 +1,11 @@
+## V21.68 – Release-Stabilität
+
+- Geplante Veröffentlichungen beim atomaren Start erneut auf Fälligkeit und Retry-Zeit prüfen; nach erfolgreichem Claim aktuelle Jobdaten lesen.
+- Terminänderungen bei gleichzeitigem Veröffentlichungsstart nicht fälschlich als erfolgreich melden; alte Retry-Zeit beim Bearbeiten zurücksetzen.
+- Medien, TikTok-Fotolisten, Zielkonten, Statusabfragen und Reihenfolgeprüfungen im Scheduler auf den jeweiligen Eigentümer beschränken.
+- 85 Python-Tests, 14 Untertests und bestehende JavaScript-Tests erfolgreich. Keine Live-Veröffentlichung, kein PostgreSQL-Integrationstest. Neustartbehandlung bleibt konservativ: unklare Sendungen manuell prüfen.
+- Keine KI-, Tarif-, Stripe- oder UI-Erweiterungen.
+
 ## V21.67 – Release Preparation
 
 - Experimentelle Smart-Edit-, externe Spracherkennungs-, KI-Clipbewertungs- und KI-Beitragstextfunktionen aus der Oberfläche entfernt; die drei externen KI-Endpunkte sind nicht mehr registriert. Keine OpenAI-Anfragen aus dem Release-Code, auch bei vorhandenem Schlüssel.

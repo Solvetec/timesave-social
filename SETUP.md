@@ -444,3 +444,7 @@ Unter Text → Automatische Untertitel → Videoausschnitte vorschlagen: optiona
 
 ### V21.65 KI-Beitragstexte
 Im Kreativstudio unter Text → Automatische Untertitel → KI-Beitragstext & Hashtags. Eigenen Text eingeben oder Untertitel übernehmen, Zielplattform wählen, KI-Anfrage bestätigen. OPENAI_API_KEY erforderlich; vorhandenes OPENAI_CLIP_MODEL wird genutzt. Ergebnisse prüfen, kopieren oder in Begleittext übernehmen. Medium und Plattform separat im Veröffentlichungsmenü prüfen. Keine automatische Veröffentlichung.
+
+
+### V21.68 – Release-Test
+Keine neuen Variablen. Geplanten Beitrag verschieben, stornieren und regulär veröffentlichen. Nach unklarem Versand zuerst die Zielplattform prüfen. Render Free bietet keine zuverlässige Dauerplanung; Live-Plattformtests, persistente Speicherung und produktiver PostgreSQL-Test sind weiterhin erforderlich.

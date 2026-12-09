@@ -1930,7 +1930,7 @@ def tiktok_photo_items(job, primary):
         raise RuntimeError('MANUAL: TikTok-Bilderreihe benötigt 1 bis 35 unterschiedliche Fotos.')
     result=[]
     for ident in identifiers:
-        photo=media_row(ident)
+        photo=media_row(ident, job.get('owner_id') or 'owner')
         if photo['mime']!='image/jpeg':
             raise RuntimeError('MANUAL: TikTok-Fotos brauchen JPEG. PNG bitte vorher als JPG exportieren.')
         result.append(photo)
@@ -2050,7 +2050,7 @@ async def poll_tiktok_pending():
         try:
             if not job['publish_id'] or not job['connection_id']:
                 raise RuntimeError('TikTok Status-ID oder Konto fehlt')
-            acc=get_account(job['connection_id'])
+            acc=get_account(job['connection_id'], job.get('owner_id') or 'owner')
             state,reason=await tiktok_publish_status(acc,job['publish_id'])
             norm_state=(state or '').strip().upper()
             if norm_state=='PUBLISH_COMPLETE':
@@ -2082,7 +2082,7 @@ async def poll_facebook_video_pending():
         status='awaiting_confirmation'
         message='Meta verarbeitet das Video.'
         try:
-            acc=get_account(job['connection_id'])
+            acc=get_account(job['connection_id'], job.get('owner_id') or 'owner')
             token=decrypt(acc['access_enc'])
             async with httpx.AsyncClient(timeout=40) as client:
                 response=require_ok(await client.get(f"{GRAPH}/{job['publish_id']}",
@@ -2373,7 +2373,7 @@ async def dispatch(job,media):
     require_tariff(dbconn, {'id':uid,'auth_type':'admin_token' if uid=='owner' else 'session'}, 'core')
     if not job.get('connection_id'):
         raise RuntimeError('MANUAL: Kein verbundenes Zielkonto ausgewählt.')
-    account = get_account(job['connection_id'])
+    account = get_account(job['connection_id'], job.get('owner_id') or 'owner')
     if account['provider'] != job['platform']:
         raise RuntimeError('Konto gehört nicht zu dieser Plattform')
     if account['provider']=='telegram':
@@ -2404,8 +2404,8 @@ def previous_story_status(db, job):
     """
     if not job['series_id'] or job['position'] <= 1:
         return None
-    return db.execute('SELECT id,status,position FROM jobs WHERE series_id=? AND platform=? AND connection_id IS ? AND position=? AND due_at <= ? ORDER BY due_at DESC LIMIT 1',
-        (job['series_id'], job['platform'], job['connection_id'],
+    return db.execute('SELECT id,status,position FROM jobs WHERE owner_id=? AND series_id=? AND platform=? AND connection_id IS ? AND position=? AND due_at <= ? ORDER BY due_at DESC LIMIT 1',
+        (job['owner_id'], job['series_id'], job['platform'], job['connection_id'],
          job['position']-1, job['due_at'])).fetchone()
 
 
@@ -2434,16 +2434,17 @@ async def _process_due_unlocked():
             previous=previous_story_status(db, jobrow)
             if previous and previous['status'] not in ('published','published_manual'):
                 continue
-            claimed=db.execute("UPDATE jobs SET status='processing' WHERE id=? AND status='scheduled'",(ident,))
+            claimed=db.execute("UPDATE jobs SET status='processing' WHERE id=? AND status='scheduled' AND due_at<=? AND (retry_at IS NULL OR retry_at<=?)",(ident,now(),now()))
             if not claimed.rowcount:
                 continue
+            jobrow=db.execute('SELECT * FROM jobs WHERE id=?',(ident,)).fetchone()
         job=dict(jobrow)
         pid=''
         next_retry_at=None
         attempts=int(job.get('retry_attempts') or 0)
         _publish_progress(ident,3,'Veröffentlichung wird vorbereitet …')
         try:
-            result=await dispatch(job,media_row(job['media_id']))
+            result=await dispatch(job,media_row(job['media_id'], job.get('owner_id') or 'owner'))
             status='awaiting_confirmation' if isinstance(result,dict) and result.get('status')=='awaiting_confirmation' else 'published'
             pid=result.get('publish_id','') if isinstance(result,dict) else ''
             if isinstance(result,dict): result=result.get('message','')
@@ -2660,7 +2661,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V21.27',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V21.68',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -5360,8 +5361,10 @@ def edit_job(ident:str, req:JobEdit, user: dict = Depends(require_core)):
         prev_due=_parse_utc(previous['due_at'])
         if previous['series_id'] and prev_due and abs((due-prev_due).total_seconds())>1:
             raise HTTPException(409,'Für eine Vierer-Reihe bleibt der Termin gesperrt, damit die Kartenreihenfolge erhalten bleibt. Bild und Text kannst du bearbeiten.')
-        db.execute("UPDATE jobs SET media_id=?,caption=?,due_at=?,format=? WHERE id=? AND owner_id=? AND status='scheduled'",
+        changed=db.execute("UPDATE jobs SET media_id=?,caption=?,due_at=?,format=?,retry_at=NULL,retry_attempts=0 WHERE id=? AND owner_id=? AND status='scheduled'",
                    (req.media_id,req.caption,due.isoformat(),req.format,ident,owner_id))
+        if not changed.rowcount:
+            raise HTTPException(409,'Veröffentlichung wurde inzwischen gestartet oder storniert.')
     return {'ok':True,'message':'Geplante Veröffentlichung aktualisiert.'}
 
 
@@ -5454,7 +5457,7 @@ async def _one_shot_instagram_reel(job_id: str):
         if not jobrow:
             return
         job = dict(jobrow)
-        result = await dispatch(job, media_row(job['media_id']))
+        result = await dispatch(job, media_row(job['media_id'], job.get('owner_id') or 'owner'))
         # No automatic retry, no other platform, no background scheduler.
         if isinstance(result, dict):
             # Should not occur for Instagram; if it does, preserve uncertainty.
