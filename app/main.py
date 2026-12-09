@@ -2724,7 +2724,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V21.97',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V21.98',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -4507,6 +4507,7 @@ class VideoTextLayer(BaseModel):
 
 
 class VideoStudioRequest(BaseModel):
+    export_request_id: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")
     media_id: str
     # Null/omitted = source video in its entirety; for still images default 8 seconds.
     seconds: float | None = Field(None, ge=1, le=14400)
@@ -5800,7 +5801,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '21.97',
+        'version': '21.98',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6400,8 +6401,10 @@ async def _v184_edit_worker(job, req, user):
 @app.post('/api/studio/video-export', status_code=202)
 async def v184_start_video_export(req: VideoStudioRequest, user: dict = Depends(require_advanced_video)):
     media_row(req.media_id, user['id'])
-    job = uuid.uuid4().hex
+    job = req.export_request_id or uuid.uuid4().hex
     with _v183_lock:
+        if job in _v183_jobs:
+            raise HTTPException(409, 'Exportkennung bereits verwendet. Bitte Auftragsstatus prüfen.')
         if any(x['status']=='running' for x in _v183_jobs.values()):
             raise HTTPException(409, 'Es läuft bereits ein Videoexport. Bitte warte, bis er fertig ist.')
         while len(_v183_jobs)>=40:

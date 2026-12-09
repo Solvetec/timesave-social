@@ -623,6 +623,12 @@ let v2196PendingExport = null;
 function v2196RetryablePoll(err){
   return /HTTP (502|503|504|429)$|Failed to fetch|Load failed|NetworkError|Keine Internetverbindung|Serverantwort nicht verfügbar/i.test(String(err?.message||''));
 }
+function v2198StartUncertain(err){
+  return /Verbindung oder Antwort unterbrochen|Serverantwort unterbrochen|HTTP 5\d\d/i.test(String(err?.message||''));
+}
+function v2198ExportId(){
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), x=>x.toString(16).padStart(2,'0')).join('');
+}
 function v2196ExportSession(session){
   if(auth!==session)throw new Error('Die Anmeldung hat sich geändert.');
 }
@@ -681,7 +687,19 @@ v9RenderVideo = async function(continuePlanning) {
     if ($('v9VideoProgress')) $('v9VideoProgress').textContent = '⏳ Dein MP4 wird gerendert. Bitte die Seite geöffnet lassen …';
     const bar = $('v184VideoBar'), info = $('v184VideoInfo');
     bar.hidden=false; bar.value=0; info.textContent='Videoexport wird gestartet …';
-    const started = pending || await json('/api/studio/video-export', payload);
+    let started = pending;
+    if (!started) {
+      const job_id=v2198ExportId();
+      v2196PendingExport={session,job_id};
+      try {
+        started=await json('/api/studio/video-export', {...payload,export_request_id:job_id});
+      } catch(err) {
+        v2196ExportSession(session);
+        if (!v2198StartUncertain(err)) {v2196PendingExport=null;throw err;}
+        started={job_id};
+        info.textContent='Exportstart nicht bestätigt. Auftragsstatus wird geprüft …';
+      }
+    }
     v2196ExportSession(session);
     if(typeof started?.job_id!=='string'||!started.job_id)throw new Error('Exportauftrag nicht bestätigt. Bitte Mediathek prüfen, bevor du erneut exportierst.');
     v2196PendingExport={session,job_id:started.job_id};
@@ -692,7 +710,7 @@ v9RenderVideo = async function(continuePlanning) {
       try { res = await api('/api/studio/slideshow/' + encodeURIComponent(started.job_id), {cache:'no-store'}); v2196ExportSession(session); failures=0; }
       catch (err) {
         v2196ExportSession(session);
-        if (!v2196RetryablePoll(err)) {v2196PendingExport=null;throw err;}
+        if (!v2196RetryablePoll(err)) {v2196PendingExport=null;throw new Error('Exportstatus nicht verfügbar. Bitte zuerst die Mediathek prüfen. '+err.message);}
         if (++failures >= 8) throw new Error('Exportstatus derzeit nicht erreichbar. Erneut auf Export klicken, um denselben Auftrag zu prüfen.');
         info.textContent='Verbindung wird wiederhergestellt …'; continue;
       }

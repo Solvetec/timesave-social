@@ -1,3 +1,9 @@
+## V21.98 – Exportstart und Verbindungsabbruch
+
+- Browser erzeugt eine zufällige Exportkennung vor dem Start. Bei unklarer Startantwort wird der bekannte Auftrag abgefragt, ohne erneut einen Export zu starten.
+- Server verhindert die Wiederverwendung einer noch gespeicherten Kennung; Status bleibt benutzergebunden. Keine dauerhafte Auftragsdatenbank, Wiederherstellung nur innerhalb derselben Seite und desselben Serverprozesses.
+- Studio-Layout und Starter-Tarif unverändert.
+
 ## V21.97 – Studio-Arbeitsfläche
 
 - Desktop ab 1200 px: größere Vorschau, Werkzeugleiste oberhalb und geöffnetes Werkzeugpanel neben dem Video. Mobile Anordnung bleibt erhalten.

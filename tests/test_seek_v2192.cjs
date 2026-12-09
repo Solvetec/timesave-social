@@ -52,3 +52,13 @@ test('export polling recognizes central API connectivity errors and checks sessi
  assert.equal(vm.runInContext("v2196RetryablePoll({message:'HTTP 404'})",ctx),false);
  vm.runInContext("v2196ExportSession('a')",ctx);ctx.auth='b';assert.throws(()=>vm.runInContext("v2196ExportSession('a')",ctx),/Anmeldung/);
 });
+
+test('export start uncertainty keeps a valid random lookup identifier',()=>{
+ const ctx=vm.createContext({crypto:require('node:crypto').webcrypto});
+ vm.runInContext(src.slice(src.indexOf('let v2196PendingExport'),src.indexOf('// Upgrade v9RenderVideo')),ctx);
+ const id=vm.runInContext('v2198ExportId()',ctx);
+ assert.match(id,/^[0-9a-f]{32}$/);
+ assert.notEqual(id,vm.runInContext('v2198ExportId()',ctx));
+ assert.equal(vm.runInContext("v2198StartUncertain({message:'Verbindung oder Antwort unterbrochen. Bitte prüfen.'})",ctx),true);
+ assert.equal(vm.runInContext("v2198StartUncertain({message:'Es läuft bereits ein Videoexport.'})",ctx),false);
+});

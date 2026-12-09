@@ -42,3 +42,26 @@ class ResourceLimitsTest(unittest.IsolatedAsyncioTestCase):
             self.assertTrue((tmp / 'unknown.zip').exists())
             self.assertTrue((snapshot / 'recent').exists())
             self.assertTrue(link.is_symlink())
+
+    async def test_export_request_id_and_duplicate_guard(self):
+        from app import main
+        from fastapi import HTTPException
+        from pydantic import ValidationError
+        key='a'*32
+        req=main.VideoStudioRequest(media_id='m',export_request_id=key)
+        with self.assertRaises(ValidationError):
+            main.VideoStudioRequest(media_id='m',export_request_id='../bad')
+        async def worker(*args):
+            pass
+        with patch.object(main,'_v183_jobs',{}), patch.object(main,'_v183_tasks',set()), patch.object(main,'media_row',return_value={}), patch.object(main,'_v184_edit_worker',side_effect=worker):
+            result=await main.v184_start_video_export(req,{'id':'alice'})
+            self.assertEqual(result['job_id'],key)
+            self.assertEqual(main.v183_slideshow_status(key,{'id':'alice'})['status'],'running')
+            with self.assertRaises(HTTPException) as duplicate:
+                await main.v184_start_video_export(req,{'id':'alice'})
+            self.assertEqual(duplicate.exception.status_code,409)
+            with self.assertRaises(HTTPException) as foreign:
+                main.v183_slideshow_status(key,{'id':'bob'})
+            self.assertEqual(foreign.exception.status_code,404)
+            import asyncio
+            await asyncio.sleep(0)
