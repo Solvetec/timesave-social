@@ -618,11 +618,22 @@ $('v177StudioUpload')?.addEventListener('change', async ev => {
   }
 });
 
+// Retain a known job after a temporary polling failure; never repeat its POST.
+let v2196PendingExport = null;
+function v2196RetryablePoll(err){
+  return /HTTP (502|503|504|429)$|Failed to fetch|Load failed|NetworkError|Keine Internetverbindung|Serverantwort nicht verfügbar/i.test(String(err?.message||''));
+}
+function v2196ExportSession(session){
+  if(auth!==session)throw new Error('Die Anmeldung hat sich geändert.');
+}
 // Upgrade v9RenderVideo to full V17.7 + V17.24 capabilities (full length by default!)
 v9RenderVideo = async function(continuePlanning) {
-  if (v177State.rendering) return;
+  if (v177State.rendering || v9VideoBusy) return;
+  const session=auth;
+  if(v2196PendingExport?.session!==session)v2196PendingExport=null;
+  const pending=v2196PendingExport;
   const mid = $('v9VideoSource')?.value;
-  if (!mid) { toast('Bitte zuerst ein Bild oder Video auswählen.', true); return; }
+  if (!mid && !pending) { toast('Bitte zuerst ein Bild oder Video auswählen.', true); return; }
   v177SyncInputsToLayer();
   const mode = document.querySelector('input[name="v177LengthMode"]:checked')?.value || 'full';
   let seconds = null;
@@ -631,13 +642,13 @@ v9RenderVideo = async function(continuePlanning) {
     if (mode === 'trim') {
       startSeconds = Math.max(0, Number($('v9VideoTrim')?.value) || 0);
       seconds = Number($('v9VideoDuration')?.value);
-      if (v177State.duration > 0 && startSeconds + seconds > v177State.duration + 0.3) { toast('Der Ausschnitt liegt außerhalb des Originalvideos.', true); return; }
-      if (!Number.isFinite(seconds) || seconds < 1) { toast('Bitte eine gültige Ausschnitt-Länge (mind. 1 Sek.) eingeben.', true); return; }
+      if (!pending && v177State.duration > 0 && startSeconds + seconds > v177State.duration + 0.3) { toast('Der Ausschnitt liegt außerhalb des Originalvideos.', true); return; }
+      if (!pending && (!Number.isFinite(seconds) || seconds < 1)) { toast('Bitte eine gültige Ausschnitt-Länge (mind. 1 Sek.) eingeben.', true); return; }
     }
   } else {
     seconds = Math.max(1, Number($('v177PhotoSeconds')?.value) || 8);
   }
-  if (v177State.isVideo && !(v177State.duration > 0)) { toast('Bitte warten, bis die Videodauer geladen ist.', true); return; }
+  if (!pending && v177State.isVideo && !(v177State.duration > 0)) { toast('Bitte warten, bis die Videodauer geladen ist.', true); return; }
   const activeLayers = v177State.layers.filter(l => (l.title || '').trim() || (l.subtitle || '').trim() || (l.badge || '').trim());
   const payload = {
     media_id: mid,
@@ -664,25 +675,37 @@ v9RenderVideo = async function(continuePlanning) {
   };
   try {
     v177State.rendering = true;
+    v9VideoBusy = true;
     if ($('v9RenderOnly')) $('v9RenderOnly').disabled = true;
     if ($('v9RenderPlan')) $('v9RenderPlan').disabled = true;
     if ($('v9VideoProgress')) $('v9VideoProgress').textContent = '⏳ Dein MP4 wird gerendert. Bitte die Seite geöffnet lassen …';
     const bar = $('v184VideoBar'), info = $('v184VideoInfo');
     bar.hidden=false; bar.value=0; info.textContent='Videoexport wird gestartet …';
-    const started = await json('/api/studio/video-export', payload);
+    const started = pending || await json('/api/studio/video-export', payload);
+    v2196ExportSession(session);
+    if(typeof started?.job_id!=='string'||!started.job_id)throw new Error('Exportauftrag nicht bestätigt. Bitte Mediathek prüfen, bevor du erneut exportierst.');
+    v2196PendingExport={session,job_id:started.job_id};
     let res, failures=0;
     for (;;) {
       await new Promise(resolve => setTimeout(resolve, 1500));
-      try { res = await api('/api/studio/slideshow/' + encodeURIComponent(started.job_id), {cache:'no-store'}); failures=0; }
+      v2196ExportSession(session);
+      try { res = await api('/api/studio/slideshow/' + encodeURIComponent(started.job_id), {cache:'no-store'}); v2196ExportSession(session); failures=0; }
       catch (err) {
-        if (++failures >= 8 || !/^HTTP (502|503|504)$|Failed to fetch|Load failed|NetworkError/i.test(err.message)) throw err;
+        v2196ExportSession(session);
+        if (!v2196RetryablePoll(err)) {v2196PendingExport=null;throw err;}
+        if (++failures >= 8) throw new Error('Exportstatus derzeit nicht erreichbar. Erneut auf Export klicken, um denselben Auftrag zu prüfen.');
         info.textContent='Verbindung wird wiederhergestellt …'; continue;
       }
-      bar.value=res.progress; info.textContent=res.progress+'% · '+res.message;
-      if (res.status==='error') throw new Error(res.message);
-      if (res.status==='done') break;
+      if(!res || !['running','error','done'].includes(res.status))throw new Error('Unbekannter Exportstatus. Erneut auf Export klicken, um den Auftrag zu prüfen.');
+      const progress=Number(res.progress);
+      if(Number.isFinite(progress))bar.value=Math.max(Number(bar.value)||0,Math.min(100,Math.max(0,progress)));
+      info.textContent=bar.value+'% · '+String(res.message||'Videoexport');
+      if (res.status==='error') {v2196PendingExport=null;throw new Error(res.message||'Videoexport fehlgeschlagen.');}
+      if (res.status==='done') {v2196PendingExport=null;break;}
     }
-    await refresh();
+    if(!res.id)throw new Error('Export abgeschlossen, aber Medien-ID fehlt. Bitte Mediathek prüfen.');
+    try{await refresh();}catch(e){v2196ExportSession(session);throw new Error('Video wurde erstellt. Mediathek konnte nicht aktualisiert werden. Bitte aktualisieren, nicht erneut exportieren.');}
+    v2196ExportSession(session);
     v17State.defaultVideo = res.id;
     chosen = res.id;
     if ($('v9VideoProgress')) $('v9VideoProgress').textContent = '✓ ' + res.message + ' (' + res.seconds + ' s)';
@@ -696,11 +719,13 @@ v9RenderVideo = async function(continuePlanning) {
       toast('Neues MP4 in der Mediathek gespeichert. Original unverändert.');
     }
   } catch (e) {
+    if(auth!==session){v2196PendingExport=null;return;}
     if ($('v184VideoInfo')) $('v184VideoInfo').textContent = '⚠ ' + e.message;
     if ($('v9VideoProgress')) $('v9VideoProgress').textContent = '⚠ ' + e.message;
     toast(e.message, true);
   } finally {
     v177State.rendering = false;
+    v9VideoBusy = false;
     if ($('v9RenderOnly')) $('v9RenderOnly').disabled = false;
     if ($('v9RenderPlan')) $('v9RenderPlan').disabled = false;
   }

@@ -42,3 +42,13 @@ test('text preview clamps the visible box to export safe margins',()=>{
  assert.equal(vm.runInContext('v2195TextCenter(50,20)',ctx),50);
  assert.equal(vm.runInContext('v2195TextCenter(50,100)',ctx),53);
 });
+
+test('export polling recognizes central API connectivity errors and checks session',()=>{
+ const ctx=vm.createContext({auth:'a'});
+ vm.runInContext(src.slice(src.indexOf('let v2196PendingExport'),src.indexOf('// Upgrade v9RenderVideo')),ctx);
+ for(const msg of ['Keine Internetverbindung. Bitte erneut versuchen, sobald du online bist.','Serverantwort nicht verfügbar. Bitte erneut versuchen.','HTTP 503']){
+  ctx.msg=msg;assert.equal(vm.runInContext('v2196RetryablePoll({message:msg})',ctx),true);
+ }
+ assert.equal(vm.runInContext("v2196RetryablePoll({message:'HTTP 404'})",ctx),false);
+ vm.runInContext("v2196ExportSession('a')",ctx);ctx.auth='b';assert.throws(()=>vm.runInContext("v2196ExportSession('a')",ctx),/Anmeldung/);
+});

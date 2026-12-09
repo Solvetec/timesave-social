@@ -1,3 +1,9 @@
+## V21.96 – Exportstatus und Wiederherstellung
+
+- Gemeinsame Videoexport-Sperre auch im erweiterten Editor. Bekannte Aufträge nach temporären Statusfehlern weiter abfragen statt erneut starten.
+- Sitzungsprüfung nach Wartezeiten und Aktualisierung; monotone Fortschrittsanzeige, verständlicher Hinweis bei erfolgreichem Export mit fehlgeschlagener Mediathek-Aktualisierung.
+- Auftragswiederaufnahme nur in derselben Browserseite, keine automatische Wiederholung des Start-POST.
+
 ## V21.95 – Textgestaltung
 
 - Textvorschau berücksichtigt vertikale Export-Sicherheitsränder anhand der sichtbaren Boxhöhe und Mindestschriftgrößen.
