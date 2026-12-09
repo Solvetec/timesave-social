@@ -193,25 +193,33 @@ def _atomic_save_jpeg(image: Image.Image, dest: Path, **save_kwargs) -> None:
 
 
 def _cleanup_stale_files() -> None:
-    # Remove orphaned temporary exports and old Telegram transcode caches (>14 days).
-    cutoff = datetime.now(timezone.utc).timestamp() - 14 * 86400
+    # Never remove fresh exports: the scheduler also runs during active requests.
+    current = datetime.now(timezone.utc).timestamp()
+    cutoff = current - 14 * 86400
+    temp_cutoff = current - 2 * 86400
     if TMP_DIR.is_dir():
         for item in TMP_DIR.iterdir():
             try:
-                if item.is_file():
+                if item.is_symlink() or item.stat().st_mtime >= temp_cutoff:
+                    continue
+                if item.is_file() and item.name.startswith(('timesave_backup_', 'timesave-tag-', 'timesave_tg_story_')):
                     item.unlink(missing_ok=True)
-                elif item.is_dir():
-                    shutil.rmtree(item, ignore_errors=True)
+                elif item.is_dir() and item.name.startswith('timesave_snapshot_'):
+                    # A directory's timestamp alone may miss ongoing file writes.
+                    if any(child.is_symlink() or child.stat().st_mtime >= temp_cutoff for child in item.rglob('*')):
+                        continue
+                    shutil.rmtree(item)
             except OSError:
                 pass
     tg_cache = DATA / 'telegram-ready'
     if tg_cache.is_dir():
         for item in tg_cache.iterdir():
             try:
-                if item.is_file() and item.stat().st_mtime < cutoff:
+                if not item.is_symlink() and item.is_file() and item.stat().st_mtime < cutoff:
                     item.unlink(missing_ok=True)
             except OSError:
                 pass
+
 PROVIDERS = ['facebook','instagram','threads','telegram','telegram_story','youtube','tiktok','whatsapp','whatsapp_channel']
 FORMATS = ['story','post','reel','video']
 SECRET_FIELDS = {'meta_app_secret','instagram_app_secret','threads_app_secret','linkedin_client_secret','google_client_secret','tiktok_client_secret'}
@@ -2716,7 +2724,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V21.88',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V21.89',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -5792,7 +5800,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '21.88',
+        'version': '21.89',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,

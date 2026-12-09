@@ -1,3 +1,9 @@
+## V21.89 – Temporäre Dateien
+
+- Zeitgesteuerte Bereinigung löscht nur bekannte temporäre Exporte ab 48 Stunden; frische und unbekannte Dateien bleiben erhalten.
+- Snapshot-Verzeichnisse mit neueren Inhalten sowie symbolische Links werden übersprungen. Telegram-Cache behält die 14-Tage-Frist.
+- Keine Änderung an Stripe, Tarifen oder Originalmedien. Altersgrenze ist kein vollständiger prozessübergreifender Aktivitätsschutz.
+
 ## V21.88 – Stripe-Standardportal
 
 - Automatische Ermittlung der aktiven Standardkonfiguration ohne zusätzliche Render-Variable.
