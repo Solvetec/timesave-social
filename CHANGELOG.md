@@ -1,3 +1,9 @@
+## V22.38 – Faire Medienimporte
+
+- Gemeinsame Importbegrenzung für reguläre Medienimporte und TikTok-Fotoimporte/-vorbereitung: ein Import je Kunde, zwei insgesamt im Cloud-Prozess (lokal vier).
+- Bei Auslastung HTTP 429 mit Retry-After; Freigabe auch bei Fehlern. Keine neuen Umgebungsvariablen.
+- Begrenzung greift nach Multipart-Parsing; keine dauerhafte Speicherquote oder verteilte Warteschlange.
+
 ## V22.37 – Video-Warteschlange
 
 - Bis zu acht aktive Studioaufträge pro Webprozess, maximal einer je Benutzer; FIFO-Verarbeitung mit einem Arbeitsplatz.

@@ -2963,7 +2963,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.37',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.38',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -4545,11 +4545,19 @@ def _prepare_import_image(staged: Path, mime: str) -> Path:
         raise HTTPException(400, 'Beschädigte oder ungültige Bilddatei') from None
 
 
+from app.resource_limits import ImportAdmission
+_import_admission = ImportAdmission(2 if CLOUD_MODE else 4)
+
+async def require_import_slot(user: dict = Depends(require_core)):
+    with _import_admission.acquire(user['id']):
+        yield user
+
+
 @app.post('/api/media')
 async def upload_media(file: UploadFile = File(...),
                        optimize_video: bool = Form(True),
                        camera_video: bool = Form(False),
-                       user: dict = Depends(require_core)):
+                       user: dict = Depends(require_import_slot)):
     """Stream imports; videos over 100 MiB are automatically encoded before saving.
 
     Only the compressed MP4 enters the existing media table. This keeps the
@@ -4706,7 +4714,7 @@ def _save_tiktok_photo_jpeg(raw, original_name, owner_id='owner'):
 
 
 @app.post('/api/tiktok/photos/import')
-async def import_tiktok_photo(file: UploadFile = File(...), user: dict = Depends(require_core)):
+async def import_tiktok_photo(file: UploadFile = File(...), user: dict = Depends(require_import_slot)):
     if file.content_type not in {'image/jpeg', 'image/jpg', 'image/png'}:
         raise HTTPException(400, 'Für die TikTok-Bilderreihe nur JPG oder PNG auswählen.')
     raw = await file.read(MAX_IMAGE + 1)
@@ -4714,7 +4722,7 @@ async def import_tiktok_photo(file: UploadFile = File(...), user: dict = Depends
 
 
 @app.post('/api/tiktok/photos/prepare/{ident}')
-def prepare_tiktok_existing_photo(ident: str, user: dict = Depends(require_core)):
+def prepare_tiktok_existing_photo(ident: str, user: dict = Depends(require_import_slot)):
     source = media_row(ident, user['id'])
     if source['mime'] not in {'image/jpeg', 'image/png'}:
         raise HTTPException(400, 'Nur JPG/PNG-Fotos können vorbereitet werden.')
@@ -6121,8 +6129,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.37').strip()[:64],
-        'version': '22.37',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.38').strip()[:64],
+        'version': '22.38',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6846,11 +6854,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.37">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.38">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.37" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.38" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 
