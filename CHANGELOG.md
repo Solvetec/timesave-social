@@ -1,3 +1,8 @@
+## V22.45 – OAuth-Sicherheit
+- OAuth-State atomar per DELETE RETURNING konsumiert, um parallele Wiederverwendung zu verhindern.
+- Lokale API-Sicherheitsprüfung mit getrennten Konten und 24 parallelen State-Zugriffen bestanden.
+- Historische Regressionstests: 117 bestanden, 13 fehlgeschlagen (u. a. veraltete Testschemas und Berechtigungserwartungen); weitere Prüfung erforderlich.
+
 ## V22.44 – Oberflächenbereinigung
 
 - Veraltete Free-Hinweise in der regulären Oberfläche ersetzt; temporärer Modus weiterhin gekennzeichnet.
