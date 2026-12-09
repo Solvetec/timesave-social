@@ -34,3 +34,11 @@ test('vivid filter uses export saturation and contrast values',()=>{
  const ctx=vm.createContext({});vm.runInContext(src.slice(src.indexOf('function v2194VideoFilter'),src.indexOf('let v177PaintKey')),ctx);
  assert.equal(vm.runInContext("v2194VideoFilter('vivid',{brightness:0,contrast:100,saturation:100})",ctx),'saturate(1.35) brightness(1.015) contrast(1.08) brightness(1) contrast(1) saturate(1)');
 });
+
+test('text preview clamps the visible box to export safe margins',()=>{
+ const ctx=vm.createContext({});vm.runInContext(src.slice(src.indexOf('function v2195TextCenter'),src.indexOf('function v177PaintOverlay')),ctx);
+ assert.equal(vm.runInContext('v2195TextCenter(5,20)',ctx),13);
+ assert.equal(vm.runInContext('v2195TextCenter(95,20)',ctx),87);
+ assert.equal(vm.runInContext('v2195TextCenter(50,20)',ctx),50);
+ assert.equal(vm.runInContext('v2195TextCenter(50,100)',ctx),53);
+});

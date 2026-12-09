@@ -217,6 +217,16 @@ function v2194VideoFilter(look, adjustments) {
 }
 
 let v177PaintKey = null;
+// Match the export's 3% safe margin, including the actual rendered box height.
+function v2195TextCenter(value, boxPercent) {
+  const half = Math.max(0, boxPercent) / 2;
+  const requested = Number.isFinite(Number(value)) ? Number(value) : 50;
+  return Math.max(3 + half, Math.min(97 - half, requested));
+}
+function v2195PositionText(frame, overlay) {
+  if (!overlay || overlay.hidden || !frame.clientHeight) return;
+  overlay.style.top = v2195TextCenter(Number(overlay.dataset.requestedY ?? 50), overlay.offsetHeight / frame.clientHeight * 100) + '%';
+}
 function v177PaintOverlay() {
   const frame = $('v9PreviewFrame');
   if (!frame) return;
@@ -297,21 +307,23 @@ function v177PaintOverlay() {
     subtitleEl.style.fontWeight = weight;
     subtitleEl.style.textShadow = shadow;
     overlay.style.left = (active.x_pct ?? 50) + '%';
-    overlay.style.top = (active.y_pct ?? 50) + '%';
+    overlay.dataset.requestedY = String(active.y_pct ?? 50);
     overlay.style.right = 'auto';
     overlay.style.bottom = 'auto';
     const scale = (active.text_scale ?? 100) / 100;
     overlay.style.left = Math.max(47, Math.min(53, active.x_pct ?? 50)) + '%';
     overlay.style.width = '88%';
     overlay.style.transform = 'translate(-50%, -50%)';
-    titleEl.style.fontSize = (5.6 * scale) + 'cqw';
-    subtitleEl.style.fontSize = (5.6 * .68 * scale) + 'cqw';
+    const width = ({story:720,portrait:720,square:720,landscape:1280})[fmt] || 720;
+    titleEl.style.fontSize = Math.max(1800 / width, 5.6 * scale) + 'cqw';
+    subtitleEl.style.fontSize = Math.max(1500 / width, 5.6 * .68 * scale) + 'cqw';
     const alpha = Math.max(0, Math.min(1, (active.box_opacity ?? 78) / 100));
     const bHex = (active.box_color || '#0f1b33').replace('#', '');
     const br = Number.isFinite(parseInt(bHex.slice(0, 2), 16)) ? parseInt(bHex.slice(0, 2), 16) : 15;
     const bg = Number.isFinite(parseInt(bHex.slice(2, 4), 16)) ? parseInt(bHex.slice(2, 4), 16) : 27;
     const bb = Number.isFinite(parseInt(bHex.slice(4, 6), 16)) ? parseInt(bHex.slice(4, 6), 16) : 51;
     overlay.style.background = `rgba(${br}, ${bg}, ${bb}, ${alpha.toFixed(2)})`;
+    v2195PositionText(frame, overlay);
   }
   if (overlay) paintLayer(overlay,active,$('v9PreviewTitle'),$('v9PreviewSubtitle'));
   frame.querySelectorAll('.v2132-extra-layer').forEach(el => el.remove());
@@ -519,14 +531,24 @@ function v210UpdateVidSnapGuides(xSnap, ySnap) {
 }
 
 const v177Overlay = $('v9PreviewOverlay');
+if (typeof ResizeObserver !== 'undefined' && $('v9PreviewFrame')) {
+  const frame = $('v9PreviewFrame');
+  const observer = new ResizeObserver(() => {
+    v2195PositionText(frame, $('v9PreviewOverlay'));
+    frame.querySelectorAll('.v2132-extra-layer').forEach(el => v2195PositionText(frame, el));
+  });
+  observer.observe(frame);
+  if (v177Overlay) observer.observe(v177Overlay);
+}
 if (v177Overlay) {
   let dragging = false, dragOrigin = null;
   const setFromEvent = ev => {
     const rect = $('v9PreviewFrame').getBoundingClientRect();
-    let x = Math.max(5, Math.min(95, Math.round(dragOrigin.x + (ev.clientX - dragOrigin.clientX) / rect.width * 100)));
+    if (!rect.width || !rect.height) return;
+    let x = Math.max(47, Math.min(53, Math.round(dragOrigin.x + (ev.clientX - dragOrigin.clientX) / rect.width * 100)));
     let y = Math.max(5, Math.min(95, Math.round(dragOrigin.y + (ev.clientY - dragOrigin.clientY) / rect.height * 100)));
     let snapX = null, snapY = null;
-    const xTargets = [50, ...v177State.layers.filter((_, i) => i !== v177State.activeIndex).map(l => l.x_pct ?? 50)];
+    const xTargets = [50, ...v177State.layers.filter((_, i) => i !== v177State.activeIndex).map(l => Math.max(47, Math.min(53, l.x_pct ?? 50)))];
     const yTargets = [50, 25, 75, ...v177State.layers.filter((_, i) => i !== v177State.activeIndex).map(l => l.y_pct ?? 50)];
     for (const tx of xTargets) { if (Math.abs(x - tx) <= 2) { x = tx; snapX = tx; break; } }
     for (const ty of yTargets) { if (Math.abs(y - ty) <= 2) { y = ty; snapY = ty; break; } }
@@ -539,11 +561,14 @@ if (v177Overlay) {
     if (!ev.isPrimary || ev.button !== 0) return;
     if (v177Vid && !v177Vid.paused) { v177Vid.pause(); return; }
     dragging = false;
-    dragOrigin = {id:ev.pointerId,clientX:ev.clientX,clientY:ev.clientY,x:Number($('v179X')?.value || 50),y:Number($('v179Y')?.value || 50)};
+    dragOrigin = {id:ev.pointerId,clientX:ev.clientX,clientY:ev.clientY,x:parseFloat(v177Overlay.style.left) || 50,y:parseFloat(v177Overlay.style.top) || 50,layer:v177CurrentLayer(),source:$('v9VideoSource')?.value,session:auth};
     v177Overlay.setPointerCapture(ev.pointerId);
   });
   v177Overlay.addEventListener('pointermove', ev => {
     if (!dragOrigin || dragOrigin.id !== ev.pointerId) return;
+    if (dragOrigin.layer !== v177CurrentLayer() || dragOrigin.source !== $('v9VideoSource')?.value || dragOrigin.session !== auth) {
+      dragging = false; dragOrigin = null; v210UpdateVidSnapGuides(null, null); return;
+    }
     if (!dragging && Math.hypot(ev.clientX-dragOrigin.clientX,ev.clientY-dragOrigin.clientY) >= 6) dragging = true;
     if (dragging) setFromEvent(ev);
   });
@@ -553,7 +578,9 @@ if (v177Overlay) {
     dragging = false; dragOrigin = null; v210UpdateVidSnapGuides(null, null);
     if (tap) v177Overlay.dispatchEvent(new Event('v2136-edit-text'));
   });
-  v177Overlay.addEventListener('pointercancel', () => { dragging = false; dragOrigin = null; v210UpdateVidSnapGuides(null, null); });
+  const cancelDrag = () => { dragging = false; dragOrigin = null; v210UpdateVidSnapGuides(null, null); };
+  v177Overlay.addEventListener('pointercancel', cancelDrag);
+  v177Overlay.addEventListener('lostpointercapture', cancelDrag);
   v177Overlay.addEventListener('keydown', ev => {
     if (ev.key === 'Enter' || ev.key === ' ') {ev.preventDefault();ev.stopPropagation();v177Overlay.dispatchEvent(new Event('v2136-edit-text'));return;}
     const step = ev.shiftKey ? 5 : 2;

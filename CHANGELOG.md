@@ -1,3 +1,9 @@
+## V21.95 – Textgestaltung
+
+- Textvorschau berücksichtigt vertikale Export-Sicherheitsränder anhand der sichtbaren Boxhöhe und Mindestschriftgrößen.
+- Ziehen beginnt an der sichtbaren Position; veraltete Gesten nach Medien-, Ebenen- oder Sitzungswechsel werden verworfen.
+- Schriftumbruch und sehr lange Texte bleiben Browser-Annäherungen.
+
 ## V21.94 – Hintergrundvorschau
 
 - Weichgezeichneter Hintergrund aus bereits geladenem Medium, ohne zweiten Videostream; Canvas maximal 320 Pixel Kantenlänge. Aktualisierung über vorhandene Wiedergabeereignisse.
