@@ -26,6 +26,8 @@ def send(env, event, recipient, code=None):
         if not code:
             return 'invalid'
         body += '\n\n'+code+'\n\nFalls du keinen Code angefordert hast, ignoriere diese Nachricht.'
+    provider = ' · '.join(v for v in (env('OPERATOR_NAME','Solvetec').strip(), env('OPERATOR_OWNER').strip(), env('OPERATOR_ADDRESS').strip(), env('CONTACT_EMAIL').strip()) if v)
+    body += '\n\n'+provider
     logo = env('MAIL_LOGO_URL').strip()
     image = ('<img width="64" height="64" alt="TimeSave Social" src="'+html.escape(logo,quote=True)+'">') if logo.startswith('https://') else ''
     markup = '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:24px;color:#232033">'+image+'<h2 style="color:#6651a4">TimeSave Social by Solvetec</h2><h3>'+html.escape(subject)+'</h3><p>'+html.escape(body).replace('\n','<br>')+'</p></div>'

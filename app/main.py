@@ -5,6 +5,7 @@ Automated where authorized: Facebook/Instagram photos and stories, Telegram
 channel posts, YouTube private videos, TikTok Direct Post photo/video (not Stories).
 TikTok jobs remain awaiting_confirmation until TikTok confirms PUBLISH_COMPLETE.
 """
+from app.company import provider_html
 import asyncio
 import hashlib
 import logging
@@ -2883,7 +2884,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.23',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.24',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -2901,7 +2902,7 @@ async def security_headers_middleware(request, call_next):
     response.headers.setdefault('X-Content-Type-Options', 'nosniff')
     response.headers.setdefault('Referrer-Policy', 'no-referrer')
     response.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
-    if path in ('', '/login', '/dashboard', '/contact') or path.startswith(('/api/', '/oauth/', '/legal/')):
+    if path in ('', '/login', '/dashboard', '/contact', '/impressum') or path.startswith(('/api/', '/oauth/', '/legal/')):
         response.headers.setdefault('Cache-Control', 'no-store')
     return response
 app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')
@@ -2920,10 +2921,12 @@ async def application_shell():
 
 @app.get('/contact', include_in_schema=False)
 def public_contact():
-    import html
-    operator = html.escape(_ts_env('OPERATOR_NAME') or 'Solvetec')
-    mail = html.escape(_ts_env('CONTACT_EMAIL') or 'support@rm-solvetec.de')
-    return _legal_shell('Kontakt und Anbieterinformationen', f'<p><strong>TimeSave Social by {operator}</strong></p><p>Fragen zur Anwendung, zum Konto oder zum Datenschutz: <a href="mailto:{mail}">{mail}</a>.</p><p>Bitte sende keine Passwörter, Zugriffstokens oder Bestätigungscodes.</p>')
+    return _legal_shell('Kontakt und Anbieterinformationen', provider_html(_ts_env) + '<p>Fragen zur Anwendung, zum Konto oder zum Datenschutz bitte an die angegebene Kontaktadresse richten. Bitte sende keine Passwörter oder Bestätigungscodes.</p>')
+
+@app.get('/impressum', include_in_schema=False)
+@app.get('/legal/impressum', include_in_schema=False)
+def legal_impressum():
+    return _legal_shell('Impressum', '<h2>Angaben gemäß § 5 DDG</h2>' + provider_html(_ts_env))
 
 @app.get('/api/config', dependencies=[Depends(require_owner)])
 def get_config():
@@ -6005,8 +6008,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.23').strip()[:64],
-        'version': '22.23',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.24').strip()[:64],
+        'version': '22.24',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6680,11 +6683,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.23">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.24">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.23" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.24" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 
@@ -6692,9 +6695,9 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
 def legal_privacy():
     import html as _h
     op = _h.escape(_ts_env('OPERATOR_NAME') or 'Solvetec')
-    mail = _h.escape(_ts_env('CONTACT_EMAIL') or 'support@rm-solvetec.de')
+    mail = _h.escape(_ts_env('CONTACT_EMAIL') or '')
     return _legal_shell('Datenschutzerklärung', f'''
-        <p><strong>Verantwortlicher:</strong> {op}<br><strong>Kontakt:</strong> {mail}</p>
+        <h2>Verantwortlicher</h2>{provider_html(_ts_env)}
         <h2>1. Zweck der Verarbeitung</h2>
         <p>Diese Anwendung dient der Erstellung, Planung und Veröffentlichung von Social-Media-Beiträgen über offizielle OAuth-Schnittstellen (Meta/Instagram/Facebook, Google/YouTube, TikTok, Telegram Bot API). Es werden niemals persönliche Social-Media-Passwörter gespeichert.</p>
         <h2>2. Gespeicherte Daten</h2>
@@ -6715,7 +6718,7 @@ def legal_terms():
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     op = _h.escape(_ts_env('OPERATOR_NAME') or 'Solvetec')
     return _legal_shell('Nutzungsbedingungen', f'''
-        <p>Mit der Nutzung von {brand} (by {op}) bestätigst du, dass du für alle hochgeladenen Inhalte, Texte und Medien die erforderlichen Rechte besitzt und die jeweiligen Richtlinien von Meta, Google/YouTube, TikTok und Telegram einhältst.</p>
+        <h2>Anbieter und Vertragspartner</h2>{provider_html(_ts_env)}<p>Mit der Nutzung von {brand} (by {op}) bestätigst du, dass du für alle hochgeladenen Inhalte, Texte und Medien die erforderlichen Rechte besitzt und die jeweiligen Richtlinien von Meta, Google/YouTube, TikTok und Telegram einhältst.</p>
         <h2>YouTube</h2>
         <p>Bei Nutzung der YouTube-Funktionen gelten auch die <a href="https://www.youtube.com/t/terms">YouTube-Nutzungsbedingungen</a>. Die Nutzung der YouTube-Funktionen setzt deren Beachtung voraus.</p>
         <h2>Verantwortung für Veröffentlichungen</h2>
@@ -6726,7 +6729,7 @@ def legal_terms():
 @app.get('/legal/data-deletion')
 def legal_data_deletion():
     import html as _h
-    mail = _h.escape(_ts_env('CONTACT_EMAIL') or 'support@rm-solvetec.de')
+    mail = _h.escape(_ts_env('CONTACT_EMAIL') or '')
     return _legal_shell('Anleitung zur Datenlöschung', f'''
         <p>Du kannst deine verbundenen Social-Media-Konten, Entwürfe und nicht verwendete Mediendateien jederzeit direkt innerhalb der Anwendung entfernen.</p>
         <h2>Vollständige Kontolöschung anfordern</h2>

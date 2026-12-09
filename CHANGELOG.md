@@ -815,3 +815,6 @@ Signaturprüfung, dedupliziertes Ereignisjournal, Inhaber-Testschaltflächen und
 - Bildimport: Prüfung und WebP-Konvertierung laufen außerhalb des asynchronen Server-Eventloops; tatsächliches Dateiformat wird geprüft, EXIF-Orientierung bei WebP berücksichtigt.
 - Scheduler-Wartung: Meta-, Instagram- und Threads-Tokenpflege sowie Sitzungs- und Dateibereinigung sind separat fehlertolerant und im bestehenden Scheduler-Diagnosestatus sichtbar. Sitzungsbereinigung läuft im Worker.
 - Keine neuen Tarifgrenzen, E-Mail-Funktionen oder Render-Variablen. Live-Tests auf Render und echten Mobilgeräten bleiben erforderlich.
+
+## 22.24
+Zentrale Anbieterinformationen, Impressum und Links, Anbieterfooter für System-E-Mails.
