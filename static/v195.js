@@ -94,7 +94,7 @@
   // ------------------------------------------------------------------
   let captionCues = [];
   let cueSource = "";
-  function syncCueSource(){const key=auth+":"+(byId("v9VideoSource")?.value||"");if(key!==cueSource){cancelClipPreview();cueSource=key;captionCues=[];byId("v2161ClipList")?.replaceChildren();if(byId("v195CapInput"))byId("v195CapInput").value="";renderCaptionCueRows();}}
+  function syncCueSource(){const key=auth+":"+(byId("v9VideoSource")?.value||"");if(key!==cueSource){cancelClipPreview();cueSource=key;captionCues=[];for(const id of ["v2165Transcript","v2165Title","v2165Caption","v2165Tags"])if(byId(id))byId(id).value="";if(byId("v2165Status"))byId("v2165Status").textContent="";byId("v2161ClipList")?.replaceChildren();if(byId("v195CapInput"))byId("v195CapInput").value="";renderCaptionCueRows();}}
   function paintCaption(){const el=byId("v2160CaptionPreview"),vid=byId("v9PreviewVideo");if(!el||!vid)return;const t=vid.currentTime;const cue=captionCues.find(c=>t>=c.start&&t<c.end);el.hidden=!cue||cueSource!==auth+":"+(byId("v9VideoSource")?.value||"");el.textContent=cue?.text||"";el.style.bottom=byId("v195CapPos")?.value==="center"?"45%":byId("v195CapPos")?.value==="upper"?"auto":"15%";el.style.top=byId("v195CapPos")?.value==="upper"?"12%":"auto";el.style.color=byId("v195CapStyle")?.value==="tiktok_yellow"?"#ffe44c":"#fff";el.style.background=byId("v195CapStyle")?.value==="clean_box"?"#000b":"transparent";}
 
   // Local timing heuristic: no claim of semantic or viral-potential analysis.
@@ -136,7 +136,7 @@
         const text=words.join(' '), count=text.split(/\s+/).length;
         const score=Math.round(100-45*Math.min(1,Math.abs(len-target)/target)+Math.min(12,count/4));
         const title=text.split(/(?<=[.!?…])\s+/)[0].split(/\s+/).slice(0,9).join(' ');
-        candidates.push({start:first.start,end,text:text.slice(0,240),title:title.slice(0,100),score,reason:sentenceEnd(row.text)?'Satzzeichen am Ende':'Pause oder Ende der Untertitel'});
+        candidates.push({start:first.start,end,text:text.slice(0,2400),title:title.slice(0,100),score,reason:sentenceEnd(row.text)?'Satzzeichen am Ende':'Pause oder Ende der Untertitel'});
       }
     }
     const ranked=candidates.sort((a,b)=>b.score-a.score||a.start-b.start), result=[];
@@ -146,17 +146,20 @@
   let previewStop=null;
   function cancelClipPreview(){if(previewStop){previewStop();previewStop=null;}}
   function showClipSuggestions(){
+    renderClipSuggestions();
+  }
+  function renderClipSuggestions(reviewed){
     cancelClipPreview();syncCueSource();
     const list=byId('v2161ClipList'),vid=byId('v9PreviewVideo');if(!list)return;
     list.replaceChildren();
-    const clips=rankClips(captionCues,vid?.duration,byId('v2161ClipLength')?.value);
+    const clips=reviewed || rankClips(captionCues,vid?.duration,byId('v2161ClipLength')?.value);
     if(!clips.length){list.textContent='Keine passenden zusammenhängenden Ausschnitte. Bitte Untertitel mit tatsächlichen Zeitangaben prüfen.';return;}
     const source=cueSource;
     for(const clip of clips){
       const card=document.createElement('article');card.className='v2162-clip-card';
       const title=document.createElement('strong');title.textContent=clip.title;
       const meta=document.createElement('small');meta.textContent=`${clip.start.toFixed(1)}–${clip.end.toFixed(1)} s · ${(clip.end-clip.start).toFixed(1)} s · ${clip.reason}`;
-      const body=document.createElement('p');body.textContent=clip.text;
+      const body=document.createElement('p');body.textContent=clip.text.slice(0,240);
       const actions=document.createElement('div');actions.className='v2162-clip-actions';
       const preview=document.createElement('button');preview.type='button';preview.className='outline';preview.textContent='▶ Vorschau';
       preview.addEventListener('click',async()=>{
@@ -178,6 +181,40 @@
         vid.pause();vid.currentTime=clip.start;v195Toast('Ausschnitt übernommen. Normal speichern oder separat mit Untertiteln exportieren.');
       });actions.append(preview,button);card.append(title,meta,body,actions);list.append(card);
     }
+  }
+
+  async function reviewClipsWithAI(){
+    syncCueSource();
+    const source=cueSource, mediaId=byId('v9VideoSource')?.value, vid=byId('v9PreviewVideo');
+    const length=byId('v2161ClipLength')?.value;
+    const snapshot=JSON.stringify(captionCues);
+    const clips=rankClips(captionCues,vid?.duration,length);
+    if(!mediaId||!clips.length){v195Toast('Bitte zuerst Untertitel und passende Ausschnitte erstellen.',true);return;}
+    if(!confirm('Bis zu 12 Untertitelausschnitte werden zur Inhaltsbewertung an OpenAI gesendet. Es können API-Kosten entstehen. Fortfahren?'))return;
+    const btn=byId('v2164Review');btn.disabled=true;btn.textContent='KI bewertet …';
+    try{
+      const res=await v195Api('/api/v19/video/review-clips',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({media_id:mediaId,clips:clips.map(({start,end,text})=>({start,end,text}))})});
+      syncCueSource();if(source!==cueSource||snapshot!==JSON.stringify(captionCues)||length!==byId('v2161ClipLength')?.value)return;
+      renderClipSuggestions(res.clips.map(r=>({...clips[r.id],title:r.title,reason:'KI: '+r.reason})));
+    }catch(e){v195Toast(e.message||'KI-Bewertung fehlgeschlagen.',true);}
+    finally{btn.disabled=false;btn.textContent='Optional mit KI bewerten';}
+  }
+
+  async function generateSocialCopy(){
+    syncCueSource();
+    const source=cueSource, mediaId=byId('v9VideoSource')?.value;
+    const text=byId('v2165Transcript').value.trim();
+    const platform=byId('v2165Platform').value;
+    if(!mediaId||!text){v195Toast('Bitte Video und Text auswählen.',true);return;}
+    if(!confirm('Der eingegebene Text wird an OpenAI gesendet. API-Kosten können entstehen. Fortfahren?'))return;
+    const btn=byId('v2165Generate');btn.disabled=true;
+    const status=byId('v2165Status');status.textContent='KI erstellt Beitragstext …';
+    try{
+      const result=await v195Api('/api/v19/video/social-copy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({media_id:mediaId,transcript:text,platform})});
+      syncCueSource();if(source!==cueSource||text!==byId('v2165Transcript').value.trim()||platform!==byId('v2165Platform').value){status.textContent='Auswahl geändert – Ergebnis verworfen.';return;}
+      byId('v2165Title').value=result.title;byId('v2165Caption').value=result.caption;byId('v2165Tags').value=result.hashtags.join(' ');status.textContent='Vorschlag fertig. Bitte vor Veröffentlichung prüfen.';
+    }catch(e){status.textContent=e.message||'KI-Anfrage fehlgeschlagen.';}
+    finally{btn.disabled=false;}
   }
 
   function parseSrtOrScript(rawText, totalDuration) {
@@ -325,7 +362,19 @@
           <button type="button" class="outline" id="v195AddCueBtn">+ Zeile</button>
         </div>
         <div id="v195CueList" class="v195-cue-list"></div>
-        <details><summary>Videoausschnitte vorschlagen</summary><p class="v19-sub">Bevorzugt natürliche Satzenden, Pausen und die gewünschte Länge. Titel sind Textanfänge, keine KI-Zusammenfassung. Zeitlich geschätzte Untertitel können ungenaue Schnitte ergeben.</p><label>Ungefähre Cliplänge<select id="v2161ClipLength"><option value="15">15 Sekunden</option><option value="30" selected>30 Sekunden</option><option value="60">60 Sekunden</option></select></label><button type="button" class="outline" id="v2161Suggest">Ausschnitte finden</button><div id="v2161ClipList" aria-live="polite"></div></details>
+        <details><summary>Videoausschnitte vorschlagen</summary><p class="v19-sub">Bevorzugt natürliche Satzenden, Pausen und die gewünschte Länge. Titel sind Textanfänge, keine KI-Zusammenfassung. Zeitlich geschätzte Untertitel können ungenaue Schnitte ergeben.</p><label>Ungefähre Cliplänge<select id="v2161ClipLength"><option value="15">15 Sekunden</option><option value="30" selected>30 Sekunden</option><option value="60">60 Sekunden</option></select></label><button type="button" class="outline" id="v2161Suggest">Ausschnitte finden</button><button type="button" class="outline" id="v2164Review">Optional mit KI bewerten</button><div id="v2161ClipList" aria-live="polite"></div></details>
+        <details class="v2165-copy"><summary>KI-Beitragstext &amp; Hashtags</summary>
+          <label>Zielplattform<select id="v2165Platform"><option value="general">Plattformübergreifend</option><option value="instagram">Instagram</option><option value="tiktok">TikTok</option><option value="youtube">YouTube</option><option value="facebook">Facebook</option><option value="telegram">Telegram</option></select></label>
+          <label>Inhalt / Sprechertext<textarea id="v2165Transcript" maxlength="12000" rows="3"></textarea></label>
+          <button type="button" class="outline" id="v2165UseCues">Untertitel als Inhalt übernehmen</button>
+          <button type="button" id="v2165Generate">KI-Vorschlag erstellen</button>
+          <p id="v2165Status" role="status"></p>
+          <label>Titel<input id="v2165Title" maxlength="100"></label>
+          <label>Begleittext<textarea id="v2165Caption" maxlength="1600" rows="4"></textarea></label>
+          <label>Hashtags<textarea id="v2165Tags" maxlength="500" rows="2"></textarea></label>
+          <button type="button" class="outline" id="v2165Copy">Beitragstext kopieren</button>
+          <button type="button" class="outline" id="v2165Transfer">In Veröffentlichungsentwurf übernehmen</button>
+        </details>
         <div class="v19-row">
           <button type="button" id="v195BurnCapBtn">Video mit Untertiteln speichern (Original oder Ausschnitt)</button>
         </div>
@@ -343,6 +392,13 @@
     syncCueSource();
     renderCaptionCueRows();
     byId("v2161Suggest")?.addEventListener("click",showClipSuggestions);
+    byId("v2164Review")?.addEventListener("click",reviewClipsWithAI);
+
+    byId('v2165Generate')?.addEventListener('click',generateSocialCopy);
+    byId('v2165UseCues')?.addEventListener('click',()=>{syncCueSource();byId('v2165Transcript').value=captionCues.map(c=>c.text).join(' ').slice(0,12000);});
+    const copyText=()=>[byId('v2165Title').value,byId('v2165Caption').value,byId('v2165Tags').value].map(t=>t.trim()).filter(Boolean).join('\n\n').slice(0,2200);
+    byId('v2165Copy')?.addEventListener('click',async()=>{try{if(copyText())await navigator.clipboard.writeText(copyText());}catch(e){v195Toast('Bitte Text manuell kopieren.',true);}});
+    byId('v2165Transfer')?.addEventListener('click',()=>{const text=copyText(),dest=byId('v17Caption');if(!text||!dest)return;if(dest.value.trim()&&!confirm('Vorhandenen Begleittext ersetzen?'))return;dest.value=text;dest.dispatchEvent(new Event('input',{bubbles:true}));v195Toast('Begleittext übernommen. Medium und Plattform vor Veröffentlichung prüfen.');});
 
     // 1-Click 16:9 -> 9:16 Reframe
     byId('v195ReframeBtn')?.addEventListener('click', async () => {

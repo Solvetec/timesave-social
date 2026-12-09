@@ -1,3 +1,16 @@
+## V21.65 – KI-Beitragstexte
+
+- Optionale KI-Erstellung von Titel, Begleittext und Hashtags aus eigenem Text oder Untertiteln, mit Plattformwahl und ausdrücklicher Zustimmung.
+- Ergebnisse editierbar, kopierbar und in den Veröffentlichungs-Begleittext übertragbar. Keine automatische Veröffentlichung oder Medienzuordnung.
+- Vorhandene KI-Konfiguration und Tarifprüfung wiederverwendet; keine neuen Variablen oder Abhängigkeiten.
+- 82 Python-Tests erfolgreich, JavaScript-Syntax geprüft. Live-API und Browserablauf noch nicht getestet.
+
+## V21.64 – Optionale KI-Clipbewertung
+
+- Bis zu zwölf lokal vorgeschlagene Ausschnitte optional anhand ihrer Untertitel inhaltlich bewerten und sortieren. KI-Titel und Begründungen; keine Reichweitenprognose.
+- Nur nach Zustimmung externe Textübertragung, bestehender OPENAI_API_KEY, optional OPENAI_CLIP_MODEL (Standard gpt-4o-mini). Keine automatische Veröffentlichung.
+- Validierte Kandidaten-IDs; Schnittzeiten bleiben lokal unverändert. Lokale Suche bleibt verfügbar. Echte API- und Browsertests stehen aus.
+
 ## V21.63 – Flexible Bildausschnitte
 
 - Horizontale und vertikale Ausrichtung im bestehenden Formatmenü, neutraler Mittelpunkt als Standard.

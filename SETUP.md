@@ -419,3 +419,11 @@ Teleprompter im Video-Kameramodus über Aa Textlauf öffnen, Text einfügen, anz
 
 ### V21.61
 Video laden, unter Text → Automatische Untertitel zeitlich zugeordnete Untertitel erstellen oder SRT einfügen. Videoausschnitte vorschlagen öffnen, Zielcliplänge wählen und Vorschlag übernehmen. Unter Ton/Schnitt kontrollieren und normal exportieren. Keine neuen Variablen. Vorschläge verwenden Zeitabstände, keine semantische KI.
+
+
+### V21.64
+Unter Text → Automatische Untertitel → Videoausschnitte vorschlagen: optional mit KI bewerten. Bestehenden OPENAI_API_KEY verwenden; ohne Schlüssel lokale Suche nutzen. Optional OPENAI_CLIP_MODEL konfigurieren. Die Texte werden nach Zustimmung an OpenAI gesendet; nutzungsabhängige Kosten. Keine dauerhafte Kostenbegrenzung pro Nutzer in dieser Version.
+
+
+### V21.65 KI-Beitragstexte
+Im Kreativstudio unter Text → Automatische Untertitel → KI-Beitragstext & Hashtags. Eigenen Text eingeben oder Untertitel übernehmen, Zielplattform wählen, KI-Anfrage bestätigen. OPENAI_API_KEY erforderlich; vorhandenes OPENAI_CLIP_MODEL wird genutzt. Ergebnisse prüfen, kopieren oder in Begleittext übernehmen. Medium und Plattform separat im Veröffentlichungsmenü prüfen. Keine automatische Veröffentlichung.
