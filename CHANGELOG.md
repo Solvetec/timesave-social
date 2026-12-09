@@ -1,3 +1,17 @@
+## V22.48 – Sicherheitskorrekturen
+- Studio-Zeitlimit ist eine Warnschwelle, kein vorzeitiger Abbruch eines laufenden Threads. Der Arbeitsplatz bleibt bis zum tatsächlichen Ende reserviert; bestehende FFmpeg-Einzelzeitlimits bleiben aktiv.
+- Container: Rechteprüfung vor Start, einmalige Besitzanpassung bei abweichender UID, keine ignorierten Fehler, keine neuen Privilegien für den App-Prozess.
+- Produktionsvorlage verlangt Persistenz, Datenbankadresse und Schlüssel. Bestehende Dashboard-Konfiguration unverändert.
+- Größenprüfung für den tatsächlichen Cloud-Migrationspfad korrigiert; HSTS nutzt das ASGI-Schema. Proxy-Vertrauensgrenze und Streaming-Limits bleiben offene Prüfpunkte.
+- Versions- und Cache-Kennungen vereinheitlicht.
+
+## V22.47 – Sicherheit und Mehrbenutzer-Stabilität
+- PostgreSQL-Verbindungspool mit harter Obergrenze (`TIMESAVE_DB_MAX_CONNS`, Standard 16), Warte-Timeout sowie `statement_timeout` (30 s) und `lock_timeout` (10 s) gegen Verbindungsstürme und blockierende Abfragen.
+- Studio-Warteschlange: Journal-Speicherung außerhalb des globalen Queue-Locks, konfigurierbares Zeitlimit je Videoauftrag (`TIMESAVE_VIDEO_JOB_TIMEOUT_SECONDS`, Standard 900 s) gegen blockierte Arbeitsplätze sowie optional konfigurierbare Parallelität (`TIMESAVE_VIDEO_CONCURRENCY`, Standard 1).
+- Sicherheit: Frühe `Content-Length`-Größenprüfung vor Multipart-/JSON-Parsing, zusätzliche HTTP-Sicherheitsheader (`Strict-Transport-Security`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`) und zusätzliches kontobezogenes Login-Rate-Limit (15 Versuche / 5 Min. pro E-Mail-Hash).
+- Container-Härtung: Webserver läuft nach Mount-Vorbereitung ohne Root-Rechte (`setpriv` als UID 10001) mit Uvicorn-Verbindungs- und Keep-Alive-Limits (`UVICORN_LIMIT_CONCURRENCY`, `UVICORN_TIMEOUT_KEEP_ALIVE`).
+- Alle neuen Umgebungsvariablen sind optional mit sicheren Standardwerten; bestehende Render-Deployments bleiben direkt kompatibel.
+
 ## V22.46 – Regression und Warteschlangensicherheit
 - Wartende Studioaufträge prüfen vor Start erneut Sitzung, Kontostatus und Tarif.
 - Historische Testfixtures an aktuelle Tabellen, Pflichtabo und Studio-Journal angepasst.

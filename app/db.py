@@ -11,6 +11,7 @@ import os
 import queue
 import re
 import sqlite3
+import threading
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -24,7 +25,33 @@ if DATABASE_URL and not DATABASE_URL.startswith('postgresql://'):
 
 DB_BACKEND = 'postgres' if DATABASE_URL.startswith('postgresql://') else 'sqlite'
 
-_PG_POOL: queue.LifoQueue | None = queue.LifoQueue(maxsize=8) if DB_BACKEND == 'postgres' else None
+
+def _env_int(name: str, default: int, low: int, high: int) -> int:
+    try:
+        val = int(os.getenv(name, str(default)).strip())
+    except Exception:
+        val = default
+    return max(low, min(high, val))
+
+
+def _env_float(name: str, default: float, low: float, high: float) -> float:
+    try:
+        val = float(os.getenv(name, str(default)).strip())
+    except Exception:
+        val = default
+    return max(low, min(high, val))
+
+
+_PG_MAX_CONNS = _env_int('TIMESAVE_DB_MAX_CONNS', 16, 4, 64)
+_PG_POOL_IDLE = min(_PG_MAX_CONNS, _env_int('TIMESAVE_DB_POOL_IDLE', 8, 2, 32))
+_PG_ACQUIRE_TIMEOUT = _env_float('TIMESAVE_DB_ACQUIRE_TIMEOUT', 10.0, 1.0, 60.0)
+_PG_STATEMENT_TIMEOUT_MS = _env_int('TIMESAVE_DB_STATEMENT_TIMEOUT_MS', 30000, 3000, 120000)
+_PG_LOCK_TIMEOUT_MS = _env_int('TIMESAVE_DB_LOCK_TIMEOUT_MS', 10000, 1000, 60000)
+
+_PG_POOL: queue.LifoQueue | None = queue.LifoQueue(maxsize=_PG_POOL_IDLE) if DB_BACKEND == 'postgres' else None
+_PG_SEMAPHORE: threading.BoundedSemaphore | None = (
+    threading.BoundedSemaphore(_PG_MAX_CONNS) if DB_BACKEND == 'postgres' else None
+)
 
 
 class CompatRow:
@@ -220,38 +247,51 @@ def _borrow_pg_conn():
         raise RuntimeError(
             'DATABASE_URL ist auf PostgreSQL gesetzt, aber psycopg fehlt: pip install "psycopg[binary]"'
         ) from exc
-    if _PG_POOL is not None:
-        while True:
-            try:
-                conn = _PG_POOL.get_nowait()
-            except queue.Empty:
-                break
-            try:
-                if getattr(conn, 'closed', False):
-                    continue
-                with conn.cursor() as cur:
-                    cur.execute('SELECT 1')
-                conn.rollback()
-                return conn
-            except Exception:
-                try:
-                    conn.close()
-                except Exception:
-                    pass
-    return psycopg.connect(DATABASE_URL, connect_timeout=15, autocommit=False)
-
-
-def _return_pg_conn(conn):
-    if _PG_POOL is not None and not getattr(conn, 'closed', False):
-        try:
-            _PG_POOL.put_nowait(conn)
-            return
-        except queue.Full:
-            pass
+    if _PG_SEMAPHORE is not None:
+        if not _PG_SEMAPHORE.acquire(timeout=_PG_ACQUIRE_TIMEOUT):
+            raise TimeoutError('Datenbankverbindungen momentan ausgelastet. Bitte kurz erneut versuchen.')
     try:
-        conn.close()
-    except Exception:
-        pass
+        if _PG_POOL is not None:
+            while True:
+                try:
+                    conn = _PG_POOL.get_nowait()
+                except queue.Empty:
+                    break
+                try:
+                    if getattr(conn, 'closed', False):
+                        continue
+                    with conn.cursor() as cur:
+                        cur.execute('SELECT 1')
+                    conn.rollback()
+                    return conn
+                except Exception:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+        pg_options = f'-c statement_timeout={_PG_STATEMENT_TIMEOUT_MS} -c lock_timeout={_PG_LOCK_TIMEOUT_MS}'
+        return psycopg.connect(DATABASE_URL, connect_timeout=15, autocommit=False, options=pg_options)
+    except BaseException:
+        if _PG_SEMAPHORE is not None:
+            _PG_SEMAPHORE.release()
+        raise
+
+
+def _return_pg_conn(conn, *, broken: bool = False):
+    try:
+        if not broken and _PG_POOL is not None and not getattr(conn, 'closed', False):
+            try:
+                _PG_POOL.put_nowait(conn)
+                return
+            except queue.Full:
+                pass
+        try:
+            conn.close()
+        except Exception:
+            pass
+    finally:
+        if _PG_SEMAPHORE is not None:
+            _PG_SEMAPHORE.release()
 
 
 @contextmanager
@@ -271,19 +311,14 @@ def open_db(sqlite_path: Path):
                 broken = True
             raise
         finally:
-            if broken:
-                try:
-                    raw.close()
-                except Exception:
-                    pass
-            else:
-                _return_pg_conn(raw)
+            _return_pg_conn(raw, broken=broken)
     else:
         conn = sqlite3.connect(sqlite_path, timeout=25)
         conn.row_factory = sqlite3.Row
         conn.execute('PRAGMA busy_timeout=25000')
         conn.execute('PRAGMA synchronous=NORMAL')
         conn.execute('PRAGMA temp_store=MEMORY')
+        conn.execute('PRAGMA cache_size=-8000')
         try:
             yield conn
             conn.commit()
