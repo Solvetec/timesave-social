@@ -1,3 +1,10 @@
+## V21.67 – Release Preparation
+
+- Experimentelle Smart-Edit-, externe Spracherkennungs-, KI-Clipbewertungs- und KI-Beitragstextfunktionen aus der Oberfläche entfernt; die drei externen KI-Endpunkte sind nicht mehr registriert. Keine OpenAI-Anfragen aus dem Release-Code, auch bei vorhandenem Schlüssel.
+- Browserbasierte Gesichtsausrichtung zurückgestellt; manuelle Ausschnittpositionierung bleibt. Manuelle Untertitel/SRT, lokale zeitbasierte Clipvorschläge, Pausenentfernung, technische Medienanalyse und Teleprompter bleiben verfügbar.
+- Ursprüngliche V21.66 als separates Entwicklungsarchiv behalten. Keine Änderung an Stripe, Tarifen, Datenbank oder Veröffentlichung.
+- 84 Python-Tests und 14 Untertests erfolgreich; alle vorhandenen JavaScript-Testdateien und Syntaxprüfungen erfolgreich (Smart-Edit-Tests verbleiben im Archiv). Browser-/Geräte-/Live-Plattformtests ausstehend.
+
 ## V21.66 – Smart Edit (erste lokale Effekt-Engine)
 
 - Textakzente anhand einer deutschen Schlüsselwortliste aus vorhandenen Untertiteln, Intensität und freie Farbe. Normale Studio-Texte mit kurzer Animation, bearbeitbar und im regulären Export enthalten.

@@ -94,7 +94,7 @@
   // ------------------------------------------------------------------
   let captionCues = [];
   let cueSource = "";
-  function syncCueSource(){const key=auth+":"+(byId("v9VideoSource")?.value||"");if(key!==cueSource){cancelClipPreview();cueSource=key;captionCues=[];for(const id of ["v2165Transcript","v2165Title","v2165Caption","v2165Tags","v2166Hook","v2166Copy"])if(byId(id))byId(id).value="";if(byId("v2166Status"))byId("v2166Status").textContent="";if(byId("v2165Status"))byId("v2165Status").textContent="";byId("v2161ClipList")?.replaceChildren();if(byId("v195CapInput"))byId("v195CapInput").value="";renderCaptionCueRows();}}
+  function syncCueSource(){const key=auth+":"+(byId("v9VideoSource")?.value||"");if(key!==cueSource){cancelClipPreview();cueSource=key;captionCues=[];byId("v2161ClipList")?.replaceChildren();if(byId("v195CapInput"))byId("v195CapInput").value="";renderCaptionCueRows();}}
   function paintCaption(){const el=byId("v2160CaptionPreview"),vid=byId("v9PreviewVideo");if(!el||!vid)return;const t=vid.currentTime;const cue=captionCues.find(c=>t>=c.start&&t<c.end);el.hidden=!cue||cueSource!==auth+":"+(byId("v9VideoSource")?.value||"");el.textContent=cue?.text||"";el.style.bottom=byId("v195CapPos")?.value==="center"?"45%":byId("v195CapPos")?.value==="upper"?"auto":"15%";el.style.top=byId("v195CapPos")?.value==="upper"?"12%":"auto";el.style.color=byId("v195CapStyle")?.value==="tiktok_yellow"?"#ffe44c":"#fff";el.style.background=byId("v195CapStyle")?.value==="clean_box"?"#000b":"transparent";}
 
   // Local timing heuristic: no claim of semantic or viral-potential analysis.
@@ -183,79 +183,6 @@
     }
   }
 
-  async function reviewClipsWithAI(){
-    syncCueSource();
-    const source=cueSource, mediaId=byId('v9VideoSource')?.value, vid=byId('v9PreviewVideo');
-    const length=byId('v2161ClipLength')?.value;
-    const snapshot=JSON.stringify(captionCues);
-    const clips=rankClips(captionCues,vid?.duration,length);
-    if(!mediaId||!clips.length){v195Toast('Bitte zuerst Untertitel und passende Ausschnitte erstellen.',true);return;}
-    if(!confirm('Bis zu 12 Untertitelausschnitte werden zur Inhaltsbewertung an OpenAI gesendet. Es können API-Kosten entstehen. Fortfahren?'))return;
-    const btn=byId('v2164Review');btn.disabled=true;btn.textContent='KI bewertet …';
-    try{
-      const res=await v195Api('/api/v19/video/review-clips',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({media_id:mediaId,clips:clips.map(({start,end,text})=>({start,end,text}))})});
-      syncCueSource();if(source!==cueSource||snapshot!==JSON.stringify(captionCues)||length!==byId('v2161ClipLength')?.value)return;
-      renderClipSuggestions(res.clips.map(r=>({...clips[r.id],title:r.title,reason:'KI: '+r.reason})));
-    }catch(e){v195Toast(e.message||'KI-Bewertung fehlgeschlagen.',true);}
-    finally{btn.disabled=false;btn.textContent='Optional mit KI bewerten';}
-  }
-
-  async function generateSocialCopy(){
-    syncCueSource();
-    const source=cueSource, mediaId=byId('v9VideoSource')?.value;
-    const text=byId('v2165Transcript').value.trim();
-    const platform=byId('v2165Platform').value;
-    if(!mediaId||!text){v195Toast('Bitte Video und Text auswählen.',true);return;}
-    if(!confirm('Der eingegebene Text wird an OpenAI gesendet. API-Kosten können entstehen. Fortfahren?'))return;
-    const btn=byId('v2165Generate');btn.disabled=true;
-    const status=byId('v2165Status');status.textContent='KI erstellt Beitragstext …';
-    try{
-      const result=await v195Api('/api/v19/video/social-copy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({media_id:mediaId,transcript:text,platform})});
-      syncCueSource();if(source!==cueSource||text!==byId('v2165Transcript').value.trim()||platform!==byId('v2165Platform').value){status.textContent='Auswahl geändert – Ergebnis verworfen.';return;}
-      byId('v2165Title').value=result.title;byId('v2165Caption').value=result.caption;byId('v2165Tags').value=result.hashtags.join(' ');status.textContent='Vorschlag fertig. Bitte vor Veröffentlichung prüfen.';
-    }catch(e){status.textContent=e.message||'KI-Anfrage fehlgeschlagen.';}
-    finally{btn.disabled=false;}
-  }
-
-  // Smart Edit: deterministic, offline text emphasis; never invent spoken claims.
-  function smartPlan(cues, offset, length, intensity, color, limit=50) {
-    if (!Number.isFinite(offset)||!Number.isFinite(length)||length<=0) return {layers:[],hook:'',caption:'',tags:[]};
-    const valid=cues.filter(c=>Number.isFinite(c.start)&&Number.isFinite(c.end)&&c.end>c.start&&c.end>offset&&c.start<offset+length&&typeof c.text==='string'&&c.text.trim()).sort((a,b)=>a.start-b.start);
-    const words=/\b(?:wichtig|achtung|heute|jetzt|neu|neue|liebe|herz|mut|chance|freiheit|vertrauen|veränderung|hoffnung|erfolg|warum|endlich)\b/giu;
-    const text=valid.map(c=>c.text.trim()).join(' ').replace(/\s+/g,' ');
-    const hook=(text.match(/^.{1,100}?[.!?](?=\s|$)/u)?.[0]||text.split(' ').slice(0,12).join(' ')).slice(0,100);
-    const tags=[...new Set((text.match(words)||[]).map(w=>'#'+w.toLocaleLowerCase('de')))].slice(0,8);
-    const layers=[]; let last=-Infinity;
-    const gap=8-6*Math.max(0,Math.min(100,intensity))/100;
-    if(intensity>0) for(const c of valid){
-      const hits=c.text.match(words);if(!hits)continue;
-      const start=Math.max(0,c.start-offset),end=Math.min(length,c.end-offset,start+3);
-      if(end-start<.25||start<last+gap)continue;
-      layers.push({title:hits[0],start_seconds:start,end_seconds:end,title_color:color});last=end;
-      if(layers.length>=limit)break;
-    }
-    return {layers,hook,caption:text.slice(0,1200),tags};
-  }
-  let smartAdded=[];
-  function applySmartEdit(){
-    syncCueSource();
-    const state=window.v177State, status=byId('v2166Status');
-    if(!state?.isVideo||!captionCues.length||!state.duration){status.textContent='Bitte zuerst ein Video und zeitlich passende Untertitel laden.';return;}
-    const offset=v177TrimOffset(), length=v177ClipLength();
-    v177SyncInputsToLayer();
-    const base=state.layers.filter(l=>!smartAdded.includes(l));
-    const room=50-base.length;
-    if(room<1){status.textContent='Maximal 50 Textfelder. Bitte zunächst Platz schaffen.';return;}
-    const plan=smartPlan(captionCues,offset,length,Number(byId('v2166Intensity').value),byId('v2166Color').value,room);
-    if(!plan.hook){status.textContent='Keine Untertitel im gewählten Ausschnitt.';return;}
-    if(smartAdded.some(l=>state.layers.includes(l))&&!confirm('Bisherige Smart-Edit-Texte ersetzen?'))return;
-    smartAdded=plan.layers.map(l=>({...v177MakeLayer(l.start_seconds,l.end_seconds),...l,position:'top',y_pct:24,text_scale:115,text_fade:.2,shadow_strength:3}));
-    state.layers=[...base,...smartAdded];state.activeIndex=smartAdded.length?base.length:Math.min(state.activeIndex,base.length-1);
-    v177LoadLayerToInputs();
-    byId('v2166Hook').value=plan.hook;byId('v2166Copy').value=[plan.caption,plan.tags.join(' ')].filter(Boolean).join('\n\n');
-    status.textContent=smartAdded.length+' Textakzente hinzugefügt. Hook und Beitrag sind Textauszüge. Vorschau abspielen und normal speichern.';
-  }
-
   function parseSrtOrScript(rawText, totalDuration) {
     const text = (rawText || '').trim();
     if (!text) return [];
@@ -299,7 +226,7 @@
     const list = byId('v195CueList');
     if (!list) return;
     if (!captionCues.length) {
-      list.innerHTML = '<small style="opacity:.75;">Noch keine Untertitel-Zeilen. Füge oben Text/SRT ein oder starte die Spracherkennung.</small>';
+      list.innerHTML = '<small style="opacity:.75;">Noch keine Untertitel-Zeilen. Füge oben Text/SRT ein oder ergänze eine Zeile.</small>';
       return;
     }
     list.innerHTML = '';
@@ -373,8 +300,8 @@
       </div>
 
       <div class="v19-card" id="v195CaptionsCard">
-        <h3>Automatische Untertitel</h3>
-        <p class="v19-sub">Sprache erkennen (optionale kostenpflichtige OpenAI-API) oder eigenen Text/SRT einsetzen. Export erstellt eine neue Datei aus dem Originalvideo; andere Studioeffekte werden dabei nicht übernommen.</p>
+        <h3>Untertitel</h3>
+        <p class="v19-sub">Eigenen Text oder SRT einsetzen. Zeitangaben bei Bedarf korrigieren. Export erstellt eine neue Datei aus dem Originalvideo; andere Studioeffekte werden dabei nicht übernommen.</p>
         <div class="v19-grid">
           <label>Untertitel-Stil
             <select id="v195CapStyle">
@@ -397,31 +324,11 @@
         </label>
         <div class="v19-row" style="margin-bottom:8px;">
           <button type="button" class="outline" id="v195AutoSplitBtn">Text zeitlich verteilen</button>
-          <button type="button" class="outline" id="v195WhisperBtn">Sprache erkennen</button>
+          
           <button type="button" class="outline" id="v195AddCueBtn">+ Zeile</button>
         </div>
         <div id="v195CueList" class="v195-cue-list"></div>
-        <details class="v2165-copy"><summary>✨ Smart Edit – automatisch gestalten</summary>
-          <p>Lokale Worterkennung aus vorhandenen Untertiteln. Textakzente werden als bearbeitbare Studio-Texte gespeichert. Keine zusätzliche KI-Anfrage.</p>
-          <label>Effektintensität<input id="v2166Intensity" type="range" min="0" max="100" value="50"></label>
-          <label>Akzentfarbe<input id="v2166Color" type="color" value="#ffffff"></label>
-          <button type="button" id="v2166Apply">Automatisch gestalten</button><button type="button" class="outline" id="v2166Undo">Smart-Edit-Texte entfernen</button>
-          <p id="v2166Status" role="status"></p><label>Hook-Vorschlag<input id="v2166Hook" maxlength="100"></label><label>Beitragstext &amp; Hashtags<textarea id="v2166Copy" rows="4"></textarea></label>
-          <button type="button" class="outline" id="v2166Transfer">Beitragstext übernehmen</button>
-        </details>
-        <details><summary>Videoausschnitte vorschlagen</summary><p class="v19-sub">Bevorzugt natürliche Satzenden, Pausen und die gewünschte Länge. Titel sind Textanfänge, keine KI-Zusammenfassung. Zeitlich geschätzte Untertitel können ungenaue Schnitte ergeben.</p><label>Ungefähre Cliplänge<select id="v2161ClipLength"><option value="15">15 Sekunden</option><option value="30" selected>30 Sekunden</option><option value="60">60 Sekunden</option></select></label><button type="button" class="outline" id="v2161Suggest">Ausschnitte finden</button><button type="button" class="outline" id="v2164Review">Optional mit KI bewerten</button><div id="v2161ClipList" aria-live="polite"></div></details>
-        <details class="v2165-copy"><summary>KI-Beitragstext &amp; Hashtags</summary>
-          <label>Zielplattform<select id="v2165Platform"><option value="general">Plattformübergreifend</option><option value="instagram">Instagram</option><option value="tiktok">TikTok</option><option value="youtube">YouTube</option><option value="facebook">Facebook</option><option value="telegram">Telegram</option></select></label>
-          <label>Inhalt / Sprechertext<textarea id="v2165Transcript" maxlength="12000" rows="3"></textarea></label>
-          <button type="button" class="outline" id="v2165UseCues">Untertitel als Inhalt übernehmen</button>
-          <button type="button" id="v2165Generate">KI-Vorschlag erstellen</button>
-          <p id="v2165Status" role="status"></p>
-          <label>Titel<input id="v2165Title" maxlength="100"></label>
-          <label>Begleittext<textarea id="v2165Caption" maxlength="1600" rows="4"></textarea></label>
-          <label>Hashtags<textarea id="v2165Tags" maxlength="500" rows="2"></textarea></label>
-          <button type="button" class="outline" id="v2165Copy">Beitragstext kopieren</button>
-          <button type="button" class="outline" id="v2165Transfer">In Veröffentlichungsentwurf übernehmen</button>
-        </details>
+        <details><summary>Videoausschnitte vorschlagen</summary><p class="v19-sub">Bevorzugt natürliche Satzenden, Pausen und die gewünschte Länge. Titel sind Textanfänge. Zeitlich geschätzte Untertitel können ungenaue Schnitte ergeben.</p><label>Ungefähre Cliplänge<select id="v2161ClipLength"><option value="15">15 Sekunden</option><option value="30" selected>30 Sekunden</option><option value="60">60 Sekunden</option></select></label><button type="button" class="outline" id="v2161Suggest">Ausschnitte finden</button><div id="v2161ClipList" aria-live="polite"></div></details>
         <div class="v19-row">
           <button type="button" id="v195BurnCapBtn">Video mit Untertiteln speichern (Original oder Ausschnitt)</button>
         </div>
@@ -439,17 +346,6 @@
     syncCueSource();
     renderCaptionCueRows();
     byId("v2161Suggest")?.addEventListener("click",showClipSuggestions);
-    byId("v2164Review")?.addEventListener("click",reviewClipsWithAI);
-
-    byId('v2165Generate')?.addEventListener('click',generateSocialCopy);
-    byId('v2165UseCues')?.addEventListener('click',()=>{syncCueSource();byId('v2165Transcript').value=captionCues.map(c=>c.text).join(' ').slice(0,12000);});
-    const copyText=()=>[byId('v2165Title').value,byId('v2165Caption').value,byId('v2165Tags').value].map(t=>t.trim()).filter(Boolean).join('\n\n').slice(0,2200);
-    byId('v2165Copy')?.addEventListener('click',async()=>{try{if(copyText())await navigator.clipboard.writeText(copyText());}catch(e){v195Toast('Bitte Text manuell kopieren.',true);}});
-    byId('v2165Transfer')?.addEventListener('click',()=>{const text=copyText(),dest=byId('v17Caption');if(!text||!dest)return;if(dest.value.trim()&&!confirm('Vorhandenen Begleittext ersetzen?'))return;dest.value=text;dest.dispatchEvent(new Event('input',{bubbles:true}));v195Toast('Begleittext übernommen. Medium und Plattform vor Veröffentlichung prüfen.');});
-
-    byId('v2166Apply').addEventListener('click',applySmartEdit);
-    byId('v2166Undo').addEventListener('click',()=>{const state=window.v177State;if(!state)return;v177SyncInputsToLayer();state.layers=state.layers.filter(l=>!smartAdded.includes(l));smartAdded=[];state.activeIndex=state.layers.length?0:-1;v177LoadLayerToInputs();byId('v2166Status').textContent='Smart-Edit-Texte entfernt.';});
-    byId('v2166Transfer').addEventListener('click',()=>{const dest=byId('v17Caption'), text=byId('v2166Copy').value.trim();if(!dest||!text)return;if(dest.value.trim()&&!confirm('Vorhandenen Begleittext ersetzen?'))return;dest.value=text;dest.dispatchEvent(new Event('input',{bubbles:true}));v195Toast('Beitragstext übernommen. Medium und Plattform prüfen.');});
     // 1-Click 16:9 -> 9:16 Reframe
     byId('v195ReframeBtn')?.addEventListener('click', async () => {
       const mediaId = byId('v9VideoSource')?.value;
@@ -509,37 +405,6 @@
       const lastEnd = captionCues.length ? captionCues[captionCues.length - 1].end : 0;
       captionCues.push({ start: Number(lastEnd.toFixed(1)), end: Number((lastEnd + 2.0).toFixed(1)), text: 'Neuer Untertitel' });
       renderCaptionCueRows();
-    });
-
-    // Optional Whisper API transcription
-    byId('v195WhisperBtn')?.addEventListener('click', async () => {
-      const mediaId = byId('v9VideoSource')?.value;
-      if (!mediaId) {
-        v195Toast('Bitte oben zuerst ein MP4-Video auswählen.', true);
-        return;
-      }
-      syncCueSource();const requestSource=cueSource;
-      if(!confirm('Die Tonspur wird zur Spracherkennung an OpenAI gesendet. Dabei können API-Kosten entstehen. Fortfahren?'))return;
-      const btn = byId('v195WhisperBtn');
-      btn.disabled = true;
-      const oldTxt = btn.textContent;
-      btn.textContent = '⏳ Transkribiere …';
-      try {
-        const res = await v195Api('/api/v19/video/transcribe', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ media_id: mediaId, language: 'de' }),
-        });
-        syncCueSource();if(requestSource!==cueSource)return;
-        captionCues = res.cues || [];
-        renderCaptionCueRows();
-        v195Toast(captionCues.length + ' Untertitelzeilen automatisch erkannt!');
-      } catch (err) {
-        v195Toast(err.message || 'Transkription nicht verfügbar.', true);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = oldTxt;
-      }
     });
 
     // Burn captions into MP4

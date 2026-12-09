@@ -1,3 +1,20 @@
+## V21.67 – Release-Phase (aktuell)
+
+Die KI-Integration ist zurückgestellt; ältere KI-Anleitungen in diesem Dokument sind historische Versionshinweise und gelten nicht für V21.67. OPENAI_API_KEY und OPENAI_CLIP_MODEL werden hierfür nicht benötigt. Externe KI-Routen sind nicht registriert; kein neuer Konfigurationsschalter. Die V21.66 separat archivieren, nicht in den Release-Ordner entpacken. Keine neuen Render-Variablen.
+
+### Abnahme vor Verkaufsstart
+
+- [ ] Registrierung, Anmeldung, Passwort/Kontoverwaltung und Trennung der Kundendaten praktisch testen.
+- [ ] Kamera und Mikrofon auf Desktop (inkl. OBS) und Smartphone; Aufnahme speichern/verwerfen, Übergabe ans Studio.
+- [ ] Bild-/Videoexport, vier Formate, Ton, Texte, Medienauswahl, manuelle Untertitel und Karussell-Entwurf prüfen.
+- [ ] Story-Teilen, Veröffentlichungen pro Plattform, Planung, Fehler und Wiederholungen mit realen Testkonten prüfen; notwendige Plattformfreigaben verifizieren.
+- [ ] Medien nach Neustart/Deployment wiederfinden; Backup und Wiederherstellung testen.
+- [ ] Stripe-Sandbox mit normalen Kunden: Zahlung, Wechsel, Erstattung, Kündigung, Ablauf, erneute Buchung; serverseitige Tarifrechte separat abschließend prüfen.
+- [ ] Business-Funktionen und Mitarbeiterrechte vor deren Verkauf fertigstellen oder Angebot entsprechend begrenzen.
+- [ ] Datenschutz, Rechtstexte, Produktionskonfiguration, Sicherheit, Last und Ressourcenverbrauch abschließend prüfen.
+
+Dies ist eine Vorbereitungsfassung, keine Freigabe für den Verkauf. Keine Tarifänderungen.
+
 ## V21.32 – Testhinweise
 
 Keine neuen Umgebungsvariablen. MP4 im Studio und Composer öffnen, im Browser-Netzwerk HTTP 206 prüfen, längere Videos vorspulen, mehrere zeitlich überlappende Texte und Schnittstart testen. Vorschautickets gelten zwei Stunden und sind vertraulich; bei Ablauf Medium erneut auswählen. Keine Änderungen an Stripe oder Tarifrechten.
