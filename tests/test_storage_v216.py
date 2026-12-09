@@ -144,3 +144,35 @@ class LoginRegistrationStabilityTest(unittest.TestCase):
             with self.assertRaises(HTTPException) as ctx: main.auth_register(req,Response())
             self.assertEqual(ctx.exception.status_code,409)
             create.assert_not_called()
+
+    def test_unknown_and_disabled_login_verify_password(self):
+        from app import main
+        from fastapi import Response
+        from unittest.mock import MagicMock
+        for row in (None, {'active':0,'password_hash':'disabled'}):
+            db=MagicMock(); db.execute.return_value.fetchone.return_value=row
+            @contextmanager
+            def conn(): yield db
+            with patch.object(main,'dbconn',conn), patch.object(main,'_verify_password',return_value=True) as verify:
+                with self.assertRaises(HTTPException) as ctx:
+                    main.auth_login(main.AuthLoginRequest(email='alice@example.com',password='password123'),Response())
+                self.assertEqual(ctx.exception.status_code,401)
+                verify.assert_called_once()
+                self.assertEqual(db.execute.call_count,1)
+
+    def test_logout_revokes_only_own_sessions(self):
+        from app import main
+        from fastapi import Response, Request
+        import hashlib
+        db=sqlite3.connect(':memory:')
+        db.execute('CREATE TABLE user_sessions(token_hash TEXT PRIMARY KEY,user_id TEXT)')
+        cookie='remember'; cookie_hash=hashlib.sha256(cookie.encode()).hexdigest()
+        db.executemany('INSERT INTO user_sessions VALUES(?,?)',[('current','alice'),(cookie_hash,'bob'),('other','alice')])
+        @contextmanager
+        def conn():
+            with db: yield db
+        req=Request({'type':'http','headers':[(b'cookie',b'sp_remember=remember')]})
+        with patch.object(main,'dbconn',conn):
+            self.assertTrue(main.auth_logout(Response(),req,{'id':'alice','auth_type':'session','token_hash':'current'})['ok'])
+        self.assertEqual(set(db.execute('SELECT token_hash,user_id FROM user_sessions')), {(cookie_hash,'bob'),('other','alice')})
+        db.close()

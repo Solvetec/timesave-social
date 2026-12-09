@@ -1,3 +1,9 @@
+## V21.99.2 – Sitzungs- und Anmeldeschutz
+
+- Einheitliche Passwortableitung auch bei unbekannten oder deaktivierten Konten, um offensichtliche Timing-Unterschiede zu reduzieren. Kein Brute-Force-Limit.
+- Logout widerruft aktuelle und gespeicherte Sitzungen in einer Transaktion und ausschließlich für den jeweiligen Kontoinhaber.
+- Logo, Starter, Stripe und Production-Freigaben unverändert.
+
 ## V21.99.1 – Offizielles Logo
 
 - Originalmotiv des Inhabers für Login, Navigation, Rechtstexte, Favicon und PWA-Icons. Maskable-Version mit Sicherheitsrand.
