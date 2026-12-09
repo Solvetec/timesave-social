@@ -25,3 +25,27 @@ class PreviewTest(unittest.TestCase):
                 expired=main.CIPHER.encrypt_at_time(json.dumps(['studio-preview-v1','alice','one']).encode(),int(time.time())-7201).decode()
                 self.assertEqual(client.get('/api/media/one/preview-stream',params={'ticket':expired}).status_code,403)
                 with self.assertRaises(HTTPException): main.media_preview_ticket('one',{'id':'bob'})
+
+    def test_thumbnail_concurrent_cache_and_missing_original(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            source = root / 'picture.png'
+            Image.new('RGB', (400, 600), 'red').save(source)
+            row = {'id':'test', 'filename':source.name, 'mime':'image/png'}
+            with patch.object(main,'MEDIA',root), patch.object(main,'DATA',root), patch.object(main,'media_row',return_value=row), patch.object(main,'_atomic_save_jpeg',wraps=main._atomic_save_jpeg) as save:
+                with ThreadPoolExecutor(max_workers=4) as pool:
+                    results = list(pool.map(lambda _: main.media_thumbnail('test', {'id':'alice'}), range(8)))
+                self.assertEqual(save.call_count,1)
+                self.assertTrue(all(r.headers['cache-control']=='private, no-store' for r in results))
+                with Image.open(root/'thumbs'/'test.jpg') as preview:
+                    self.assertLessEqual(preview.width,260)
+                    self.assertLessEqual(preview.height,350)
+                (root/'thumbs'/'test.jpg').write_bytes(b'')
+                main.media_thumbnail('test',{'id':'alice'})
+                self.assertEqual(save.call_count,2)
+                source.unlink()
+                with self.assertRaises(HTTPException) as exc:
+                    main.media_thumbnail('test',{'id':'alice'})
+                self.assertEqual(exc.exception.status_code,404)

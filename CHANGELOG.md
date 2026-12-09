@@ -1,3 +1,9 @@
+## V21.69 – Mediathek & Zugriffsschutz
+
+- Gleichzeitige Vorschauanfragen für dieselbe Datei erzeugen pro Prozess nur ein Vorschaubild; leere und veraltete Vorschaudateien werden erneuert. Fehlende Originale liefern 404. Video-Standbilder ab Beginn statt festem Sprung um 0,2 Sekunden.
+- Private Medien, Downloads und Vorschaubilder mit no-store und nosniff. Service Worker löscht nur eigene alte Shell-Caches.
+- 86 Python-Tests und vorhandene Node-Tests erfolgreich. Keine Änderungen an KI, Tarifen, Stripe oder Plattformen. Kein Live-Render-Test.
+
 ## V21.68 – Release-Stabilität
 
 - Geplante Veröffentlichungen beim atomaren Start erneut auf Fälligkeit und Retry-Zeit prüfen; nach erfolgreichem Claim aktuelle Jobdaten lesen.

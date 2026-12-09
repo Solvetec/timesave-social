@@ -448,3 +448,7 @@ Im Kreativstudio unter Text → Automatische Untertitel → KI-Beitragstext & Ha
 
 ### V21.68 – Release-Test
 Keine neuen Variablen. Geplanten Beitrag verschieben, stornieren und regulär veröffentlichen. Nach unklarem Versand zuerst die Zielplattform prüfen. Render Free bietet keine zuverlässige Dauerplanung; Live-Plattformtests, persistente Speicherung und produktiver PostgreSQL-Test sind weiterhin erforderlich.
+
+
+### V21.69 – Abnahme Mediathek
+Mehrfach dieselbe Datei auswählen, kurze MP4 prüfen, Medien herunterladen und zwischen zwei Testkonten wechseln. Private Antworten werden nicht im HTTP-Cache gespeichert; serverseitige Vorschaubilder bleiben wiederverwendbar. Keine neuen Einstellungen.

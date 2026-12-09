@@ -3970,42 +3970,45 @@ async def download_full_backup():
         background=BackgroundTask(lambda: outfile.unlink(missing_ok=True)),
     )
 
+_thumbnail_locks = [threading.Lock() for _ in range(32)]
+
 @app.get('/api/media/{ident}/thumbnail')
 def media_thumbnail(ident:str, user: dict = Depends(current_user)):
     item=media_row(ident, user['id'])
     thumb_dir=DATA/'thumbs'
     thumb_dir.mkdir(exist_ok=True)
     thumbnail=thumb_dir/(item['id']+'.jpg')
-    if not thumbnail.exists():
-        source_path = MEDIA / item['filename']
-        if not source_path.is_file():
-            raise HTTPException(404,'Mediendatei fehlt auf dem Datenträger.')
-        try:
-            if item['mime'] in ('image/png','image/jpeg'):
-                with Image.open(source_path) as picture:
-                    picture.thumbnail((520,700), Image.Resampling.LANCZOS)
-                    frame=ImageOps.exif_transpose(picture)
-                    frame.thumbnail((260,350), Image.Resampling.LANCZOS)
-                    preview=frame.convert('RGB')
-                    _atomic_save_jpeg(preview, thumbnail, quality=74, optimize=True)
-            elif item['mime']=='video/mp4':
-                ffmpeg=_find_ffmpeg('FFmpeg für Video-Vorschau fehlt.')
-                output=_run_ffmpeg([
-                    ffmpeg,'-nostdin','-hide_banner','-loglevel','error',
-                    *_ffmpeg_thread_args(),'-ss','0.2',
-                    '-i',str(source_path),'-frames:v','1',
-                    '-vf','scale=260:350:force_original_aspect_ratio=decrease',
-                    '-f','image2pipe','-vcodec','mjpeg','pipe:1'],
-                    capture_output=True,timeout=18,check=True)
-                with Image.open(BytesIO(output.stdout)) as frame:
-                    _atomic_save_jpeg(frame.convert('RGB'), thumbnail, quality=75, optimize=True)
-            else:
-                raise HTTPException(400,'Dateityp wird nicht unterstützt.')
-        except HTTPException:
-            raise
-        except Exception:
-            raise HTTPException(400,'Vorschaubild konnte nicht erstellt werden.')
-    return FileResponse(thumbnail,media_type='image/jpeg',headers={'Cache-Control':'private, max-age=300','X-Content-Type-Options':'nosniff'})
+    source_path = MEDIA / item['filename']
+    if not source_path.is_file():
+        raise HTTPException(404,'Mediendatei fehlt auf dem Datenträger.')
+    lock = _thumbnail_locks[hash(item['id']) % len(_thumbnail_locks)]
+    with lock:
+        if not thumbnail.is_file() or thumbnail.stat().st_size == 0 or thumbnail.stat().st_mtime_ns < source_path.stat().st_mtime_ns:
+            try:
+                if item['mime'] in ('image/png','image/jpeg'):
+                    with Image.open(source_path) as picture:
+                        picture.thumbnail((520,700), Image.Resampling.LANCZOS)
+                        frame=ImageOps.exif_transpose(picture)
+                        frame.thumbnail((260,350), Image.Resampling.LANCZOS)
+                        preview=frame.convert('RGB')
+                        _atomic_save_jpeg(preview, thumbnail, quality=74, optimize=True)
+                elif item['mime']=='video/mp4':
+                    ffmpeg=_find_ffmpeg('FFmpeg für Video-Vorschau fehlt.')
+                    output=_run_ffmpeg([
+                        ffmpeg,'-nostdin','-hide_banner','-loglevel','error',
+                        *_ffmpeg_thread_args(),'-i',str(source_path),'-frames:v','1',
+                        '-vf','scale=260:350:force_original_aspect_ratio=decrease',
+                        '-f','image2pipe','-vcodec','mjpeg','pipe:1'],
+                        capture_output=True,timeout=18,check=True)
+                    with Image.open(BytesIO(output.stdout)) as frame:
+                        _atomic_save_jpeg(frame.convert('RGB'), thumbnail, quality=75, optimize=True)
+                else:
+                    raise HTTPException(400,'Dateityp wird nicht unterstützt.')
+            except HTTPException:
+                raise
+            except Exception:
+                raise HTTPException(400,'Vorschaubild konnte nicht erstellt werden.')
+    return FileResponse(thumbnail,media_type='image/jpeg',headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
 
 
 def _video_duration_seconds(source: Path, ffmpeg: str) -> float:
@@ -4787,7 +4790,7 @@ def fetch_media(ident:str, user: dict = Depends(current_user)):
     path=MEDIA/media['filename']
     if not path.is_file():
         raise HTTPException(404,'Mediendatei fehlt auf dem Datenträger.')
-    return FileResponse(path,media_type=media['mime'])
+    return FileResponse(path,media_type=media['mime'],headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
 
 @app.get('/api/media/{ident}/instagram-jpg')
 def download_instagram_ready_jpg(ident:str,format:str='story', user: dict = Depends(current_user)):
@@ -4810,7 +4813,7 @@ def download_media(ident:str, user: dict = Depends(current_user)):
     if not path.is_file():
         raise HTTPException(404,'Mediendatei fehlt auf dem Datenträger.')
     return FileResponse(path,media_type=media['mime'],
-        filename=media['original_name'])
+        filename=media['original_name'],headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
 
 def whatsapp_mobile_link(media, minutes=20):
     """Short-lived, read-only HTTPS media link to scan with the phone.
@@ -4901,7 +4904,7 @@ def public_media(request: Request, ident:str,exp:str='',sig:str='',ig:str=''):
     path=MEDIA/media['filename']
     if not path.is_file():
         raise HTTPException(404,'Mediendatei fehlt auf dem Datenträger.')
-    return FileResponse(path,media_type=media['mime'])
+    return FileResponse(path,media_type=media['mime'],headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
 
 class DesignRequest(BaseModel):
     media_id:str
