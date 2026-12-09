@@ -1,3 +1,9 @@
+## V22.42 – Dauerhafter Studio-Auftragsstatus
+
+- Auftragskennung, Eigentümer, Status und Ergebnis-IDs in PostgreSQL/SQLite; sieben Tage Aufbewahrung.
+- Unterbrochene Aufträge nach Neustart sichtbar, kein automatisches Wiederanlaufen.
+- Keine neue Environment-Variable; Einzelworker bleibt Voraussetzung.
+
 ## V22.41 – Fehlerbehandlung
 
 - Videoeditor akzeptiert wartende Aufträge; Statusabfragen können bei temporären Fehlern erneut erfolgen, ohne Export erneut zu starten.

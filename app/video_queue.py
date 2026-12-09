@@ -1,12 +1,59 @@
 """Bounded, owner-fair admission for studio jobs in the single web worker."""
 import asyncio
+import json
+import logging
+from datetime import datetime, timedelta, timezone
+
+log = logging.getLogger(__name__)
+
+
+class VideoJournal:
+    """Durable status only: interrupted work is never replayed implicitly."""
+    def __init__(self, dbconn):
+        self.dbconn = dbconn
+
+    def initialize(self):
+        with self.dbconn() as db:
+            db.execute("CREATE TABLE IF NOT EXISTS studio_job_history (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, status TEXT NOT NULL, payload TEXT NOT NULL, updated_at TEXT NOT NULL)")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_studio_history_updated ON studio_job_history(updated_at)")
+            db.execute("UPDATE studio_job_history SET status='error', payload=?, updated_at=? WHERE status IN ('queued','running')", (json.dumps({'status': 'error', 'message': 'Serverneustart: Auftrag unterbrochen. Bitte Mediathek prüfen und bei Bedarf neu starten.', 'progress': 0}), self.now()))
+        self.cleanup()
+
+    @staticmethod
+    def now():
+        return datetime.now(timezone.utc).isoformat()
+
+    def cleanup(self):
+        with self.dbconn() as db:
+            db.execute("DELETE FROM studio_job_history WHERE status IN ('done','error') AND updated_at < ?", ((datetime.now(timezone.utc)-timedelta(days=7)).isoformat(),))
+
+    def save(self, job, entry, *, new=False):
+        # Persist only state and output identifiers, not requests, names or raw errors.
+        status = entry['status']
+        payload = {k: entry[k] for k in ('status', 'progress', 'id', 'duration', 'saved_seconds', 'new_duration', 'cuts') if k in entry}
+        payload['message'] = {'queued': 'Videoauftrag wartet.', 'running': 'Video wird verarbeitet.', 'done': 'Videoauftrag abgeschlossen. Bitte Mediathek prüfen.', 'error': 'Videoauftrag fehlgeschlagen oder unterbrochen. Bitte Mediathek prüfen.'}[status]
+        if isinstance(entry.get('clips'), list):
+            payload['clips'] = [{k: c[k] for k in ('id', 'size_mb', 'duration') if k in c} for c in entry['clips']]
+        with self.dbconn() as db:
+            if new:
+                result = db.execute("INSERT INTO studio_job_history(id,owner_id,status,payload,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(id) DO NOTHING", (job,entry['owner'],status,json.dumps(payload),self.now()))
+                if result.rowcount == 0:
+                    raise HTTPException(409, 'Exportkennung bereits verwendet. Bitte Auftragsstatus prüfen.')
+            else:
+                db.execute("UPDATE studio_job_history SET status=?,payload=?,updated_at=? WHERE id=? AND owner_id=?", (status,json.dumps(payload),self.now(),job,entry['owner']))
+
+    def get(self, job, owner):
+        with self.dbconn() as db:
+            row = db.execute("SELECT payload FROM studio_job_history WHERE id=? AND owner_id=?", (job,owner)).fetchone()
+        return json.loads(row[0]) if row else None
 from fastapi import HTTPException
 
 
 class VideoQueue:
-    def __init__(self, jobs, lock, capacity=8):
+    def __init__(self, jobs, lock, capacity=8, journal=None):
         self.jobs, self.lock, self.capacity = jobs, lock, capacity
         self.slot = asyncio.Lock()
+        self.journal = journal
 
     def register(self, job, owner, message):
         with self.lock:
@@ -22,8 +69,11 @@ class VideoQueue:
                 if old is None:
                     raise HTTPException(429, 'Die Video-Warteschlange ist voll.')
                 del self.jobs[old]
-            self.jobs[job] = {'owner': owner, 'status': 'queued', 'progress': 1,
+            entry = {'owner': owner, 'status': 'queued', 'progress': 1,
                               'message': 'Videoauftrag wartet auf einen freien Arbeitsplatz …', '_start_message': message}
+            if self.journal:
+                self.journal.save(job, entry, new=True)
+            self.jobs[job] = entry
 
     async def run(self, job, operation, authorize, *, propagate=False):
         try:
@@ -32,6 +82,8 @@ class VideoQueue:
                 with self.lock:
                     entry = self.jobs[job]
                     entry.update(status='running', message=entry.pop('_start_message'))
+                if self.journal:
+                    await asyncio.to_thread(self.journal.save, job, dict(entry))
                 await operation()
         except HTTPException as exc:
             with self.lock:
@@ -51,3 +103,11 @@ class VideoQueue:
                 entry = self.jobs.get(job)
                 if entry is not None:
                     entry.pop('_start_message', None)
+                    snapshot = dict(entry)
+                else:
+                    snapshot = None
+            if self.journal and snapshot:
+                try:
+                    await asyncio.to_thread(self.journal.save, job, snapshot)
+                except Exception:
+                    log.exception('Studio-Status konnte nicht dauerhaft gespeichert werden')

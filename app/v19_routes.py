@@ -151,9 +151,9 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
     save_user_pref = deps['save_user_pref']
     logger = deps['logger']
 
-    def _register_bg_job(owner_id: str, start_msg: str) -> str:
+    async def _register_bg_job(owner_id: str, start_msg: str) -> str:
         job_id = uuid.uuid4().hex
-        deps['_video_queue'].register(job_id, owner_id, start_msg)
+        await asyncio.to_thread(deps['_video_queue'].register, job_id, owner_id, start_msg)
         return job_id
 
     def _update_job(job_id: str, **values: Any) -> None:
@@ -295,7 +295,7 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
             ffmpeg = _find_ffmpeg('WhatsApp-Optimierung benötigt FFmpeg.')
         except RuntimeError as exc:
             raise HTTPException(503, str(exc)) from None
-        job_id = _register_bg_job(user['id'], 'WhatsApp-Optimierung gestartet …')
+        job_id = await _register_bg_job(user['id'], 'WhatsApp-Optimierung gestartet …')
         task = asyncio.create_task(
             deps['_video_queue'].run(job_id, lambda: asyncio.to_thread(_wa_worker, job_id, req, source, ffmpeg, user['id']), lambda: require_core(user))
         )
@@ -473,7 +473,7 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
             ffmpeg = _find_ffmpeg('Stille-Entfernung benötigt FFmpeg.')
         except RuntimeError as exc:
             raise HTTPException(503, str(exc)) from None
-        job_id = _register_bg_job(user['id'], 'Stille-Entfernung gestartet …')
+        job_id = await _register_bg_job(user['id'], 'Stille-Entfernung gestartet …')
         task = asyncio.create_task(
             deps['_video_queue'].run(job_id, lambda: asyncio.to_thread(_silence_worker, job_id, req, source, ffmpeg, user['id']), lambda: require_advanced_video(user))
         )
@@ -784,7 +784,7 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
             ffmpeg = _find_ffmpeg('Formatwechsel benötigt FFmpeg.')
         except RuntimeError as exc:
             raise HTTPException(503, str(exc)) from None
-        job_id = _register_bg_job(user['id'], '9:16-Formatwechsel gestartet …')
+        job_id = await _register_bg_job(user['id'], '9:16-Formatwechsel gestartet …')
         task = asyncio.create_task(
             deps['_video_queue'].run(job_id, lambda: asyncio.to_thread(_reframe_worker, job_id, req, source, ffmpeg, user['id']), lambda: require_advanced_video(user))
         )
@@ -923,7 +923,7 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
             ffmpeg = _find_ffmpeg('Untertitel-Export benötigt FFmpeg.')
         except RuntimeError as exc:
             raise HTTPException(503, str(exc)) from None
-        job_id = _register_bg_job(user['id'], 'Untertitel-Rendering gestartet …')
+        job_id = await _register_bg_job(user['id'], 'Untertitel-Rendering gestartet …')
         task = asyncio.create_task(
             deps['_video_queue'].run(job_id, lambda: asyncio.to_thread(_burn_captions_worker, job_id, req, source, ffmpeg, user['id']), lambda: require_advanced_video(user))
         )

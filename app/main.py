@@ -2744,6 +2744,7 @@ async def _scheduler_maintenance_cycle(next_run=None):
         ('refresh_threads', refresh_threads_accounts_auto),
         ('cleanup_sessions', lambda: asyncio.to_thread(_cleanup_expired_sessions)),
         ('cleanup_files', lambda: asyncio.to_thread(_cleanup_stale_files)),
+        ('cleanup_studio_history', lambda: asyncio.to_thread(_video_journal.cleanup)),
     )
     loop = asyncio.get_running_loop()
     for name, operation in operations:
@@ -2959,6 +2960,7 @@ def cloud_import_archive(source: Path):
 @asynccontextmanager
 async def lifespan(app):
     init_db()
+    _video_journal.initialize()
     _cleanup_stale_files()
     with dbconn() as db:
         db.execute("UPDATE jobs SET status='needs_review',result='Neustart während der Veröffentlichung; Zielplattform vor erneutem Versuch prüfen' WHERE status='processing'")
@@ -2976,7 +2978,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.41',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.42',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -4983,7 +4985,7 @@ async def render_video_studio(req: VideoStudioRequest, user: dict = Depends(requ
     # Legacy clients receive the same synchronous response, but share studio admission.
     media_row(req.media_id, user['id'])
     job = uuid.uuid4().hex
-    _video_queue.register(job, user['id'], 'Videoexport gestartet …')
+    await asyncio.to_thread(_video_queue.register, job, user['id'], 'Videoexport gestartet …')
     result = {}
     async def operation():
         result.update(await asyncio.to_thread(lambda: asyncio.run(_render_video_studio(req, user, lambda pct, msg: None))))
@@ -6156,8 +6158,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.41').strip()[:64],
-        'version': '22.41',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.42').strip()[:64],
+        'version': '22.42',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6881,11 +6883,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.41">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.42">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.41" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.42" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 
@@ -6995,8 +6997,9 @@ def v17_slide_frame(path, dims, text, color):
 _v183_jobs = {}
 _v183_lock = threading.Lock()
 _v183_tasks = set()
-from app.video_queue import VideoQueue
-_video_queue = VideoQueue(_v183_jobs, _v183_lock)
+from app.video_queue import VideoQueue, VideoJournal
+_video_journal = VideoJournal(dbconn)
+_video_queue = VideoQueue(_v183_jobs, _v183_lock, journal=_video_journal)
 
 
 def _v183_encode(req, sources, ffmpeg, out, progress):
@@ -7078,7 +7081,7 @@ async def v17_render_slideshow(req: V17Slideshow, user: dict = Depends(require_c
     try: ffmpeg=_find_ffmpeg()
     except RuntimeError as exc: raise HTTPException(503,str(exc)) from None
     job=uuid.uuid4().hex
-    _video_queue.register(job, user['id'], 'Videoerstellung gestartet …')
+    await asyncio.to_thread(_video_queue.register, job, user['id'], 'Videoerstellung gestartet …')
     task=asyncio.create_task(_video_queue.run(job, lambda: asyncio.to_thread(_v183_worker,job,req,sources,ffmpeg,user['id']), lambda: require_core(user)))
     _v183_tasks.add(task); task.add_done_callback(_v183_tasks.discard)
     return {'job_id':job}
@@ -7088,9 +7091,12 @@ async def v17_render_slideshow(req: V17Slideshow, user: dict = Depends(require_c
 def v183_slideshow_status(job: str,user: dict=Depends(current_user)):
     with _v183_lock:
         entry=_v183_jobs.get(job)
-        if not entry or entry['owner']!=user['id']:
-            raise HTTPException(404,'Videoauftrag nicht gefunden. Der Server wurde möglicherweise neu gestartet.')
-        return {k:v for k,v in entry.items() if k!='owner' and not k.startswith('_')}
+        if entry and entry['owner']==user['id']:
+            return {k:v for k,v in entry.items() if k!='owner' and not k.startswith('_')}
+    saved = _video_journal.get(job, user['id'])
+    if saved is not None:
+        return saved
+    raise HTTPException(404,'Videoauftrag nicht gefunden oder Aufbewahrungsfrist abgelaufen.')
 
 
 # V18.4: actual FFmpeg timestamps; no simulated render percentage.
@@ -7151,7 +7157,7 @@ async def _v184_edit_worker(job, req, user):
 async def v184_start_video_export(req: VideoStudioRequest, user: dict = Depends(require_advanced_video)):
     media_row(req.media_id, user['id'])
     job = req.export_request_id or uuid.uuid4().hex
-    _video_queue.register(job, user['id'], 'Videoexport gestartet …')
+    await asyncio.to_thread(_video_queue.register, job, user['id'], 'Videoexport gestartet …')
     task = asyncio.create_task(_video_queue.run(job, lambda: _v184_edit_worker(job, req, user), lambda: require_advanced_video(user)))
     _v183_tasks.add(task)
     task.add_done_callback(_v183_tasks.discard)
