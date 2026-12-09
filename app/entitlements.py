@@ -5,9 +5,9 @@ from fastapi import HTTPException
 
 FEATURES = {
     'starter': {'core', 'advanced_video'},
-    'pro': {'core', 'advanced_video'},
-    'team': {'core', 'advanced_video'},
-    'owner': {'core', 'advanced_video'},
+    'pro': {'core', 'advanced_video', 'camera_video'},
+    'team': {'core', 'advanced_video', 'camera_video'},
+    'owner': {'core', 'advanced_video', 'camera_video'},
 }
 LABELS = {'starter':'Starter','pro':'Pro','team':'Business','owner':'Solvetec-Inhaber','none':'Kein aktives Testabo'}
 
@@ -15,9 +15,9 @@ def customer_billing_enabled():
     return os.getenv('TIMESAVE_SANDBOX_CUSTOMER_BILLING','false').lower() == 'true'
 
 def enabled():
-    return (os.getenv('TIMESAVE_SANDBOX_ENTITLEMENTS','false').lower() == 'true' or
-            (os.getenv('STRIPE_MODE') == 'sandbox' and
-             os.getenv('STRIPE_CUSTOMER_PILOT','').lower() == 'true'))
+    # Subscription enforcement is mandatory, including in sandbox.
+    return True
+
 
 def _date(value):
     try:
@@ -56,5 +56,5 @@ def access(dbconn, user):
     return {'enforced':enabled(), 'plan_code':code, 'label':LABELS[code], 'features':sorted(FEATURES.get(code,set())), 'sandbox_only':True}
 
 def require(dbconn, user, feature):
-    if enabled() and feature not in access(dbconn,user)['features']:
+    if feature not in access(dbconn,user)['features']:
         raise HTTPException(403, 'Diese Funktion benötigt ein passendes aktives Testabo. Bitte Tarif und Zahlungsstatus im Abo-Menü prüfen.')

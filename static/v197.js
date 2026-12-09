@@ -525,7 +525,19 @@
     throw last;
   }
 
+  async function permitCapture(mode) {
+    const feature = mode === 'video' ? 'camera_video' : 'core';
+    if (await window.tsCheckFeature?.(feature)) return true;
+    notify(mode === 'video' ? 'Direkte Videoaufnahme benötigt ein aktives Pro- oder Business-Abo.' : 'Kamera benötigt ein aktives Abonnement.', true);
+    return false;
+  }
+  window.addEventListener('ts-access-change', () => {
+    const feature = camState.mode === 'video' ? 'camera_video' : 'core';
+    if (!window.tsHasFeature?.(feature) && (camState.stream || camState.opening || camState.recording)) closeCamera();
+  });
+
   async function openCamera(mode) {
+    if (!await permitCapture(mode)) return;
     if (camState.busy || camState.opening || camState.recording || camState.pendingFile) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       notify('Dieser Browser unterstützt keine Live-Kamera. Nutze den Datei-Upload oder ein modernes Gerät über HTTPS.', true);
@@ -743,18 +755,19 @@
   }
 
   async function uploadCapturedFile(file, kind) {
-    if (!file) return;
+    if (!file || !await permitCapture(kind === 'video' ? 'video' : 'photo')) return;
     camState.busy = true;
     syncCamUi();
     notify(kind === 'video' ? 'Video wird gespeichert & für Social Media optimiert …' : 'Foto wird in der Mediathek gespeichert …');
     try {
       let res;
       if (typeof v17TransmitMedia === 'function') {
-        res = await v17TransmitMedia(file, (txt) => notify(txt), true);
+        res = await v17TransmitMedia(file, (txt) => notify(txt), true, kind === 'video');
       } else {
         const fd = new FormData();
         fd.append('file', file);
         fd.append('optimize_video', 'true');
+        if (kind === 'video') fd.append('camera_video', 'true');
         const r = await fetch('/api/media', {
           method: 'POST',
           headers: { 'X-Admin-Token': typeof auth !== 'undefined' ? auth : '' },
@@ -789,6 +802,7 @@
   }
 
   async function takePhoto() {
+    if (!await permitCapture('photo')) return;
     if (!camState.stream || camState.busy || camState.countingDown || camState.opening || camState.pendingFile) return;
     const vid = byId('v197CamVideo');
     if (!vid || !vid.videoWidth) { notify('Kamera-Bild lädt noch … bitte kurz warten.', true); return; }
@@ -835,6 +849,7 @@
   }
 
   async function startVideoRecording() {
+    if (!await permitCapture('video')) return;
     if (!camState.stream || camState.recording || camState.busy || camState.countingDown || camState.opening || camState.pendingFile) return;
     if (typeof MediaRecorder === 'undefined') { notify('Dieser Browser unterstützt keine direkte Video-Aufnahme.', true); return; }
     const generation = camState.generation;
@@ -957,6 +972,7 @@
   async function handleNativeCaptureInput(inputEl, kind) {
     const file = inputEl && inputEl.files && inputEl.files[0];
     if (!file || camState.busy || camState.recording || camState.countingDown || camState.pendingFile) return;
+    if (!await permitCapture(kind === 'video' ? 'video' : 'photo')) { inputEl.value=''; return; }
     reviewCapture(file, kind);
     inputEl.value = '';
   }

@@ -1,3 +1,6 @@
+## V22.17
+- Verbindliche Abo-Prüfung, separater Kamera-Videotarif und UI-Sperren.
+
 ## V22.16 – Production-Vorbereitung
 
 - Öffentliche Datenschutzseite: konkrete Google-/YouTube-Zugriffe, System-E-Mail und technische Dienstleister.

@@ -12,7 +12,7 @@ function v176FmtSize(bytes) {
 // One shared transfer at a time; never replay an ambiguous POST.
 let v17ActiveTransfer = null;
 let v17ProgressTimer = null;
-function v17TransmitMedia(file, onProgress, optimizeVideo = true) {
+function v17TransmitMedia(file, onProgress, optimizeVideo = true, cameraVideo = false) {
   if (v17ActiveTransfer) return Promise.reject(new Error('Ein Upload läuft bereits. Bitte zuerst abschließen.'));
   const session = auth;
   if (!session) return Promise.reject(new Error('Bitte zuerst anmelden.'));
@@ -61,6 +61,7 @@ function v17TransmitMedia(file, onProgress, optimizeVideo = true) {
       xhr.onerror = xhr.onabort = xhr.ontimeout = () => finish(uncertain);
       const fd = new FormData();
       fd.append('file', file);
+      if (cameraVideo) fd.append('camera_video', 'true');
       fd.append('optimize_video', optimizeVideo ? 'true' : 'false');
       xhr.send(fd);
     } catch { finish(uncertain); }

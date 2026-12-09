@@ -1,3 +1,6 @@
+## V22.17 – Verbindliche Abo-Prüfung
+Die Abo-Prüfung ist nicht mehr abschaltbar. Nur der authentifizierte Inhaber ist ausgenommen. Starter behält Upload und Editor, direkte Videoaufnahme ist Pro/Business vorbehalten. Die Zahlungsintegration bleibt Sandbox-only. Eigene Daten und Kündigung bleiben erreichbar. Ältere Hinweise zur optionalen Rechteprüfung sind überholt.
+
 ## V22.04 – Manuelle Passwortwiederherstellung
 
 In der Kundenverwaltung als Inhaber nach sicherer Identitätsprüfung auf Einmalcode klicken und den Code ausschließlich über einen verifizierten privaten Kanal übermitteln. Kunde wählt auf der Anmeldeseite Passwort vergessen. Code ist 30 Minuten gültig und einmal verwendbar. Neuer Code ersetzt alten. Kein E-Mail-Dienst erforderlich. OPEN_SIGNUP bleibt unverändert.

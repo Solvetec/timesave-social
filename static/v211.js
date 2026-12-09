@@ -9,18 +9,52 @@
   let dismissedInSession = false;
 
   let accessSeq = 0, accessForeground = 0;
+  let accessToken = null, accessSnapshot = null;
+  window.tsHasFeature = feature => !!auth && accessToken === auth && accessSnapshot?.features?.includes(feature) === true;
+  window.tsCheckFeature = async feature => {
+    const token = auth;
+    if (!token) return false;
+    try {
+      const data = await api('/api/auth/entitlements', {cache:'no-store'});
+      if (auth !== token) return false;
+      // Do not overwrite a newer poll or login snapshot with this action response.
+      return data.enforced === true && data.features?.includes(feature) === true;
+    } catch { return false; }
+  };
+  const restrictedPanes = new Set(['publish','composer','studio','videoStudio','v17Montage','fourTargets','whatsapp','storykit']);
+  function syncGate() {
+    const allowed = window.tsHasFeature('core');
+    document.documentElement.classList.toggle('ts-no-core', !allowed);
+    document.documentElement.classList.toggle('ts-no-camera-video', !window.tsHasFeature('camera_video'));
+    document.querySelectorAll('.pane').forEach(p => { if(restrictedPanes.has(p.id)) p.inert = !allowed; });
+    if (!allowed && restrictedPanes.has(document.querySelector('.pane.active')?.id)) nav('settings');
+    window.dispatchEvent(new Event('ts-access-change'));
+  }
+  // Install after all other navigation wrappers, before user interaction.
+  document.addEventListener('DOMContentLoaded', () => {
+    const previous = nav;
+    nav = function(id) {
+      if (restrictedPanes.has(id) && !window.tsHasFeature('core')) {
+        toast('Für diese Funktion benötigst du ein aktives Abonnement.', true);
+        return previous('settings');
+      }
+      return previous(id);
+    };
+    syncGate();
+  });
   function accessPresentation(e) {
     if (!e || typeof e.enforced !== 'boolean' || !Array.isArray(e.features)) return ['unknown','Abonnementstatus nicht verfügbar','Bitte aktualisiere den Status. Der Server prüft deine Berechtigungen weiterhin.'];
     if (!e.enforced) return ['test','Testbetrieb ohne aktive Tarifprüfung','Die Abonnementbeschränkungen sind serverseitig derzeit deaktiviert.'];
-    if (e.features.includes('core') && e.features.includes('advanced_video')) return ['active','Zugang aktiv','Deine regulären Funktionen sind freigeschaltet.'];
+    if (e.features.includes('core')) return ['active','Zugang aktiv',e.features.includes('camera_video') ? 'Deine Funktionen sind freigeschaltet.' : 'Starter ist aktiv. Direkte Videoaufnahme benötigt Pro oder Business.'];
     return ['blocked','Kein vollständiger Starter-Zugang','Für Uploads, Bearbeitung und neue Veröffentlichungen benötigst du ein aktives Abo. Eigene Originaldateien, Kontoverwaltung und Kündigung bleiben erreichbar.'];
   }
   function renderAccess(e) {
+    accessToken = auth; accessSnapshot = e; syncGate();
     const [state,title,message]=accessPresentation(e);
     const box=$o('starterAccessNotice'); if(!box)return;
     $o('starterAccessTitle').textContent=title;
     $o('starterAccessText').textContent=message;
-    box.hidden=state==='active';
+    box.hidden=state==='active' && e?.features?.includes('camera_video');
     box.dataset.accessState=state;
     const label=$o('starterBillingAccessLabel'); if(label)label.textContent=title;
   }
@@ -30,8 +64,8 @@
     renderAccess(null);
     accessForeground++;
     try {
-      const data=await api('/api/billing/overview');
-      if(auth===token && seq===accessSeq)renderAccess(data.entitlements);
+      const data=await api('/api/auth/entitlements',{cache:'no-store'});
+      if(auth===token && seq===accessSeq)renderAccess(data);
     } catch { if(auth===token && seq===accessSeq)renderAccess(null); }
     finally { accessForeground--; }
   }
@@ -65,8 +99,8 @@
     const timeout=setTimeout(()=>controller.abort(),15000);
     const current=()=>auth===token && seq===accessSeq && accessPoll===pending && !$o('appShell')?.hidden;
     try {
-      const data=await api('/api/billing/overview',{signal:controller.signal,cache:'no-store'});
-      if(current())renderAccess(data.entitlements);
+      const data=await api('/api/auth/entitlements',{signal:controller.signal,cache:'no-store'});
+      if(current())renderAccess(data);
     } catch { if(current())renderAccess(null); }
     finally { clearTimeout(timeout); if(accessPoll===pending)accessPoll=null; }
   }
@@ -281,7 +315,7 @@
     } finally { if (btn) btn.disabled = false; }
   }
   function init() {
-    setInterval(pollAccess,60000);
+    setInterval(pollAccess,15000);
     document.addEventListener('visibilitychange',pollAccess);
     window.addEventListener('focus',pollAccess);
     window.addEventListener('online',pollAccess);
@@ -320,6 +354,7 @@
       requestSeq++;
       accessSeq++;
       resetAccessPoll();
+      accessToken=null; accessSnapshot=null; syncGate();
       if($o('starterAccessNotice'))$o('starterAccessNotice').hidden=true;
       $o('v211Plans')?.replaceChildren();
       dismissedInSession = false;
