@@ -1,3 +1,8 @@
+## V21.81 – Entwurfsschutz
+- Warnung bei ungespeicherten Publisher-Änderungen vor Neuladen und Ersetzen eines Entwurfs.
+- Gleichzeitige Speicher- und Öffnungsvorgänge begrenzt; spätere Änderungen bleiben als ungespeichert erkennbar.
+- Kein automatisches Speichern und keine automatische Veröffentlichung.
+
 ## V21.80 – Mobile Dialoge
 
 - Mobile Dialoge auf dynamische Bildschirmhöhe und Sicherheitsabstände begrenzen; Eingaben und Schaltflächen innerhalb der Dialogbreite halten.

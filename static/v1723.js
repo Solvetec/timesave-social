@@ -1,6 +1,32 @@
 /* TimeSave Social V17.23 · Storage Diagnostics, Backup/Restore & Drafts */
 'use strict';
 let v1723ActiveDraftId = '';
+let v2181DraftOwner = null, v2181DraftBaseline = null, v2181DraftBusy = false;
+function v2181DraftSnapshot() {
+  const p = v1723CollectDraftPayload();
+  // Automatically selected default assets and refreshed media lists alone are not edits.
+  delete p.default_image; delete p.default_video;
+  return JSON.stringify([$('v1723DraftTitle')?.value || '', p]);
+}
+function v2181DraftEnter() {
+  if (v2181DraftOwner !== auth) {
+    v2181DraftOwner = auth; v2181DraftBaseline = null; v1723ActiveDraftId = '';
+  }
+  if (auth && v2181DraftBaseline === null) v2181DraftBaseline = v2181DraftSnapshot();
+}
+function v2181DraftClean(snapshot = v2181DraftSnapshot()) {
+  v2181DraftOwner = auth; v2181DraftBaseline = snapshot;
+}
+function v2181DraftDirty() {
+  return !!auth && v2181DraftOwner === auth && v2181DraftBaseline !== null && v2181DraftSnapshot() !== v2181DraftBaseline;
+}
+function v2181DraftMayReplace() {
+  if (v2181DraftBusy) { toast('Bitte den laufenden Entwurfsvorgang abschließen lassen.', true); return false; }
+  return !v2181DraftDirty() || confirm('Ungespeicherte Änderungen am Beitrag verwerfen?');
+}
+window.addEventListener('beforeunload', e => {
+  if (v2181DraftDirty() || (auth && v2181DraftBusy)) { e.preventDefault(); e.returnValue = ''; }
+});
 
 async function v1723LoadStorage() {
   if (!auth) return;
@@ -116,22 +142,30 @@ function v1723CollectDraftPayload() {
 }
 
 async function v1723SaveDraft(asNew = false) {
+  if (v2181DraftBusy) return;
+  v2181DraftEnter();
+  const owner = auth;
+  const snapshot = v2181DraftSnapshot();
   const titleInput = $('v1723DraftTitle');
   const title = (titleInput?.value || '').trim() || ('Entwurf ' + new Date().toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }));
   const payload = v1723CollectDraftPayload();
+  v2181DraftBusy = true;
   try {
     const isUpdate = !asNew && !!v1723ActiveDraftId;
     const res = isUpdate
       ? await json('/api/drafts/' + encodeURIComponent(v1723ActiveDraftId), { title, payload }, 'PUT')
       : await json('/api/drafts', { title, payload }, 'POST');
+    if (auth !== owner) return;
+    const unchanged = v2181DraftSnapshot() === snapshot;
     v1723ActiveDraftId = res.id;
-    if (titleInput) titleInput.value = res.title;
+    if (unchanged && titleInput) titleInput.value = res.title;
+    v2181DraftClean(unchanged ? v2181DraftSnapshot() : snapshot);
     if ($('v1723DraftSaved')) $('v1723DraftSaved').textContent = '✓ Entwurf „' + res.title + '“ gespeichert (' + new Date(res.updated_at).toLocaleTimeString('de-DE') + ').';
-    toast('Entwurf gespeichert.');
+    toast(unchanged ? 'Entwurf gespeichert.' : 'Entwurf gespeichert. Neuere Änderungen sind noch ungespeichert.');
     v1723LoadDrafts();
   } catch (e) {
     toast(e.message, true);
-  }
+  } finally { v2181DraftBusy = false; }
 }
 
 async function v1723LoadDrafts() {
@@ -153,28 +187,34 @@ async function v1723LoadDrafts() {
 }
 
 async function v1723OpenDraft(id) {
+  v2181DraftEnter();
+  if (!v2181DraftMayReplace()) return;
+  const owner = auth, snapshot = v2181DraftSnapshot();
+  v2181DraftBusy = true;
   try {
     const draft = await api('/api/drafts/' + encodeURIComponent(id));
+    if (auth !== owner || v2181DraftSnapshot() !== snapshot) return;
     const p = draft.payload || {};
     v1723ActiveDraftId = draft.id;
     if ($('v1723DraftTitle')) $('v1723DraftTitle').value = draft.title || '';
     if ($('v17Caption')) $('v17Caption').value = p.caption || '';
-    if ($('v17Due') && p.due_at) $('v17Due').value = p.due_at;
+    if ($('v17Due')) $('v17Due').value = p.due_at || v17DefaultDueValue();
     const radio = document.querySelector('input[name="v17SendMode"][value="' + (p.send_now ? 'now' : 'schedule') + '"]');
     if (radio) radio.checked = true;
     v17ToggleSchedule();
-    if (p.default_image) v17State.defaultImage = p.default_image;
-    if (p.default_video) v17State.defaultVideo = p.default_video;
+    v17State.defaultImage = p.default_image || '';
+    v17State.defaultVideo = p.default_video || '';
     if ($('v17YoutubePrivacy') && p.youtube_privacy) $('v17YoutubePrivacy').value = p.youtube_privacy;
     if ($('v17TikTokAigc')) $('v17TikTokAigc').checked = !!p.tiktok_aigc;
     if ($('v17TikTokConsent')) $('v17TikTokConsent').checked = false;
     v17State.targets = Array.isArray(p.targets) ? p.targets.map(t => ({ ...t })) : [];
     if ($('v1723DraftSaved')) $('v1723DraftSaved').textContent = '✎ Entwurf „' + draft.title + '“ geladen.';
     nav('publish');
+    v2181DraftClean();
     toast('Entwurf geladen.');
   } catch (e) {
     toast(e.message, true);
-  }
+  } finally { v2181DraftBusy = false; }
 }
 
 async function v1723DeleteDraft(id) {
@@ -190,6 +230,8 @@ async function v1723DeleteDraft(id) {
 }
 
 function v1723New() {
+  v2181DraftEnter();
+  if (!v2181DraftMayReplace()) return;
   v1723ActiveDraftId = '';
   if ($('v1723DraftTitle')) $('v1723DraftTitle').value = '';
   if ($('v17Caption')) $('v17Caption').value = '';
@@ -197,4 +239,5 @@ function v1723New() {
   v17State.targets = [];
   if ($('v1723DraftSaved')) $('v1723DraftSaved').textContent = 'Neuer leerer Entwurf gestartet.';
   nav('publish');
+  v2181DraftClean();
 }

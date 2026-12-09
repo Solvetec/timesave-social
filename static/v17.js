@@ -846,7 +846,7 @@ nav = function(id) {
   };
   if (titles[id]) $('pageTitle').textContent = titles[id];
   if (id === 'composer') { if (typeof v12RenderGallery === 'function') v12RenderGallery(); if (typeof renderTargets === 'function') renderTargets(); }
-  if (id === 'publish') { v17RenderAssets(); v17RenderProviders(); v17RenderSelectedTargets(); }
+  if (id === 'publish') { v17RenderAssets(); v17RenderProviders(); v17RenderSelectedTargets(); if (typeof v2181DraftEnter === 'function') v2181DraftEnter(); }
   if (id === 'mediaHub') { v17RenderHub(); if (typeof v1723LoadStorage === 'function') v1723LoadStorage(); }
   if (id === 'drafts' && typeof v1723LoadDrafts === 'function') v1723LoadDrafts();
   if (id === 'queue') v17RenderWeek();
