@@ -1,3 +1,7 @@
+## V22.09 – Videovorschau und Spulen
+
+Bei laufendem Seek bleibt nur das neueste Sprungziel vorgemerkt; schnelle Sprünge werden kumuliert. Zeitregler reagiert sofort, alte Medien und Sitzungen werden verworfen. Vorschauformat explizit proportional im Desktop- und Mobil-Layout. Keine neuen Render-Variablen.
+
 ## V22.08 – Kameravorschau und schlankes Deployment
 
 Kamerabild startet vor Mikrofonfreigabe; veraltete Wiedergabefehler werden unterdrückt. Canvas-Aufnahme begrenzt Zeichenvorgänge bei hoher Kamerabildrate auf ungefähr 30 FPS; bei Fehler beim Hinzufügen der Tonspur wird die Canvas-Videospur freigegeben. Tests werden separat ausgeliefert; keine Änderung an Render-Variablen oder Tarifen.

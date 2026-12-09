@@ -401,11 +401,10 @@ if (v177Vid) {
     if (typeof v1724ApplyPreviewTransform === 'function') v1724ApplyPreviewTransform();
   });
   v177Vid.addEventListener('timeupdate', () => {
-    if ($('v177ClockNow')) $('v177ClockNow').textContent = v177FmtClock(v177Vid.currentTime);
-    if ($('v177Scrubber') && !v177Scrubbing) $('v177Scrubber').value = String(v177Vid.currentTime);
+    if (!v177Scrubbing && v177PendingSeek === null && !v177SeekFrame) v177ShowPosition(v177Vid.currentTime);
     v177PaintOverlay();
   });
-  v177Vid.addEventListener('seeked', v177PaintOverlay);
+  v177Vid.addEventListener('seeked', () => { v177FlushSeek(); v177PaintOverlay(); });
   v177Vid.addEventListener('play', () => { v177PaintOverlay(); if ($('v177PlayPause')) $('v177PlayPause').textContent = '⏸ Pause'; });
   v177Vid.addEventListener('pause', () => { if ($('v177PlayPause')) $('v177PlayPause').textContent = '▶ Abspielen'; v177PaintOverlay(); });
 }
@@ -416,26 +415,43 @@ $('v177PlayPause')?.addEventListener('click', () => {
   else v177Vid.pause();
 });
 // A single transport path for slider, buttons and keyboard. Ignore stale sources.
-let v177SeekFrame = 0, v177Scrubbing = false;
+let v177SeekFrame = 0, v177Scrubbing = false, v177PendingSeek = null;
 function v177CancelSeek() {
-  cancelAnimationFrame(v177SeekFrame); v177SeekFrame = 0; v177Scrubbing = false;
+  cancelAnimationFrame(v177SeekFrame); v177SeekFrame = 0; v177Scrubbing = false; v177PendingSeek = null;
 }
 function v177CanSeek() {
   return !!(v177Vid && v177State.isVideo && !v177Vid.hidden &&
     v9LoadedSource && v9LoadedSource === $('v9VideoSource')?.value &&
     v9PreviewAuth === auth && Number.isFinite(v177Vid.duration) && v177Vid.duration > 0);
 }
+function v177ShowPosition(position) {
+  if ($('v177ClockNow')) $('v177ClockNow').textContent = v177FmtClock(position);
+  if ($('v177Scrubber')) $('v177Scrubber').value = String(position);
+}
+function v177FlushSeek() {
+  const pending = v177PendingSeek;
+  if (!pending) return;
+  if (!v177CanSeek() || pending.source !== v177Vid.currentSrc || pending.id !== v9LoadedSource || pending.session !== auth) { v177PendingSeek = null; return; }
+  if (v177Vid.seeking) return;
+  v177PendingSeek = null;
+  v177SeekTo(pending.position);
+}
 function v177SeekTo(target) {
   if (!v177CanSeek() || !Number.isFinite(target)) return false;
   const position = Math.min(v177Vid.duration, Math.max(0, target));
-  try { v177Vid.currentTime = position; } catch (_) { return false; }
-  if ($('v177ClockNow')) $('v177ClockNow').textContent = v177FmtClock(position);
-  if ($('v177Scrubber')) $('v177Scrubber').value = String(position);
+  if (v177Vid.seeking) {
+    v177PendingSeek = {position, source:v177Vid.currentSrc, id:v9LoadedSource, session:auth};
+  } else {
+    v177PendingSeek = null;
+    try { if (Math.abs(v177Vid.currentTime-position) > .001) v177Vid.currentTime = position; } catch (_) { return false; }
+  }
+  v177ShowPosition(position);
   return true;
 }
 function v177SeekBy(delta) {
   if (!v177CanSeek()) return false;
-  v177CancelSeek(); return v177SeekTo(v177Vid.currentTime + delta);
+  const base = v177PendingSeek?.position ?? v177Vid.currentTime;
+  v177CancelSeek(); return v177SeekTo(base + delta);
 }
 $('v177Back5')?.addEventListener('click', () => v177SeekBy(-5));
 $('v177Next5')?.addEventListener('click', () => v177SeekBy(5));
@@ -446,6 +462,7 @@ window.addEventListener('blur',v177CancelSeek);
 v177Vid?.addEventListener('emptied',v177CancelSeek);
 $('v177Scrubber')?.addEventListener('input', () => {
   const target = Number($('v177Scrubber').value);
+  v177ShowPosition(target);
   const source = v177Vid?.currentSrc, id = v9LoadedSource, session = auth;
   cancelAnimationFrame(v177SeekFrame);
   v177SeekFrame = requestAnimationFrame(() => {

@@ -3385,3 +3385,11 @@ html[data-theme="dark"] #storykit .v175-daybtn.selected{border-color:#d4b8ff!imp
 
 /* Official TimeSave Social artwork */
 .ts-official-logo{display:block;object-fit:contain;background:none!important; padding:0; border-radius:8px;flex-shrink:0;}
+
+/* V22.09: keep the actual preview box proportional, even in a narrow grid cell. */
+#videoStudio .v2137-stage #v9PreviewFrame {
+  min-width:0; height:auto; aspect-ratio:var(--preview-ratio, .5625);
+  width:min(100%,calc(var(--preview-height, 60dvh) * var(--preview-ratio, .5625)));
+  align-self:center; justify-self:center;
+}
+#videoStudio #v177Scrubber {touch-action:pan-y;}
