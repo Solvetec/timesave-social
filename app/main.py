@@ -2963,7 +2963,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.36',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.37',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -6121,8 +6121,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.36').strip()[:64],
-        'version': '22.36',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.37').strip()[:64],
+        'version': '22.37',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6846,11 +6846,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.36">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.37">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.36" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.37" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 
@@ -6960,6 +6960,8 @@ def v17_slide_frame(path, dims, text, color):
 _v183_jobs = {}
 _v183_lock = threading.Lock()
 _v183_tasks = set()
+from app.video_queue import VideoQueue
+_video_queue = VideoQueue(_v183_jobs, _v183_lock)
 
 
 def _v183_encode(req, sources, ffmpeg, out, progress):
@@ -7041,12 +7043,8 @@ async def v17_render_slideshow(req: V17Slideshow, user: dict = Depends(require_c
     try: ffmpeg=_find_ffmpeg()
     except RuntimeError as exc: raise HTTPException(503,str(exc)) from None
     job=uuid.uuid4().hex
-    with _v183_lock:
-        if any(x['status']=='running' for x in _v183_jobs.values()):
-            raise HTTPException(409,'Es wird bereits ein Video erstellt. Bitte warte, bis es fertig ist.')
-        while len(_v183_jobs)>=40: _v183_jobs.pop(next(iter(_v183_jobs)))
-        _v183_jobs[job]={'owner':user['id'],'status':'running','progress':1,'message':'Videoerstellung gestartet …'}
-    task=asyncio.create_task(asyncio.to_thread(_v183_worker,job,req,sources,ffmpeg,user['id']))
+    _video_queue.register(job, user['id'], 'Videoerstellung gestartet …')
+    task=asyncio.create_task(_video_queue.run(job, lambda: asyncio.to_thread(_v183_worker,job,req,sources,ffmpeg,user['id']), lambda: require_core(user)))
     _v183_tasks.add(task); task.add_done_callback(_v183_tasks.discard)
     return {'job_id':job}
 
@@ -7057,7 +7055,7 @@ def v183_slideshow_status(job: str,user: dict=Depends(current_user)):
         entry=_v183_jobs.get(job)
         if not entry or entry['owner']!=user['id']:
             raise HTTPException(404,'Videoauftrag nicht gefunden. Der Server wurde möglicherweise neu gestartet.')
-        return {k:v for k,v in entry.items() if k!='owner'}
+        return {k:v for k,v in entry.items() if k!='owner' and not k.startswith('_')}
 
 
 # V18.4: actual FFmpeg timestamps; no simulated render percentage.
@@ -7118,15 +7116,8 @@ async def _v184_edit_worker(job, req, user):
 async def v184_start_video_export(req: VideoStudioRequest, user: dict = Depends(require_advanced_video)):
     media_row(req.media_id, user['id'])
     job = req.export_request_id or uuid.uuid4().hex
-    with _v183_lock:
-        if job in _v183_jobs:
-            raise HTTPException(409, 'Exportkennung bereits verwendet. Bitte Auftragsstatus prüfen.')
-        if any(x['status']=='running' for x in _v183_jobs.values()):
-            raise HTTPException(409, 'Es läuft bereits ein Videoexport. Bitte warte, bis er fertig ist.')
-        while len(_v183_jobs)>=40:
-            _v183_jobs.pop(next(iter(_v183_jobs)))
-        _v183_jobs[job] = {'owner':user['id'], 'status':'running', 'progress':1, 'message':'Videoexport gestartet …'}
-    task = asyncio.create_task(_v184_edit_worker(job, req, user))
+    _video_queue.register(job, user['id'], 'Videoexport gestartet …')
+    task = asyncio.create_task(_video_queue.run(job, lambda: _v184_edit_worker(job, req, user), lambda: require_advanced_video(user)))
     _v183_tasks.add(task)
     task.add_done_callback(_v183_tasks.discard)
     return {'job_id':job}
@@ -7151,6 +7142,7 @@ app.include_router(_create_v19_router({
     '_v183_jobs': _v183_jobs,
     '_v183_lock': _v183_lock,
     '_v183_tasks': _v183_tasks,
+    '_video_queue': _video_queue,
     'get_user_pref': get_user_pref,
     'save_user_pref': save_user_pref,
     'setting': setting,

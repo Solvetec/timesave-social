@@ -1,3 +1,9 @@
+## V22.37 – Video-Warteschlange
+
+- Bis zu acht aktive Studioaufträge pro Webprozess, maximal einer je Benutzer; FIFO-Verarbeitung mit einem Arbeitsplatz.
+- Tarifprüfung erneut vor Arbeitsbeginn; abgeschlossene Historie wird begrenzt, aktive Aufträge bleiben erhalten.
+- Warteschlange bleibt im Arbeitsspeicher; Neustarts unterbrechen Aufträge.
+
 ## V22.36 – Systemüberwachung
 
 - Inhaberstatus zeigt Linux-cgroup-v2-RAM, CPU relativ zum Containerlimit und Prozess-RSS an.
