@@ -717,7 +717,9 @@ def tiktok_response(response):
         body=response.json()
     except ValueError:
         raise RuntimeError('TikTok: API-Antwort ist kein JSON.') from None
-    err=body.get('error') or {} if isinstance(body,dict) else {}
+    if not isinstance(body, dict):
+        raise RuntimeError('TikTok: Unerwartetes API-Antwortformat.')
+    err=body.get('error') or {}
     if not isinstance(err,dict):
         err={'code':str(err)}
     code=err.get('code','ok')
@@ -725,7 +727,7 @@ def tiktok_response(response):
         if str(code) == 'app_version_check_failed':
             raise RuntimeError('MANUAL: TikTok meldet eine veraltete App-Version oder blockiert den Foto-Direct-Post vor dem App-Audit (app_version_check_failed). Bitte TikTok-App auf dem Smartphone aktualisieren oder ein MP4-Video bzw. den Entwurf-Modus (TikTok-Inbox) verwenden.')
         label=err.get('message') or code or 'Anfrage abgelehnt'
-        raise RuntimeError(f'TikTok API HTTP {response.status_code}: {str(label)[:240]} ({str(code)[:80]})')
+        raise RuntimeError(f'TikTok API HTTP {response.status_code}: {instagram_safe_detail(label)} ({instagram_safe_detail(code)[:80]})')
     return body
 
 
@@ -788,14 +790,14 @@ def redact_error(r):
     # Provider error messages only; never persist raw Authorization headers or HTTP URL with tokens.
     try:
         obj = r.json()
-        error = obj.get('error') or {}
+        error = obj.get('error') or {} if isinstance(obj, dict) else {}
         if isinstance(error, dict):
             msg = error.get('message') or error.get('description') or 'API-Antwort nicht erfolgreich'
         else:
-            msg = str(error)
+            msg = (obj.get('error_description') or str(error)) if isinstance(obj, dict) else str(error)
     except ValueError:
         msg = 'API-Antwort nicht lesbar'
-    return f'API HTTP {r.status_code}: {msg[:450]}'
+    return f'API HTTP {r.status_code}: {instagram_safe_detail(msg)}'
 
 
 def require_ok(r):
@@ -805,7 +807,9 @@ def require_ok(r):
         obj = r.json()
     except ValueError:
         raise RuntimeError('Ungültige JSON-Antwort der Plattform')
-    if isinstance(obj, dict) and obj.get('error'):
+    if not isinstance(obj, dict):
+        raise RuntimeError('Unerwartetes JSON-Antwortformat der Plattform')
+    if obj.get('error'):
         raise RuntimeError(redact_error(r))
     return obj
 
@@ -1446,6 +1450,8 @@ def instagram_safe_detail(value) -> str:
     raw = str(value)
     raw = re.sub(r'https?://[^\s\"<>]+', '[URL ausgeblendet]', raw, flags=re.IGNORECASE)
     raw = re.sub(r'(?i)(access_token|app_secret|client_secret|signature|x-goog-signature)\s*[=:]\s*[^&\s\"<>]+', r'\1=[ausgeblendet]', raw)
+    raw = re.sub(r'(?i)\bBearer\s+[^\s,;\"<>]+', 'Bearer [ausgeblendet]', raw)
+    raw = re.sub(r'''(?i)(["']?(?:refresh_token|access_token|client_secret|app_secret|authorization)["']?\s*[:=]\s*)["']?[^\s,;\"'&<>]+''', r'\1[ausgeblendet]', raw)
     return raw[:230]
 
 
@@ -1708,10 +1714,12 @@ async def refresh_instagram_direct_accounts_auto():
         if instagram_direct_account(acc):
             try:
                 await instagram_direct_token(acc)
+            except (httpx.TimeoutException, httpx.NetworkError):
+                continue
             except Exception:
                 # Mark status, retain encrypted token, let user reauthorize.
                 with dbconn() as db:
-                    db.execute("UPDATE connections SET status='error',checked_at=? WHERE id=?", (now(),acc['id']))
+                    db.execute("UPDATE connections SET status='error',checked_at=? WHERE id=? AND access_enc=?", (now(),acc['id'],acc['access_enc']))
 
 
 async def publish_instagram(job, media, acc):
@@ -1826,7 +1834,11 @@ async def publish_instagram(job, media, acc):
 
 async def refresh_google(acc):
     if not acc.get('refresh_enc'):
-        return decrypt(acc['access_enc'])
+        token = decrypt(acc['access_enc'])
+        expiry = _parse_utc(acc.get('expires_at'))
+        if not token or (expiry and expiry <= datetime.now(timezone.utc)):
+            raise RuntimeError('YouTube-Sitzung abgelaufen. Bitte Google erneut verbinden.')
+        return token
     exp = acc.get('expires_at')
     exp_dt = _parse_utc(exp)
     if exp_dt and exp_dt > datetime.now(timezone.utc)+timedelta(minutes=3):
@@ -1836,11 +1848,19 @@ async def refresh_google(acc):
             'client_id':setting('google_client_id'),'client_secret':setting('google_client_secret'),
             'refresh_token':decrypt(acc['refresh_enc']),'grant_type':'refresh_token'})
     obj = require_ok(resp)
-    token=obj['access_token']
-    exp=(datetime.now(timezone.utc)+timedelta(seconds=obj.get('expires_in',3600))).isoformat()
+    token=obj.get('access_token')
+    try:
+        lifetime=int(obj.get('expires_in',3600))
+    except (ValueError, TypeError):
+        lifetime=0
+    if not token or lifetime <= 0:
+        raise RuntimeError('Google hat keine gültige Token-Erneuerung geliefert.')
+    exp=(datetime.now(timezone.utc)+timedelta(seconds=lifetime)).isoformat()
     with dbconn() as db:
-        db.execute('UPDATE connections SET access_enc=?, expires_at=?,checked_at=? WHERE id=?',
-                   (encrypt(token),exp,now(),acc['id']))
+        changed=db.execute('UPDATE connections SET access_enc=?, expires_at=?,checked_at=?,status=? WHERE id=? AND access_enc=? AND refresh_enc=?',
+                   (encrypt(token),exp,now(),'connected',acc['id'],acc['access_enc'],acc['refresh_enc']))
+        if not changed.rowcount:
+            raise RuntimeError('Google-Verbindung wurde zwischenzeitlich geändert. Bitte erneut prüfen.')
     return token
 
 
@@ -1895,14 +1915,20 @@ async def refresh_tiktok(acc):
         data=tiktok_response(await client.post('https://open.tiktokapis.com/v2/oauth/token/',data={
             'client_key':setting('tiktok_client_key'),'client_secret':setting('tiktok_client_secret'),
             'grant_type':'refresh_token','refresh_token':refresh}))
-    token=data['access_token']
+    token=data.get('access_token')
     new_refresh=data.get('refresh_token')
-    if not new_refresh:
-        raise RuntimeError('TikTok hat keinen gültigen neuen Refresh-Token geliefert.')
-    expiry=(datetime.now(timezone.utc)+timedelta(seconds=int(data.get('expires_in',7200)))).isoformat()
+    try:
+        lifetime=int(data.get('expires_in',7200))
+    except (ValueError, TypeError):
+        lifetime=0
+    if not token or not new_refresh or lifetime <= 0:
+        raise RuntimeError('TikTok hat keine gültige Token-Erneuerung geliefert.')
+    expiry=(datetime.now(timezone.utc)+timedelta(seconds=lifetime)).isoformat()
     with dbconn() as db:
-        db.execute('UPDATE connections SET access_enc=?,refresh_enc=?,expires_at=?,checked_at=?,status=? WHERE id=?',
-                   (encrypt(token),encrypt(new_refresh),expiry,now(),'connected',acc['id']))
+        changed=db.execute('UPDATE connections SET access_enc=?,refresh_enc=?,expires_at=?,checked_at=?,status=? WHERE id=? AND access_enc=? AND refresh_enc=?',
+                   (encrypt(token),encrypt(new_refresh),expiry,now(),'connected',acc['id'],acc['access_enc'],acc['refresh_enc']))
+        if not changed.rowcount:
+            raise RuntimeError('TikTok-Verbindung wurde zwischenzeitlich geändert. Bitte erneut prüfen.')
     return token
 
 
@@ -2218,14 +2244,16 @@ async def refresh_threads(acc: dict, force: bool = False) -> str:
     new_token = data.get('access_token')
     lifetime = int(data.get('expires_in') or 0)
     if not new_token or lifetime <= 0:
-        return token
+        raise RuntimeError('Threads hat keine gültige Token-Erneuerung geliefert.')
     new_expiry = (datetime.now(timezone.utc) + timedelta(seconds=lifetime)).isoformat()
     metadata['token_updated_at'] = now()
     with dbconn() as db:
-        db.execute(
-            'UPDATE connections SET access_enc=?,expires_at=?,metadata=?,checked_at=?,status=? WHERE id=?',
-            (encrypt(new_token), new_expiry, json.dumps(metadata), now(), 'connected', acc['id']),
+        changed=db.execute(
+            'UPDATE connections SET access_enc=?,expires_at=?,metadata=?,checked_at=?,status=? WHERE id=? AND access_enc=?',
+            (encrypt(new_token), new_expiry, json.dumps(metadata), now(), 'connected', acc['id'],acc['access_enc']),
         )
+        if not changed.rowcount:
+            raise RuntimeError('Threads-Verbindung wurde zwischenzeitlich geändert. Bitte erneut prüfen.')
     return new_token
 
 
@@ -2235,9 +2263,11 @@ async def refresh_threads_accounts_auto():
     for acc in rows:
         try:
             await refresh_threads(acc)
+        except (httpx.TimeoutException, httpx.NetworkError):
+            continue
         except Exception:
             with dbconn() as db:
-                db.execute("UPDATE connections SET status='error',checked_at=? WHERE id=?", (now(), acc['id']))
+                db.execute("UPDATE connections SET status='error',checked_at=? WHERE id=? AND access_enc=?", (now(), acc['id'],acc['access_enc']))
 
 
 async def publish_threads(job, media, acc):
@@ -2798,7 +2828,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.13',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.14',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -3367,6 +3397,8 @@ async def check_connection(ident:str, user: dict = Depends(require_core)):
                 raise RuntimeError('Keine Prüfung für diese Plattform')
         status='connected'
         message='Telegram: Bot, Kanal und Veröffentlichungsrechte bestätigt.' if prov=='telegram' else 'API-Antwort erfolgreich'
+    except (httpx.TimeoutException, httpx.NetworkError):
+        return {'ok':False, 'temporary':True, 'message':'Plattform vorübergehend nicht erreichbar. Bitte später erneut prüfen.'}
     except TelegramRetryLater as exc:
         # Temporary outage must not turn a previously connected account red.
         return {'ok':False, 'temporary':True, 'message':str(exc)}
@@ -5897,7 +5929,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '22.13',
+        'version': '22.14',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6488,11 +6520,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.13">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.14">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.13" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.14" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
     )
 
 

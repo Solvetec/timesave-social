@@ -1,3 +1,9 @@
+## V22.14 – Plattformverbindungen
+
+- Google-, TikTok- und Threads-Token-Erneuerungen prüfen Antwortdaten und schützen vor Überschreiben neuer Anmeldungen.
+- Temporäre Netzwerkfehler verändern bei Kontoprüfung und ausgewählter Wartung den gespeicherten Status nicht.
+- API-Fehlermeldungen bereinigen URLs und erkennbare Zugangsdaten. Keine neuen Render-Variablen.
+
 ## V22.13 – Systemrechte und Mandantentrennung
 
 - Globale Konfiguration, Cloud-Steuerung, Render-Telegram-Zugang und Datenbankdiagnose nur für Inhaber-Admins.
