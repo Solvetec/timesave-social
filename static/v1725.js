@@ -447,13 +447,31 @@ refresh = async function() {
   return res;
 };
 
-// V18.8: refresh only the queue, without disturbing edits elsewhere.
-let v188QueuePolling=false;
-setInterval(async()=>{
- if(v188QueuePolling || document.hidden || !$('queue')?.classList.contains('active') || !auth) return;
- v188QueuePolling=true;
- try { jobs=await api('/api/jobs'); renderJobs(); } catch(e) { /* next poll; no duplicate submission */ } finally {v188QueuePolling=false;}
-},3000);
+// V22.35: adaptive queue polling; keep active jobs responsive without
+// repeatedly fetching an idle archive or replacing unchanged controls.
+let v2235QueuePoll=null, v2235QueueNext=0;
+function v2235QueueVisible(){return !!auth && !document.hidden && navigator.onLine!==false && !$('appShell')?.hidden && $('queue')?.classList.contains('active');}
+async function v2235PollQueue(){
+ if(!v2235QueueVisible()) {v2235QueuePoll?.abort();v2235QueueNext=0;return;}
+ if(v2235QueuePoll || Date.now()<v2235QueueNext) return;
+ const controller=new AbortController(), session=auth, previous=jobs;
+ v2235QueuePoll=controller;
+ const timeout=setTimeout(()=>controller.abort(),12000);
+ let delay=15000;
+ try {
+  const next=await api('/api/jobs',{signal:controller.signal});
+  if(controller.signal.aborted || session!==auth || !v2235QueueVisible() || jobs!==previous) return;
+  if(!Array.isArray(next))throw Error('Ungültige Auftragsliste');
+  const active=next.some(j=>['processing','awaiting_confirmation'].includes(j.status) || (j.status==='scheduled' && Date.parse(j.due_at)<=Date.now()+30000));
+  delay=active?3000:15000;
+  if(JSON.stringify(previous)!==JSON.stringify(next)) {jobs=next;renderJobs();}
+ } catch(e) {delay=30000;}
+ finally {clearTimeout(timeout);if(v2235QueuePoll===controller){v2235QueuePoll=null;v2235QueueNext=v2235QueueVisible()?Date.now()+delay:0;}}
+}
+setInterval(v2235PollQueue,1000);
+for(const event of ['visibilitychange'])document.addEventListener(event,()=>{v2235QueueNext=0;v2235PollQueue();});
+window.addEventListener('online',()=>{v2235QueueNext=0;v2235PollQueue();});
+window.addEventListener('offline',()=>v2235QueuePoll?.abort());
 
 // V21.36: direct preview tools reuse the existing editor controls and state.
 (function v2137DirectTools(){

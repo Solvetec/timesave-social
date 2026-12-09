@@ -15,14 +15,14 @@
  const btn=(text,action)=>{const b=document.createElement('button');b.type='button';b.textContent=text;b.addEventListener('click',action);return b;};
  const kind=e=>e.mime.startsWith('video/')?'video':'image';
  function thumb(e,container){
-  const image=document.createElement('img');image.alt='';image.loading='lazy';container.append(image);
+  const image=document.createElement('img');image.alt='';image.loading='lazy';image.decoding='async';container.append(image);
   const signal=abort.signal;
   container.dataset.fallback=kind(e)==='video'?'▶':'▧';
   schedule(container,async()=>{
    if(signal.aborted)return;
    try{
     if(e.file && kind(e)==='video'){
-     const url=URL.createObjectURL(e.file);urls.push(url);
+     const url=URL.createObjectURL(e.file);
      const video=document.createElement('video');video.muted=true;video.playsInline=true;video.preload='metadata';
      await new Promise((resolve,reject)=>{
       const finish=()=>{clearTimeout(timer);signal.removeEventListener('abort',cancel);video.onseeked=video.onerror=video.onloadedmetadata=null;};
@@ -37,7 +37,7 @@
   });
  }
  function render(){
-  release();abort=new AbortController();if('IntersectionObserver' in window)observer=new IntersectionObserver(records=>{for(const r of records){if(!r.isIntersecting)continue;observer?.unobserve(r.target);if(r.target._previewJob)queue.push(r.target._previewJob);}drain();},{root:dlg,rootMargin:'100px'});const term=search.value.trim().toLocaleLowerCase('de');const matching=entries.filter(e=>(!filter.value||kind(e)===filter.value)&&(!term||e.path.toLocaleLowerCase('de').includes(term)));
+  release();abort=new AbortController();if('IntersectionObserver' in window)observer=new IntersectionObserver((records,source)=>{if(source!==observer)return;for(const r of records){if(!r.isIntersecting)continue;source.unobserve(r.target);const job=r.target._previewJob;if(job&&!job.signal.aborted)queue.push(job);delete r.target._previewJob;}drain();},{root:dlg,rootMargin:'100px'});const term=search.value.trim().toLocaleLowerCase('de');const matching=entries.filter(e=>(!filter.value||kind(e)===filter.value)&&(!term||e.path.toLocaleLowerCase('de').includes(term)));
   const prefix=folder?folder+'/':'';const direct=matching.filter(e=>e.path.startsWith(prefix));const folders=new Map(), files=[];
   for(const e of direct){const tail=e.path.slice(prefix.length), i=tail.indexOf('/');if(i>=0){const name=tail.slice(0,i);if(!folders.has(name))folders.set(name,[]);folders.get(name).push(e);}else files.push(e);}
   q('[data-path]').replaceChildren();if(folder)q('[data-path]').append(btn('← Zurück',()=>{folder=folder.split('/').slice(0,-1).join('/');limit=24;render();}));q('[data-path]').append(document.createTextNode(folder?' '+folder:'Übersicht'));

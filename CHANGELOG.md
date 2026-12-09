@@ -1,3 +1,10 @@
+## V22.35 – Browser und Mehrbenutzerbetrieb
+
+- Adaptive Kalenderabfragen: 3 Sekunden bei aktiven Aufträgen, 15 Sekunden im Leerlauf, 30 Sekunden nach Fehlern; keine Abfragen offline oder im Hintergrund.
+- Abbruch und Zeitlimit für Kalenderabfragen, Schutz vor veralteten Antworten und unnötigem Neurendern.
+- Medienauswahl: asynchrone Bilddekodierung, keine Ansammlung freigegebener lokaler Video-URLs, veraltete Observer-Rückmeldungen ignorieren.
+- Keine neuen Konfigurationsvariablen.
+
 ## V22.34 – Ressourcenverbrauch
 
 - Begrenzte parallele Bilddekodierung in Cloud-Workern.
