@@ -1,6 +1,6 @@
-## V21.87 – Starter-Verkaufsstart
+## V21.88 – Starter-Verkaufsstart
 
-Nur Starter ist buchbar. Für das Stripe-Sandbox-Kundenportal in Render `STRIPE_STARTER_PORTAL_CONFIGURATION` auf die ID (`bpc_...`) einer Portal-Konfiguration ohne Tarifwechsel setzen. Die bisherige Starter-Preis-ID bleibt bestehen. Ältere Hinweise zu Pro, Business, LinkedIn und Tarifwechsel gelten derzeit nicht für den Verkaufsstart.
+Nur Starter ist buchbar. Das Stripe-Sandbox-Kundenportal nutzt automatisch die aktive Standardkonfiguration. Tarif- und Mengenwechsel dort deaktivieren. `STRIPE_STARTER_PORTAL_CONFIGURATION` ist optional; eine explizite ID wird weiterhin geprüft. Die bisherige Starter-Preis-ID bleibt bestehen. Ältere Hinweise zu Pro, Business, LinkedIn und Tarifwechsel gelten derzeit nicht für den Verkaufsstart.
 
 ## V21.74 – Export-Abnahme
 

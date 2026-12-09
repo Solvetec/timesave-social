@@ -207,7 +207,7 @@ def install(app,current_user,dbconn):
             row=db.execute('SELECT session_id,plan_code FROM billing_stripe_pilot WHERE owner_id=?',(user['id'],)).fetchone()
             events=db.execute('SELECT event_type,payment_status,customer_id FROM billing_stripe_events WHERE owner_id=? ORDER BY event_created DESC,event_id DESC LIMIT 20',(user['id'],)).fetchall()
             refund_review=db.execute("SELECT 1 FROM billing_stripe_events r JOIN billing_stripe_events c ON c.customer_id=r.customer_id WHERE r.event_type='charge.refunded' AND c.owner_id=? AND c.session_id=? LIMIT 1",(user['id'],row['session_id'])).fetchone() if row else None
-        return {'enabled':True,'reserved':bool(row),'events':[{'type':r['event_type'],'status':r['payment_status']} for r in events],'portal_available':bool(row and identifier(row['session_id'],'cs_test_') and identifier(os.getenv('STRIPE_STARTER_PORTAL_CONFIGURATION','').strip(),'bpc_')),'refund_review':bool(refund_review),'entitlements_granted':access_code(dbconn,user['id'])!='none'}
+        return {'enabled':True,'reserved':bool(row),'events':[{'type':r['event_type'],'status':r['payment_status']} for r in events],'portal_available':bool(row and identifier(row['session_id'],'cs_test_')),'refund_review':bool(refund_review),'entitlements_granted':access_code(dbconn,user['id'])!='none'}
 
     @app.post('/api/billing/stripe/portal')
     def portal(user:dict=Depends(current_user)):
@@ -228,12 +228,20 @@ def install(app,current_user,dbconn):
                 if session.get('status')!='complete' or not identifier(customer,'cus_') or not identifier(session.get('subscription'),'sub_'):
                     raise HTTPException(409,'Der Stripe-Checkout ist noch nicht abgeschlossen.')
                 config_id=os.getenv('STRIPE_STARTER_PORTAL_CONFIGURATION','').strip()
-                if not identifier(config_id,'bpc_'):
-                    raise HTTPException(503,'Stripe-Portal benötigt eine Starter-Konfiguration ohne Tarifwechsel.')
-                cfg_response=client.get('https://api.stripe.com/v1/billing_portal/configurations/'+config_id,auth=(secret,''))
-                cfg_response.raise_for_status(); cfg=cfg_response.json()
-                if cfg.get('id')!=config_id or cfg.get('livemode') is not False or cfg.get('active') is not True or (cfg.get('features') or {}).get('subscription_update',{}).get('enabled') is not False:
-                    raise HTTPException(503,'Stripe-Portal-Konfiguration erlaubt möglicherweise Tarifwechsel.')
+                if config_id:
+                    if not identifier(config_id,'bpc_'):
+                        raise HTTPException(503,'Ungültige optionale Stripe-Portal-ID.')
+                    cfg_response=client.get('https://api.stripe.com/v1/billing_portal/configurations/'+config_id,auth=(secret,''))
+                    cfg_response.raise_for_status(); cfg=cfg_response.json()
+                else:
+                    cfg_response=client.get('https://api.stripe.com/v1/billing_portal/configurations',auth=(secret,''),params={'is_default':'true','active':'true','limit':2})
+                    cfg_response.raise_for_status(); listing=cfg_response.json()
+                    configs=listing.get('data')
+                    if not isinstance(configs,list) or len(configs)!=1 or listing.get('has_more') is not False or configs[0].get('is_default') is not True:
+                        raise HTTPException(503,'Keine eindeutige aktive Stripe-Standardkonfiguration gefunden.')
+                    cfg=configs[0]; config_id=cfg.get('id')
+                if not identifier(config_id,'bpc_') or cfg.get('id')!=config_id or cfg.get('livemode') is not False or cfg.get('active') is not True or (cfg.get('features') or {}).get('subscription_update',{}).get('enabled') is not False:
+                    raise HTTPException(503,'Bitte Tarif- und Mengenwechsel im Stripe-Kundenportal deaktivieren.')
                 r=client.post('https://api.stripe.com/v1/billing_portal/sessions',auth=(secret,''),data={'customer':customer,'return_url':base+'/','configuration':config_id})
                 r.raise_for_status(); result=r.json(); url=result['url']; p=urlsplit(url)
                 if result.get('livemode') is not False or p.scheme!='https' or p.hostname!='billing.stripe.com': raise ValueError()

@@ -136,7 +136,7 @@ class StripeEventsTests(unittest.TestCase):
             cfg={'id':'bpc_test','livemode':False,'active':True,'features':{'subscription_update':{'enabled':False}}}
             from unittest.mock import MagicMock
             def response_for(url,**kwargs):
-                response=MagicMock(); response.json.return_value=cfg if '/configurations/' in url else session
+                response=MagicMock(); response.json.return_value=({'data':[cfg],'has_more':False} if url.endswith('/configurations') else cfg if '/configurations/' in url else session)
                 return response
             c.get.side_effect=response_for
             c.post.return_value.json.return_value={'livemode':False,'url':'https://billing.stripe.com/test'}
@@ -150,4 +150,16 @@ class StripeEventsTests(unittest.TestCase):
             cfg['features']['subscription_update']['enabled']=True
             with self.assertRaises(HTTPException): ep(user)
             c.post.assert_called_once()
+            with patch.dict('os.environ',{'STRIPE_STARTER_PORTAL_CONFIGURATION':''}):
+                cfg['features']['subscription_update']['enabled']=False
+                cfg['is_default']=True
+                c.post.reset_mock()
+                self.assertEqual(ep(user)['url'],'https://billing.stripe.com/test')
+                self.assertEqual(c.post.call_args.kwargs['data']['configuration'],'bpc_test')
+                cfg['is_default']=False
+                with self.assertRaises(HTTPException): ep(user)
+                cfg['is_default']=True
+                cfg['features']['subscription_update']['enabled']=True
+                with self.assertRaises(HTTPException): ep(user)
+                c.post.assert_called_once()
         db.close()

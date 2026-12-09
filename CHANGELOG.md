@@ -1,3 +1,9 @@
+## V21.88 – Stripe-Standardportal
+
+- Automatische Ermittlung der aktiven Standardkonfiguration ohne zusätzliche Render-Variable.
+- Explizite Portal-ID bleibt optional; Tarifwechsel bleiben gesperrt und Konfiguration wird vor jeder Portalsitzung geprüft.
+- Sandbox bleibt aktiv; keine Änderung an Preisen oder Webhooks.
+
 ## V21.87 – Starter Edition
 
 - Starter als einziger buchbarer Tarif; reguläre Funktionen inklusive erweiterter Videobearbeitung.
