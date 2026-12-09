@@ -1,3 +1,8 @@
+## V22.46 – Regression und Warteschlangensicherheit
+- Wartende Studioaufträge prüfen vor Start erneut Sitzung, Kontostatus und Tarif.
+- Historische Testfixtures an aktuelle Tabellen, Pflichtabo und Studio-Journal angepasst.
+- Keine neuen Environment-Variablen.
+
 ## V22.45 – OAuth-Sicherheit
 - OAuth-State atomar per DELETE RETURNING konsumiert, um parallele Wiederverwendung zu verhindern.
 - Lokale API-Sicherheitsprüfung mit getrennten Konten und 24 parallelen State-Zugriffen bestanden.
