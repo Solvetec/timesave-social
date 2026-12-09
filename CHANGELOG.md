@@ -1,3 +1,9 @@
+## V22.34 – Ressourcenverbrauch
+
+- Begrenzte parallele Bilddekodierung in Cloud-Workern.
+- TikTok-Fotoimport in Worker-Thread; frühere Verkleinerung vor EXIF und Farbkonvertierung.
+- Keine neuen Konfigurationsvariablen.
+
 ## V22.33 – Plattformübergreifende Statusprüfung
 
 - Faire Statusabfragen für TikTok und Facebook nach letzter Abfrage, einschließlich NULL-Werten.

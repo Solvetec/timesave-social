@@ -23,6 +23,7 @@ import subprocess
 import sqlite3
 import uuid
 from contextlib import asynccontextmanager, contextmanager
+from functools import wraps
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 import re
@@ -146,6 +147,17 @@ else:
     KEY_BYTES = KEY_FILE.read_bytes()
     CIPHER = Fernet(KEY_BYTES)
 _FFMPEG_SEM = threading.Semaphore(1 if CLOUD_MODE else 2)
+_IMAGE_SEM = threading.BoundedSemaphore(1 if CLOUD_MODE else 2)
+
+
+def _limit_image_work(fn):
+    """Bound concurrent image decoding in the small cloud worker."""
+    @wraps(fn)
+    def bounded(*args, **kwargs):
+        with _IMAGE_SEM:
+            return fn(*args, **kwargs)
+    return bounded
+
 _PROCESS_DUE_LOCK = asyncio.Lock()
 _PUBLISH_WAKE = asyncio.Event()
 _PUBLISH_PROGRESS = {}
@@ -183,7 +195,7 @@ def _ffmpeg_filter_args() -> list[str]:
 
 
 def _run_ffmpeg(cmd: list[str], *, timeout: int, **kwargs):
-    # Cap concurrent FFmpeg invocations to avoid RAM exhaustion (especially on Render Free).
+    # Cap concurrent FFmpeg invocations to avoid RAM exhaustion on small workers.
     with _FFMPEG_SEM:
         return subprocess.run(cmd, timeout=timeout, **kwargs)
 
@@ -917,6 +929,7 @@ def gcs_client():
 # Originals stay unchanged, so Facebook, Telegram, the media library and the
 # Kreativstudio continue using the same source. The approved JPEG derivatives
 # can be served directly over a signed HTTPS URL; Google Cloud is OPTIONAL.
+@_limit_image_work
 def instagram_ready_jpeg(media: dict, instagram_format: str) -> Path:
     """Return cached Instagram JPEG; story=9:16, post=Instagram-safe ratio.
 
@@ -1010,7 +1023,7 @@ def gcs_upload_media(media, instagram_format=None):
             # Backwards compatible legacy image-sync route.
             path = MEDIA / media['filename']
             if media['mime'] == 'image/png':
-                with Image.open(path) as picture:
+                with _IMAGE_SEM, Image.open(path) as picture:
                     image = ImageOps.exif_transpose(picture).convert('RGB')
                     buffer = BytesIO()
                     image.save(buffer,format='JPEG',quality=90,optimize=True)
@@ -1278,6 +1291,7 @@ async def publish_telegram(job, media, acc):
 TELEGRAM_BOT_API = 'https://api.telegram.org/bot'
 
 
+@_limit_image_work
 def telegram_story_photo(path):
     """Encode an 1080x1920 JPEG (< 10MB) while keeping whole source visible."""
     with Image.open(path) as opened:
@@ -2948,7 +2962,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.33',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.34',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -4397,7 +4411,7 @@ def media_thumbnail(ident:str, user: dict = Depends(current_user)):
         if not thumbnail.is_file() or thumbnail.stat().st_size == 0 or thumbnail.stat().st_mtime_ns < source_path.stat().st_mtime_ns:
             try:
                 if item['mime'] in ('image/png','image/jpeg'):
-                    with Image.open(source_path) as picture:
+                    with _IMAGE_SEM, Image.open(source_path) as picture:
                         picture.thumbnail((520,700), Image.Resampling.LANCZOS)
                         frame=ImageOps.exif_transpose(picture)
                         frame.thumbnail((260,350), Image.Resampling.LANCZOS)
@@ -4509,6 +4523,7 @@ def _verify_import_video(path: Path):
     _video_duration_seconds(path, _find_ffmpeg('Videoprüfung benötigt FFmpeg.'))
 
 
+@_limit_image_work
 def _prepare_import_image(staged: Path, mime: str) -> Path:
     """Validate and convert in a worker, not on the publication event loop."""
     try:
@@ -4637,6 +4652,7 @@ async def upload_media(file: UploadFile = File(...),
 
 # V17.4 – dedicated TikTok photo preparation, without changing existing originals.
 # TikTok requires photo URLs (not FILE_UPLOAD); preparing a photo does not post it.
+@_limit_image_work
 def _tiktok_photo_jpeg(raw: bytes) -> bytes:
     if not raw or len(raw) > MAX_IMAGE:
         raise HTTPException(413, 'TikTok-Foto darf höchstens 15 MB groß sein.')
@@ -4644,7 +4660,7 @@ def _tiktok_photo_jpeg(raw: bytes) -> bytes:
         with Image.open(BytesIO(raw)) as im:
             if im.format not in {'JPEG', 'PNG'} or im.width * im.height > 50_000_000:
                 raise ValueError('Ungültiges Bildformat oder zu hohe Auflösung')
-            im.load()
+            im.thumbnail((1920, 1920), Image.Resampling.LANCZOS)
             im = ImageOps.exif_transpose(im)
             # Transparente PNGs erhalten einen weißen Hintergrund; EXIF is removed.
             if im.mode in ('RGBA', 'LA') or (im.mode == 'P' and 'transparency' in im.info):
@@ -4693,7 +4709,7 @@ async def import_tiktok_photo(file: UploadFile = File(...), user: dict = Depends
     if file.content_type not in {'image/jpeg', 'image/jpg', 'image/png'}:
         raise HTTPException(400, 'Für die TikTok-Bilderreihe nur JPG oder PNG auswählen.')
     raw = await file.read(MAX_IMAGE + 1)
-    return _save_tiktok_photo_jpeg(raw, file.filename, owner_id=user['id'])
+    return await asyncio.to_thread(_save_tiktok_photo_jpeg, raw, file.filename, owner_id=user['id'])
 
 
 @app.post('/api/tiktok/photos/prepare/{ident}')
@@ -5418,7 +5434,7 @@ def design_image(req:DesignRequest, user: dict = Depends(require_core)):
     src_path=MEDIA/source['filename']
     if not src_path.is_file():
         raise HTTPException(404,'Originalbild fehlt auf dem Datenträger.')
-    with Image.open(src_path) as image:
+    with _IMAGE_SEM, Image.open(src_path) as image:
         image=ImageOps.fit(ImageOps.exif_transpose(image).convert('RGB'),(1080,1920),Image.Resampling.LANCZOS)
     if req.overlay_text.strip():
         draw=ImageDraw.Draw(image,'RGBA')
@@ -6103,8 +6119,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.33').strip()[:64],
-        'version': '22.33',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.34').strip()[:64],
+        'version': '22.34',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6828,11 +6844,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.33">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.34">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.33" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.34" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 
@@ -6898,6 +6914,7 @@ class V17Slideshow(BaseModel):
     color: str = Field('natural', pattern='^(natural|warm|cool|mono)$')
 
 
+@_limit_image_work
 def v17_slide_frame(path, dims, text, color):
     with Image.open(path) as opened:
         image = ImageOps.exif_transpose(opened).convert('RGB')
