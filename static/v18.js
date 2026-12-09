@@ -148,6 +148,9 @@ async function v18SyncCurrentUser() {
   const me = await api('/api/auth/me');
   v18CurrentUser = me;
   const isAdmin = me.role === 'admin';
+  const isOwner = isAdmin && me.id === 'owner';
+  if (!isOwner) $('v195DbStatusCard')?.remove();
+  else window.v2213InitDbStatusCard?.();
   const name = me.display_name || 'Benutzer';
   if ($('v18UserAvatar')) $('v18UserAvatar').textContent = name.trim().charAt(0).toUpperCase() || 'U';
   if ($('v18UserName')) $('v18UserName').textContent = name;
@@ -158,10 +161,10 @@ async function v18SyncCurrentUser() {
     $('v18ProfileInfo').textContent = 'Angemeldet als ' + name + ' (' + me.email + ') · Rolle: ' + (isAdmin ? 'Administrator' : 'Mitglied') + '. Dein Arbeitsbereich (Medien, Entwürfe, Konten, Planung) ist vollständig isoliert.';
   }
   if ($('v18PasswordBox')) $('v18PasswordBox').hidden = me.auth_type !== 'session';
-  document.querySelectorAll('.v18-admin-only').forEach(el => { el.hidden = !isAdmin || (el.id === 'v18UsersCard' && me.id !== 'owner'); });
+  document.querySelectorAll('.v18-admin-only').forEach(el => { el.hidden = !isOwner; });
   // Hide admin-only Telegram Render-ENV button & Backup/Restore controls for regular members
   const envBtn = document.querySelector('button[onclick="v1722ConnectTelegramEnv()"]');
-  if (envBtn?.parentElement) envBtn.parentElement.hidden = !isAdmin;
+  if (envBtn?.parentElement) envBtn.parentElement.hidden = !isOwner;
   const backupBtn = document.querySelector('button[onclick="v1723Backup()"]');
   if (backupBtn) backupBtn.hidden = !(me.id === 'owner' && me.auth_type === 'admin_token');
   const restoreBox = document.querySelector('.v1723-restore');
@@ -213,6 +216,7 @@ v1725Logout = async function() {
     try { await fetch('/api/auth/logout', { method: 'POST', headers: { 'X-Admin-Token': auth } }); } catch {}
   }
   v18CurrentUser = null;
+  $('v195DbStatusCard')?.remove();
   v18PrevLogout();
 };
 
@@ -222,7 +226,7 @@ loadConfig = async function() {
   if (!v18CurrentUser) {
     try { await v18SyncCurrentUser(); } catch {}
   }
-  if (v18CurrentUser?.role !== 'admin') return;
+  if (v18CurrentUser?.role !== 'admin' || v18CurrentUser?.id !== 'owner') return;
   await v18PrevLoadConfig();
   await v18LoadUsers();
 };

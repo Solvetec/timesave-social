@@ -39,7 +39,8 @@
   // ------------------------------------------------------------------
   async function initDbStatusCard() {
     const storageBox = document.querySelector('#mediaHub .v1723-storage');
-    if (!storageBox || byId('v195DbStatusCard')) return;
+    if (!storageBox || byId('v195DbStatusCard') || !auth || typeof v18CurrentUser === 'undefined' || v18CurrentUser?.id !== 'owner' || v18CurrentUser?.role !== 'admin') return;
+    const session = auth;
 
     const card = document.createElement('div');
     card.id = 'v195DbStatusCard';
@@ -49,6 +50,7 @@
 
     try {
       const info = await v195Api('/api/v19/system/db-status');
+      if (auth !== session || !card.isConnected) return;
       const dbBadge = info.is_postgres
         ? '<span class="v19-badge ok">✓ Datenbank: PostgreSQL aktiv</span>'
         : '<span class="v19-badge warn">ℹ Datenbank: SQLite (lokale Datei)</span>';
@@ -462,6 +464,8 @@
       }
     });
   }
+
+  window.v2213InitDbStatusCard = initDbStatusCard;
 
   function bootV195() {
     initVideoStudioV195();

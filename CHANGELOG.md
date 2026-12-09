@@ -1,3 +1,10 @@
+## V22.13 – Systemrechte und Mandantentrennung
+
+- Globale Konfiguration, Cloud-Steuerung, Render-Telegram-Zugang und Datenbankdiagnose nur für Inhaber-Admins.
+- Cloud-Medienvorbereitung auf eigene Dateien beschränkt; globale Diagnose nur für Inhaber.
+- Videovorschau für Inhaber-E-Mail-Sitzungen korrigiert, ohne die bestehende Sitzungsprüfung zu umgehen.
+- Oberfläche an die Inhaberrechte angepasst; Tariflogik unverändert.
+
 ## V22.12 – Responsive Veröffentlichung
 
 Flexible Plattform- und Zielkarten, größere Touch-Flächen, umbruchfähige Dateinamen und Schaltflächen, begrenzter scrollbarer Bestätigungsdialog und zugängliche Beschriftungen. Keine neuen Render-Variablen.

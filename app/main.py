@@ -629,6 +629,12 @@ def require_admin(user: dict = Depends(current_user)) -> dict:
     return user
 
 
+def require_owner(user: dict = Depends(require_admin)) -> dict:
+    if user.get('id') != 'owner':
+        raise HTTPException(403, 'Diese Systemeinstellung ist dem Inhaber vorbehalten.')
+    return user
+
+
 # Backwards-compatible alias for any external reference
 guard = current_user
 
@@ -2792,7 +2798,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.12',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.13',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -2819,7 +2825,7 @@ app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')
 async def home():
     return FileResponse(ROOT/'static'/'index.html')
 
-@app.get('/api/config', dependencies=[Depends(require_admin)])
+@app.get('/api/config', dependencies=[Depends(require_owner)])
 def get_config():
     return {key:{'configured':bool(setting(key)),
                  'value':'' if key in SECRET_FIELDS else setting(key),
@@ -2829,7 +2835,7 @@ def get_config():
 class SaveConfig(BaseModel):
     values: dict[str,str]
 
-@app.post('/api/config',dependencies=[Depends(require_admin)])
+@app.post('/api/config',dependencies=[Depends(require_owner)])
 def put_config(req:SaveConfig):
     for key,value in req.values.items():
         if key not in SETTINGS_ALLOWED:
@@ -2857,14 +2863,14 @@ def put_config(req:SaveConfig):
         save_setting(key,value)
     return {'ok':True}
 
-@app.post('/api/cloud/check',dependencies=[Depends(require_admin)])
+@app.post('/api/cloud/check',dependencies=[Depends(require_owner)])
 async def cloud_check():
     return await asyncio.to_thread(gcs_diagnostic)
 
 
-@app.post('/api/cloud/media/{ident}/prepare',dependencies=[Depends(require_admin)])
-async def cloud_media_prepare(ident:str):
-    media = media_row(ident)
+@app.post('/api/cloud/media/{ident}/prepare',dependencies=[Depends(require_owner)])
+async def cloud_media_prepare(ident:str, user: dict = Depends(require_owner)):
+    media = media_row(ident, user['id'])
     if media['mime'] not in ('image/jpeg', 'image/png'):
         raise HTTPException(400, 'Bitte ein JPG- oder PNG-Bild auswählen.')
     try:
@@ -3425,7 +3431,7 @@ async def telegram_health(user: dict = Depends(require_core)):
 # Never return TELEGRAM_BOT_TOKEN to the browser or put it into a public URL.
 @app.get('/api/telegram/env/status')
 def telegram_env_status(user: dict = Depends(current_user)):
-    if user.get('role') != 'admin':
+    if user.get('role') != 'admin' or user.get('id') != 'owner':
         return {'ready': False, 'bot_configured': False, 'channel_configured': False, 'business_configured': False, 'message': ''}
     token=os.getenv('TELEGRAM_BOT_TOKEN','').strip()
     channel=os.getenv('TELEGRAM_CHANNEL_ID','').strip()
@@ -3437,7 +3443,7 @@ def telegram_env_status(user: dict = Depends(current_user)):
 
 
 @app.post('/api/telegram/env/connect')
-async def telegram_env_connect(user: dict = Depends(require_admin)):
+async def telegram_env_connect(user: dict = Depends(require_owner)):
     """Re-create channel and optional Business profile from environment secrets.
 
     Validates ALL configured destinations before any database write so a wrong
@@ -5017,9 +5023,10 @@ def media_preview_stream(ident: str, ticket: str):
     direct_owner = owner == 'owner' and bool(ADMIN_TOKEN) and secrets.compare_digest(session_hash, _admin_session_owner())
     if not direct_owner:
         with dbconn() as db:
+            row = None
             if owner == 'owner' and ADMIN_TOKEN:
                 row = db.execute('SELECT expires_at FROM user_sessions WHERE token_hash=? AND user_id=?', (session_hash, _admin_session_owner())).fetchone()
-            else:
+            if not row:
                 row = db.execute('SELECT s.expires_at FROM user_sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.user_id=? AND u.active=1', (session_hash, owner)).fetchone()
         if not row or (_parse_utc(row['expires_at']) or datetime.min.replace(tzinfo=timezone.utc)) <= datetime.now(timezone.utc):
             raise HTTPException(403, 'Anmeldung beendet. Bitte Videovorschau erneut öffnen.')
@@ -5826,8 +5833,9 @@ class CloudPublishSetting(BaseModel):
 
 @app.get('/api/cloud/runtime')
 def api_cloud_runtime(user: dict = Depends(current_user)):
-    result = cloud_runtime_status(owner_id=None if user.get('role') == 'admin' else user['id'])
-    if user.get('role') == 'admin':
+    is_owner = user.get('role') == 'admin' and user.get('id') == 'owner'
+    result = cloud_runtime_status(owner_id=None if is_owner else user['id'])
+    if is_owner:
         result['scheduler_diagnostics'] = scheduler_diagnostics()
         try:
             disk = shutil.disk_usage(DATA)
@@ -5837,7 +5845,7 @@ def api_cloud_runtime(user: dict = Depends(current_user)):
     return result
 
 
-@app.post('/api/cloud/publishing',dependencies=[Depends(require_admin)])
+@app.post('/api/cloud/publishing',dependencies=[Depends(require_owner)])
 def api_cloud_publishing(req:CloudPublishSetting):
     if not CLOUD_MODE:
         raise HTTPException(409,'Nur im Cloud-Betrieb verfügbar.')
@@ -5889,7 +5897,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '22.12',
+        'version': '22.13',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6480,11 +6488,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.12">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.13">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.12" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.13" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
     )
 
 
@@ -6762,6 +6770,7 @@ from app.v19_routes import create_v19_router as _create_v19_router
 app.include_router(_create_v19_router({
     'current_user': current_user,
     'require_core': require_core,
+    'require_owner': require_owner,
     'require_advanced_video': require_advanced_video,
     'media_row': media_row,
     'dbconn': dbconn,

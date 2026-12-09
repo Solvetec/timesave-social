@@ -133,6 +133,7 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
 
     current_user = deps['current_user']
     require_core = deps.get('require_core', current_user)
+    require_owner = deps['require_owner']
     require_advanced_video = deps.get('require_advanced_video', current_user)
     media_row = deps['media_row']
     dbconn = deps['dbconn']
@@ -698,7 +699,7 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
     # 5. V19.5: Speicher- & Datenbank-Status (SQLite vs. PostgreSQL + Fernet-Key-Hilfe)
     # ------------------------------------------------------------------
     @router.get('/system/db-status')
-    def v195_db_status(user: dict = Depends(current_user)):
+    def v195_db_status(user: dict = Depends(require_owner)):
         from cryptography.fernet import Fernet
         persistent = (os.getenv('TIMESAVE_PERSISTENT_STORAGE') or os.getenv('STORYPILOT_PERSISTENT_STORAGE') or '0').strip() in ('1', 'true', 'yes')
         enc_set = bool((os.getenv('TIMESAVE_ENCRYPTION_KEY') or os.getenv('STORYPILOT_ENCRYPTION_KEY') or '').strip())
