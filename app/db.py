@@ -263,10 +263,11 @@ def open_db(sqlite_path: Path):
         try:
             yield proxy
             proxy.commit()
-        except Exception:
+        except BaseException:
+            # Cancellation must never return a connection with an open transaction.
             try:
                 proxy.rollback()
-            except Exception:
+            except BaseException:
                 broken = True
             raise
         finally:
@@ -286,7 +287,7 @@ def open_db(sqlite_path: Path):
         try:
             yield conn
             conn.commit()
-        except Exception:
+        except BaseException:
             conn.rollback()
             raise
         finally:

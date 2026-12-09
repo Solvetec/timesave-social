@@ -1,3 +1,9 @@
+## V22.39 – Datenbankoptimierung
+
+- Sieben zusätzliche Indizes für Scheduler, Statusabfragen, Medienreferenzen und Sitzungsbereinigung. Automatische Anlage beim Start; keine Datenlöschung.
+- Transaktionsrollback auch bei Abbruch außerhalb gewöhnlicher Exceptions; beschädigte PostgreSQL-Verbindungen werden verworfen.
+- Keine neuen Environment-Variablen. Indexaufbau kann beim ersten Start bestehende Tabellen kurz belasten. Live-Neon- und Lasttests offen.
+
 ## V22.38 – Faire Medienimporte
 
 - Gemeinsame Importbegrenzung für reguläre Medienimporte und TikTok-Fotoimporte/-vorbereitung: ein Import je Kunde, zwei insgesamt im Cloud-Prozess (lokal vier).
