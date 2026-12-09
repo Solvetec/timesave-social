@@ -1,3 +1,10 @@
+## V22.43 – Betriebswartung
+
+- Lokale Bereinigung läuft auch bei pausierter Veröffentlichung; externe Token-Erneuerung bleibt pausiert.
+- Fehler im Veröffentlichungszyklus blockieren die Wartung nicht.
+- Abgelaufene Wiederherstellungscodes und unbestätigte E-Mail-Codes werden regelmäßig entfernt; bestätigte Adressen bleiben erhalten.
+- Keine neue Environment-Variable.
+
 ## V22.42 – Dauerhafter Studio-Auftragsstatus
 
 - Auftragskennung, Eigentümer, Status und Ergebnis-IDs in PostgreSQL/SQLite; sieben Tage Aufbewahrung.
