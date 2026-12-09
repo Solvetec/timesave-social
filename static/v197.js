@@ -325,7 +325,8 @@
 
     const ratio = getOutputDimensions(camState.aspect).ratio;
     frameBox.style.aspectRatio = String(ratio);
-    frameBox.style.maxWidth = Math.min(720, 640 * ratio) + 'px';
+    frameBox.style.setProperty('--camera-ratio', String(ratio));
+    frameBox.style.maxWidth = (window.innerWidth >= 1200 ? Math.min(1000, 800 * ratio) : Math.min(720, 640 * ratio)) + 'px';
     frameBox.style.maxHeight = 'none';
     frameBox.style.margin = '0 auto';
     if (vid) {

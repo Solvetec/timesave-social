@@ -1,3 +1,9 @@
+## V21.97 – Studio-Arbeitsfläche
+
+- Desktop ab 1200 px: größere Vorschau, Werkzeugleiste oberhalb und geöffnetes Werkzeugpanel neben dem Video. Mobile Anordnung bleibt erhalten.
+- Kameravorschau und Aufnahmezeit auf Desktop größer; kompaktere Optionen weiterhin im Sucher.
+- Größere Zeitleisten-Bedienelemente, klarere Bezeichnungen für Einpassen/Ausfüllen, lesbarere Medienkarten. Keine Änderung der Exportgeometrie oder Tarife.
+
 ## V21.96 – Exportstatus und Wiederherstellung
 
 - Gemeinsame Videoexport-Sperre auch im erweiterten Editor. Bekannte Aufträge nach temporären Statusfehlern weiter abfragen statt erneut starten.

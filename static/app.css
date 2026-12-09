@@ -3349,3 +3349,36 @@ html[data-theme="dark"] #storykit .v175-daybtn.selected{border-color:#d4b8ff!imp
 /* V21.94: low-resolution background, behind original media and text. */
 #v2194BlurCanvas{position:absolute;left:50%;top:50%;object-fit:cover;pointer-events:none;}
 #v2194BlurCanvas[hidden]{display:none!important;}
+
+/* V21.97 – desktop workspace, without changing the mobile viewfinder. */
+@media (min-width:1200px) {
+  #videoStudio .v2137-stage,#videoStudio .v2137-stage.v2137-open {
+    --preview-height: min(68dvh,720px); width:100%; display:grid;
+    grid-template-columns:minmax(0,1fr); gap:12px; padding:12px; box-sizing:border-box;
+    align-items:start; justify-items:center;
+  }
+  #videoStudio .v2137-stage.v2137-open {grid-template-columns:minmax(0,1.35fr) minmax(280px,1fr);}
+  #videoStudio .v2137-stage .video-preview-frame {grid-column:1;grid-row:2;align-self:start;}
+  #videoStudio .v2137-stage .v2136-rail,#videoStudio .v2137-stage:not(.v2137-open) .v2136-rail {
+    position:relative;inset:auto;grid-column:1/-1;grid-row:1;width:100%;padding:0;gap:8px;
+  }
+  #videoStudio .v2136-rail button {font-size:13px;min-height:50px;padding:5px;}
+  #videoStudio .v2137-stage .v2137-sheet {grid-column:2;grid-row:2;max-height:min(68dvh,720px);width:100%;box-sizing:border-box;border-radius:12px;padding:0 12px 12px;}
+  #videoStudio .v2137-sheet label {font-size:14px;}
+  #videoStudio .v2137-stage #v2137Restore {position:relative;inset:auto;grid-column:1/-1;grid-row:1;justify-self:end;}
+  #videoStudio .v2137-stage #v9VideoProgress {grid-column:1/-1;grid-row:3;}
+  #studio .studio-preview-card {width:min(100%,1080px);}
+  #studio .studio-control-card {max-height:48dvh;}
+  #v197CameraStudio #v197CamStage {width:fit-content;max-width:100%;margin-inline:auto;}
+  #v197CameraStudio #v197CamFrameBox {width:min(calc(100vw - 340px),1000px,calc(var(--camera-ratio, .5625) * 70dvh));}
+  #v197CameraStudio #v197CamFrameBox .v197-cam-rec-pill {font-size:15px;padding:6px 10px;}
+  #v2151Settings {max-height:46%;padding:8px 10px;}
+  #v2151Settings .v197-cam-controls-grid {grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));}
+  #v2151Settings .v197-device-details summary {padding:6px 0;}
+  #mediaHub .v17-hub-assets {grid-template-columns:repeat(auto-fill,minmax(180px,1fr))!important;gap:14px!important;}
+}
+#videoStudio #v177Scrubber {min-height:36px;cursor:pointer;}
+#videoStudio .v177-playback-controls button {min-height:44px;}
+#videoStudio .v177-clock-row {font-size:14px;}
+#mediaHub .v17-hub-assets :is(.asset,.v17-asset) {overflow-wrap:anywhere;}
+#mediaHub .v17-hub-assets button {min-height:44px;white-space:normal;}
