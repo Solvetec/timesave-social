@@ -1,3 +1,9 @@
+## V21.80 – Mobile Dialoge
+
+- Mobile Dialoge auf dynamische Bildschirmhöhe und Sicherheitsabstände begrenzen; Eingaben und Schaltflächen innerhalb der Dialogbreite halten.
+- Medienauswahl: flexible Kartenbreite, umbruchfähige Auswahltexte und zugängliche Fußleiste; bei geringer Bildschirmhöhe Fußleiste nicht fixieren.
+- Keine Änderungen an Tarifen, Stripe oder Backend-Logik.
+
 ## V21.79 – Verbindungsstabilität
 
 - Zentrale JSON-API: ausgewählte lesende Anfragen bei Netzwerkfehlern oder HTTP 502/503/504 einmal nach 700 ms wiederholen; keine automatische Wiederholung schreibender Anfragen oder Backups.

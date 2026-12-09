@@ -3317,3 +3317,25 @@ html[data-theme="dark"] #storykit .v175-daybtn.selected{border-color:#d4b8ff!imp
 #v2161ClipList .v2162-clip-card{background:var(--v18-surface-2);color:var(--v18-ink);border:1px solid var(--v18-border);border-radius:12px;padding:12px;min-width:0;overflow-wrap:anywhere} #v2161ClipList .v2162-clip-card small{display:block;color:inherit;margin:5px 0} #v2161ClipList .v2162-clip-card p{margin:8px 0;font-size:13px} .v2162-clip-actions{display:flex;flex-wrap:wrap;gap:8px} .v2162-clip-actions button{flex:1 1 100px;min-height:44px}
 
 .v2165-copy{display:grid;gap:8px;min-width:0;color:var(--v18-ink)} .v2165-copy label{display:block;margin:8px 0} .v2165-copy textarea,.v2165-copy input,.v2165-copy select{width:100%;min-width:0} .v2165-copy button{min-height:44px;margin:4px 0;white-space:normal} .v2165-copy summary{cursor:pointer;padding:10px 0}
+
+/* V21.80: mobile dialog and media picker ergonomics. */
+@media (max-width: 720px) {
+  dialog {
+    box-sizing: border-box;
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    overscroll-behavior: contain;
+    scroll-padding-block: 16px;
+  }
+  dialog :is(input, select, textarea) { box-sizing: border-box; max-width: 100%; }
+  dialog button { min-height: 44px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .ts-picker { padding: 12px !important; scroll-padding-bottom: 90px; }
+  .ts-picker footer { bottom: -12px; padding-bottom: max(10px, env(safe-area-inset-bottom, 0px)); }
+  .ts-picker :is(header, footer, .ts-picker-actions, .ts-picker-filters) > * { min-width: 0; max-width: 100%; }
+  .ts-picker [data-selection] { overflow-wrap: anywhere; }
+  .ts-picker-grid { grid-template-columns: repeat(auto-fill, minmax(min(125px, 100%), 1fr)); }
+}
+@media (max-width: 720px) and (max-height: 480px) {
+  .ts-picker footer { position: static; }
+  .ts-picker { scroll-padding-bottom: 16px; }
+}
