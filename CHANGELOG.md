@@ -1,3 +1,10 @@
+## V21.86 – Gleichzeitige Medienaktionen
+
+- Transaktionsgebundene Schreibsperren auf Medien vor Löschung und vor neuen Referenzen in Beitragsplanung, Kalender, Entwürfen und Planänderungen.
+- TikTok-Bilderreihen werden vollständig einbezogen; Sperren werden in stabiler ID-Reihenfolge erworben.
+- Fehlende oder fremde Medien werden bei der erneuten Prüfung mit HTTP 409 abgewiesen.
+- Zwei zusätzliche SQLite-Tests; keine Live-PostgreSQL-Prüfung. Keine umfassende Sperre für Backup-Importe oder Dateisystemoperationen. Vierer-Serien bleiben einzeln transaktioniert.
+
 ## V21.85 – Löschschutz der Mediathek
 
 - TikTok-Bilderreihen im eigenen Arbeitsbereich werden auf gültige JSON-Listen geprüft; fehlerhafte Altdaten verhindern das Löschen.

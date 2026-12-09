@@ -2714,7 +2714,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V21.85',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V21.86',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -3731,11 +3731,24 @@ def rename_media(ident: str, req: RenameMedia, user: dict = Depends(current_user
     return {'ok': True, 'name': name}
 
 
+def _lock_media_references(db, owner_id, media_ids):
+    # Acquire write locks in a stable order before checking or creating references.
+    # A no-op UPDATE works on SQLite and PostgreSQL and holds locks until commit.
+    for mid in sorted(set(media_ids)):
+        changed = db.execute('UPDATE media SET id=id WHERE id=? AND owner_id=?', (mid, owner_id))
+        if not changed.rowcount:
+            raise HTTPException(409, 'Eine Mediendatei wurde inzwischen gelöscht oder ist nicht verfügbar.')
+
+
 @app.delete('/api/media/{ident}')
 def delete_unused_media(ident: str, user: dict = Depends(current_user)):
     # A post, design or draft might need this original even years later.
     # Never remove files still referenced by a published/scheduled job.
     with dbconn() as db:
+        # Lock first, before reading references or opening a SQLite read snapshot.
+        changed = db.execute('UPDATE media SET id=id WHERE id=? AND owner_id=?', (ident, user['id']))
+        if not changed.rowcount:
+            raise HTTPException(404, 'Mediendatei nicht gefunden.')
         row = db.execute('SELECT * FROM media WHERE id=? AND owner_id=?', (ident, user['id'])).fetchone()
         if not row:
             raise HTTPException(404, 'Mediendatei nicht gefunden.')
@@ -3846,6 +3859,7 @@ def save_draft_row(db, ident, title, payload, owner_id='owner'):
         raise HTTPException(400, 'Bitte einen Entwurfsnamen vergeben.')
     raw, references = validated_draft(payload)
     if references:
+        _lock_media_references(db, owner_id, references)
         placeholders=','.join('?' for _ in references)
         existing={x['id'] for x in db.execute('SELECT id FROM media WHERE owner_id=? AND id IN ('+placeholders+')',(owner_id, *references))}
         if existing!=references:
@@ -5224,6 +5238,7 @@ def _plan_for_owner(req:Plan, owner_id: str = 'owner'):
             if req.tiktok_post_mode=='direct' and target.tiktok_brand_content and req.tiktok_privacy=='SELF_ONLY':
                 raise HTTPException(400,'TikTok: Bezahlte Partnerschaft (Branded Content) darf laut TikTok-Richtlinien nicht als „Nur ich“ (privat) gepostet werden.')
     with dbconn() as db:
+        _lock_media_references(db, owner_id, set(selected_media.values()) | {mid for t in req.targets for mid in t.media_ids})
         for t in req.targets:
             if t.provider not in PROVIDERS or t.format not in FORMATS:
                 raise HTTPException(400,'Unbekannte Plattform oder Format')
@@ -5331,6 +5346,7 @@ def plan_calendar(req:CalendarPlan, user: dict = Depends(require_core)):
             raise HTTPException(400,'Begleittext zu lang.')
     local_start=start.astimezone(APP_TZ).replace(tzinfo=None)
     with dbconn() as db:
+        _lock_media_references(db, owner_id, ids)
         found={r['id']:r['mime'] for r in db.execute(
             'SELECT id,mime FROM media WHERE owner_id=? AND id IN ('+','.join('?' for _ in ids)+')',(owner_id, *ids))}
         if len(found)!=len(ids) or any(not found[mid].startswith('image/') for mid in ids):
@@ -5525,6 +5541,7 @@ def edit_job(ident:str, req:JobEdit, user: dict = Depends(require_core)):
     if due<=datetime.now(timezone.utc):
         raise HTTPException(400,'Bitte einen Termin in der Zukunft wählen.')
     with dbconn() as db:
+        _lock_media_references(db, owner_id, [req.media_id])
         previous=db.execute('SELECT * FROM jobs WHERE id=? AND owner_id=?',(ident, owner_id)).fetchone()
         if not previous:
             raise HTTPException(404,'Geplante Veröffentlichung nicht gefunden')
@@ -5765,7 +5782,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '21.85',
+        'version': '21.86',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,

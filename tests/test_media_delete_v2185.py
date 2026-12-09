@@ -1,7 +1,7 @@
 import sqlite3
 import tempfile
 import unittest
-from contextlib import contextmanager
+from contextlib import contextmanager, closing
 from pathlib import Path
 from unittest.mock import patch
 from fastapi import HTTPException
@@ -48,3 +48,40 @@ class MediaDeletionTest(unittest.TestCase):
         with patch.object(Path,'unlink',side_effect=PermissionError):
             self.assertTrue(self.delete()['cleanup_pending'])
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM media').fetchone()[0],0)
+
+class MediaReferenceLockTest(unittest.TestCase):
+    def test_missing_and_foreign_media_rejected(self):
+        with closing(sqlite3.connect(':memory:')) as db, db:
+            db.execute('CREATE TABLE media(id TEXT PRIMARY KEY, owner_id TEXT)')
+            db.execute('INSERT INTO media VALUES(?,?)', ('a', 'owner'))
+            main._lock_media_references(db, 'owner', ['a', 'a'])
+            for owner, mid in [('other', 'a'), ('owner', 'b')]:
+                with self.assertRaises(HTTPException) as err:
+                    main._lock_media_references(db, owner, [mid])
+                self.assertEqual(err.exception.status_code, 409)
+
+    def test_concurrent_delete_then_reference(self):
+        import threading
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'race.sqlite'
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute('CREATE TABLE media(id TEXT PRIMARY KEY, owner_id TEXT)')
+                db.execute('INSERT INTO media VALUES(?,?)', ('a', 'owner'))
+            attempted = threading.Event()
+            result = []
+            def reference():
+                with closing(sqlite3.connect(path, timeout=5)) as db, db:
+                    attempted.set()
+                    try:
+                        main._lock_media_references(db, 'owner', ['a'])
+                        result.append('accepted')
+                    except HTTPException as exc:
+                        result.append(exc.status_code)
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute('DELETE FROM media WHERE id=?', ('a',))
+                worker = threading.Thread(target=reference)
+                worker.start()
+                self.assertTrue(attempted.wait(2))
+            worker.join(6)
+            self.assertFalse(worker.is_alive())
+            self.assertEqual(result, [409])
