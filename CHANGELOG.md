@@ -1,3 +1,7 @@
+## V22.19 – Kontolöschanfragen
+
+Passwortbestätigte Löschanfrage im Profil, Anzeige in der Inhaber-Kundenverwaltung. Keine automatische Löschung, Kündigung oder Stornierung. Keine neuen Umgebungsvariablen.
+
 ## V22.18 – Starter-Videoaufnahme
 - Videoaufnahme auch im aktiven Starter-Abo freigegeben; Abo-Pflicht und serverseitige Upload-Prüfung bleiben aktiv.
 - Kamerahinweise und Cache-Version aktualisiert. Keine neuen Render-Variablen.

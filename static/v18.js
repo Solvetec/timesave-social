@@ -177,6 +177,15 @@ async function v18SyncCurrentUser() {
     $('v2206VerifyCode').value = '';
     if (me.auth_type === 'session') v2206Verify('status');
   }
+  if ($('v2219DeletionBox')) {
+    $('v2219DeletionBox').hidden = me.id === 'owner' || me.auth_type !== 'session';
+    $('v2219DeletionBox').open = false;
+    $('v2219DeletionPassword').value = '';
+    $('v2219DeletionConfirm').value = '';
+    $('v2219DeletionStatus').textContent = '';
+    $('v2219DeletionForm').hidden = true;
+    if (!$('v2219DeletionBox').hidden) v2219LoadDeletion(me.id);
+  }
   return me;
 }
 
@@ -256,7 +265,7 @@ async function v18LoadUsers() {
       uList.innerHTML = (data.users || []).map(u => {
         const isProtected = u.id === 'owner' || u.id === v18CurrentUser?.id;
         return `<div class="v18-user-row"><div><strong>${esc(u.display_name)} <span class="pill ${u.role === 'admin' ? 'amber' : ''}">${u.role === 'admin' ? 'Admin' : 'Mitglied'}</span> ${u.active ? '<span class="pill green">Aktiv</span>' : '<span class="pill red">Gesperrt</span>'}</strong>` +
-          `<small>${esc(u.email)} · ${u.media_count} Medien · ${u.connection_count} Konten · ${u.scheduled_count} geplant</small></div>` +
+          `<small>${u.deletion_requested_at ? "⚠ Löschanfrage vom " + esc(new Date(u.deletion_requested_at).toLocaleString("de-DE")) + " · " : ""}${esc(u.email)} · ${u.media_count} Medien · ${u.connection_count} Konten · ${u.scheduled_count} geplant</small></div>` +
           `<div class="row"><button type="button" class="outline tiny" onclick="v18ResetUserPass('${esc(u.id)}','${esc(u.display_name)}')">🔑 Passwort</button>` +
           (!isProtected && u.active && u.role==='user' && /^[a-zA-Z0-9_-]+$/.test(u.id) ? `<button type="button" class="outline tiny" onclick="v2204IssueRecovery('${u.id}')">Einmalcode</button>` : '') +
           (isProtected ? '' : `<button type="button" class="${u.active ? 'danger' : 'outline'} tiny" onclick="v18ToggleUserActive('${esc(u.id)}',${u.active ? 'false' : 'true'})">${u.active ? 'Sperren' : 'Freischalten'}</button>`) +
@@ -447,4 +456,36 @@ async function v2206History() {
     for(const item of data.items) { const row=document.createElement('p'); row.textContent=new Date(item.created_at).toLocaleString('de-DE')+' · '+(events[item.event]||item.event)+' · '+(labels[item.status]||item.status); out.append(row); }
     if(!data.items.length) out.textContent='Noch keine Versandversuche gespeichert.';
   } catch { if(auth===session) out.textContent='Versandverlauf nicht verfügbar.'; }
+}
+
+async function v2219LoadDeletion(uid) {
+  try {
+    const data = await api('/api/auth/deletion-request');
+    if (v18CurrentUser?.id !== uid) return;
+    v2219ShowDeletion(data);
+  } catch (e) {
+    if (v18CurrentUser?.id === uid) $('v2219DeletionStatus').textContent = e.message;
+  }
+}
+function v2219ShowDeletion(data) {
+  $('v2219DeletionStatus').textContent = data.requested_at ? 'Löschanfrage eingegangen: ' + new Date(data.requested_at).toLocaleString('de-DE') : 'Keine offene Löschanfrage.';
+  $('v2219DeletionForm').hidden = !!data.requested_at;
+}
+async function v2219RequestDeletion(event) {
+  event.preventDefault();
+  const uid = v18CurrentUser?.id;
+  const form = $('v2219DeletionForm');
+  const button = form.querySelector('button');
+  if (button.disabled || !uid || uid === 'owner') return;
+  button.disabled = true;
+  try {
+    const data = await json('/api/auth/deletion-request', {password: $('v2219DeletionPassword').value, confirmation: $('v2219DeletionConfirm').value});
+    if (v18CurrentUser?.id === uid) v2219ShowDeletion(data);
+  } catch (e) {
+    if (v18CurrentUser?.id === uid) toast(e.message, true);
+  } finally {
+    $('v2219DeletionPassword').value = '';
+    $('v2219DeletionConfirm').value = '';
+    button.disabled = false;
+  }
 }

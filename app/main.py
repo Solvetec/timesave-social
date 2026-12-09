@@ -354,6 +354,9 @@ def init_db():
             id TEXT PRIMARY KEY, event TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_mail_history_created ON mail_history(created_at);
+        CREATE TABLE IF NOT EXISTS account_deletion_requests (
+            user_id TEXT PRIMARY KEY, requested_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS email_verification (
             user_id TEXT PRIMARY KEY, email TEXT NOT NULL, code_hash TEXT NOT NULL,
             expires_at TEXT NOT NULL, next_at TEXT NOT NULL, verified_at TEXT
@@ -2828,7 +2831,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.18',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.19',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -5931,8 +5934,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.18').strip()[:64],
-        'version': '22.18',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.19').strip()[:64],
+        'version': '22.19',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6421,6 +6424,36 @@ def auth_change_password(req: ChangePasswordRequest, user: dict = Depends(curren
     return {'ok': True, 'message': 'Passwort geändert. Andere Anmeldungen wurden beendet.'}
 
 
+class AccountDeletionRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=200)
+    confirmation: str = Field(max_length=20)
+
+
+@app.get('/api/auth/deletion-request')
+def deletion_request_status(user: dict = Depends(current_user)):
+    with dbconn() as db:
+        row = db.execute('SELECT requested_at FROM account_deletion_requests WHERE user_id=?', (user['id'],)).fetchone()
+    return {'requested_at': row['requested_at'] if row else None}
+
+
+@app.post('/api/auth/deletion-request')
+def request_account_deletion(req: AccountDeletionRequest, request: Request, user: dict = Depends(current_user)):
+    if user['id'] == 'owner' or user.get('auth_type') != 'session':
+        raise HTTPException(403, 'Das Inhaberkonto ist von dieser Funktion ausgeschlossen.')
+    _limit_auth_attempt(request, 'account_deletion', 8)
+    if req.confirmation != 'LÖSCHEN':
+        raise HTTPException(400, 'Bitte bestätige die Anfrage mit LÖSCHEN.')
+    with dbconn() as db:
+        row = db.execute('SELECT password_hash FROM users WHERE id=? AND active=1', (user['id'],)).fetchone()
+        if not row or not _verify_password(req.password, row['password_hash']):
+            raise HTTPException(400, 'Aktuelles Passwort stimmt nicht.')
+        updated = db.execute('UPDATE users SET id=id WHERE id=? AND active=1 AND password_hash=?', (user['id'], row['password_hash']))
+        if updated.rowcount != 1:
+            raise HTTPException(409, 'Konto wurde zwischenzeitlich geändert.')
+        db.execute('INSERT INTO account_deletion_requests (user_id, requested_at) VALUES (?,?) ON CONFLICT (user_id) DO NOTHING', (user['id'], now()))
+    return deletion_request_status(user)
+
+
 @app.get('/api/admin/users')
 def admin_list_users(user: dict = Depends(require_admin)):
     if user.get('id') != 'owner':
@@ -6428,6 +6461,7 @@ def admin_list_users(user: dict = Depends(require_admin)):
     with dbconn() as db:
         users = [dict(r) for r in db.execute(
             '''SELECT u.id,u.email,u.display_name,u.role,u.active,u.created_at,u.last_login_at,
+               (SELECT requested_at FROM account_deletion_requests d WHERE d.user_id=u.id) AS deletion_requested_at,
                (SELECT COUNT(*) FROM media m WHERE m.owner_id=u.id) AS media_count,
                (SELECT COUNT(*) FROM connections c WHERE c.owner_id=u.id) AS connection_count,
                (SELECT COUNT(*) FROM jobs j WHERE j.owner_id=u.id AND j.status='scheduled') AS scheduled_count
@@ -6529,11 +6563,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.18">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.19">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.18" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.19" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
     )
 
 
@@ -6579,7 +6613,7 @@ def legal_data_deletion():
     return _legal_shell('Anleitung zur Datenlöschung', f'''
         <p>Du kannst deine verbundenen Social-Media-Konten, Entwürfe und nicht verwendete Mediendateien jederzeit direkt innerhalb der Anwendung entfernen.</p>
         <h2>Vollständige Kontolöschung anfordern</h2>
-        <p>Wenn dein gesamtes Benutzerkonto samt gespeicherten Medien, Planungen und verschlüsselten Tokens gelöscht werden soll, sende bitte eine kurze Nachricht an <strong>{mail}</strong> mit deiner registrierten E-Mail-Adresse. Zusätzlich kannst du App-Berechtigungen jederzeit direkt in deinen Meta-, <a href="https://myaccount.google.com/permissions">Google-</a> oder TikTok-Kontoeinstellungen widerrufen.</p>
+        <p>Du kannst in den Profileinstellungen eine Kontolöschung mit deinem Passwort anfordern. Die Anfrage wird vom Inhaber bearbeitet; sie löscht nicht sofort Daten und kündigt kein Abonnement. Falls du dich nicht anmelden kannst, sende bitte eine kurze Nachricht an <strong>{mail}</strong> mit deiner registrierten E-Mail-Adresse. Zusätzlich kannst du App-Berechtigungen jederzeit direkt in deinen Meta-, <a href="https://myaccount.google.com/permissions">Google-</a> oder TikTok-Kontoeinstellungen widerrufen.</p>
         <p>Eine Trennung oder Löschanfrage entfernt nicht automatisch bereits auf Social-Media-Plattformen veröffentlichte Beiträge. Diese kannst du auf der jeweiligen Plattform verwalten. Sende uns keine Passwörter, Zugriffstokens oder Bestätigungscodes. Vor Bearbeitung einer Kontolöschung prüfen wir deine Identität.</p>
     ''')
 

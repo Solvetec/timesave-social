@@ -1,3 +1,7 @@
+## V22.19 – Kontolöschanfragen
+
+Passwortbestätigte Löschanfrage im Profil, Anzeige in der Inhaber-Kundenverwaltung. Keine automatische Löschung, Kündigung oder Stornierung. Keine neuen Umgebungsvariablen.
+
 ## V22.18 – Verbindliche Abo-Prüfung
 Die Abo-Prüfung ist nicht mehr abschaltbar. Nur der authentifizierte Inhaber ist ausgenommen. Starter behält Upload und Editor, direkte Videoaufnahme ist Pro/Business vorbehalten. Die Zahlungsintegration bleibt Sandbox-only. Eigene Daten und Kündigung bleiben erreichbar. Ältere Hinweise zur optionalen Rechteprüfung sind überholt.
 
