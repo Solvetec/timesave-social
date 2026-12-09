@@ -1,3 +1,10 @@
+## V21.73 – Kamera & Aufnahmestabilität
+
+- Aufnahmebereinigung idempotent; alte Recorder-Ereignisse verändern keine neuere Aufnahme. Foto-Callbacks prüfen die Kamerageneration vor Zustandsänderungen. Bei Kameraabbruch wird eine ausstehende Fotokonvertierung freigegeben.
+- Leere Aufnahmen und Fehler beim Stoppen werden gemeldet. Aufnahme-Timer und Zeichen-Callbacks werden freigegeben.
+- 90 Python-Tests aus dem vorherigen Prüflauf, bestehende JavaScript-Funktionstests und Syntaxprüfungen erfolgreich. Kein echter Kamerahardwaretest; neue Recorder-Rennbedingungen noch nicht separat automatisiert getestet.
+- Stripe, Tarifrechte und KI-Status unverändert.
+
 ## V21.72 – Sitzungsschutz für Videovorschauen
 
 - Neue verschlüsselte Vorschautickets sind an die ausstellende Anmeldung und das einzelne Medium gebunden. Jeder neue Abruf (auch HTTP Range) prüft die Sitzung und den aktiven Kontostatus.

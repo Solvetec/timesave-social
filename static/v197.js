@@ -16,6 +16,8 @@
   const camState = {
     stream: null,
     recorder: null,
+    recordingCleanup: null,
+    photoPending: false,
     chunks: [],
     mode: 'photo',
     quality: 'hd',
@@ -149,6 +151,7 @@
     resetPrompt();
     stopMicMeter();
     camState.generation++;
+    if (camState.photoPending) { camState.photoPending = false; camState.busy = false; }
     camState.opening = false;
     const focusRing=byId('v2153FocusRing');if(focusRing)focusRing.hidden=true;
     camState.hardwareBusy = false;
@@ -160,6 +163,7 @@
     if (camState.recorder && camState.recorder.state !== 'inactive') {
       try { camState.recorder.stop(); } catch (_) {}
     }
+    if (camState.recordingCleanup) camState.recordingCleanup();
     camState.recorder = null;
     camState.recording = false;
     if (camState.stream) {
@@ -782,12 +786,13 @@
     const ok = await runCountdownIfNeeded();
     if (!ok || generation !== camState.generation || !camState.stream) return;
 
-    camState.busy = true; syncCamUi();
+    camState.busy = true; camState.photoPending = true; syncCamUi();
     triggerFlash();
     const canvas = document.createElement('canvas');
     drawVideoToCanvas(vid, canvas);
     canvas.toBlob(async (blob) => {
-      camState.busy = false; syncCamUi();
+      if (generation !== camState.generation) return;
+      camState.photoPending = false; camState.busy = false; syncCamUi();
       if (!blob) { notify('Foto konnte nicht erstellt werden.', true); return; }
       const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
       const file = new File([blob], 'kamera-foto-' + ts + '.jpg', { type: 'image/jpeg' });
@@ -833,7 +838,7 @@
         const draw = () => { if(generation!==camState.generation)return; if(vid.readyState>=2)drawVideoToCanvas(vid,canvas); frameRequest=vid.requestVideoFrameCallback(draw); };
         frameRequest=vid.requestVideoFrameCallback(draw);
       } else drawTimer = setInterval(() => {
-        if (!camState.stream || !vid || vid.readyState < 2) return;
+        if (generation !== camState.generation || !camState.stream || !vid || vid.readyState < 2) return;
         drawVideoToCanvas(vid, canvas);
       }, 33);
     }
@@ -841,19 +846,31 @@
     const chunks = [];
     const mimeType = pickRecorderMime();
     let rec;
-    const cleanup = () => { if (drawTimer) clearInterval(drawTimer); if(frameRequest!==null)vid.cancelVideoFrameCallback(frameRequest); recordStream.getVideoTracks().forEach(t => t.stop()); stopTimer(); };
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      if (drawTimer !== null) clearInterval(drawTimer);
+      if (frameRequest !== null) vid.cancelVideoFrameCallback(frameRequest);
+      recordStream.getVideoTracks().forEach(t => t.stop());
+      if (camState.recordingCleanup === cleanup) {
+        camState.recordingCleanup = null;
+        stopTimer();
+      }
+    };
+    camState.recordingCleanup = cleanup;
     try { rec = new MediaRecorder(recordStream, { ...(mimeType ? {mimeType} : {}), videoBitsPerSecond: camState.quality === 'fhd' ? 6500000 : 3000000, audioBitsPerSecond: 128000 }); }
     catch (_) { try { rec = new MediaRecorder(recordStream); } catch (e) { cleanup(); notify('Aufnahme nicht verfügbar: ' + e.message, true); return; } }
     camState.recorder = rec;
     rec.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
     rec.onstop = async () => {
       cleanup();
+      if (generation !== camState.generation || camState.recorder !== rec) return;
       pausePrompt();
-      if (generation !== camState.generation) return;
       camState.recorder = null;
       camState.recording = false;
       syncCamUi();
-      if (!chunks.length) return;
+      if (!chunks.length) { notify('Keine Videodaten aufgenommen. Bitte erneut versuchen.', true); return; }
       const finalMime = rec.mimeType || mimeType || 'video/webm';
       const ext = finalMime.includes('mp4') ? 'mp4' : 'webm';
       const blob = new Blob(chunks, { type: finalMime });
@@ -861,7 +878,7 @@
       const file = new File([blob], 'kamera-video-' + ts + '.' + ext, { type: finalMime });
       reviewCapture(file, 'video');
     };
-    rec.onerror = () => { pausePrompt(); rec.onstop=null; cleanup(); camState.recorder = null; camState.recording = false; syncCamUi(); notify('Aufnahmefehler – bitte erneut versuchen.', true); };
+    rec.onerror = () => { rec.onstop=null; cleanup(); if (generation !== camState.generation || camState.recorder !== rec) return; pausePrompt(); camState.recorder = null; camState.recording = false; syncCamUi(); notify('Aufnahmefehler – bitte erneut versuchen.', true); };
     try { rec.start(1000); } catch (e) { cleanup(); camState.recorder = null; notify('Aufnahme konnte nicht gestartet werden.', true); return; }
     camState.recording = true;
     if(prompt.enabled && byId('v2159PromptAuto')?.checked) {resetPrompt();startPrompt();}
@@ -879,7 +896,10 @@
 
   function stopVideoRecording() {
     pausePrompt();
-    if (camState.recorder && camState.recorder.state !== 'inactive') camState.recorder.stop();
+    if (camState.recorder && camState.recorder.state !== 'inactive') {
+      try { camState.recorder.stop(); }
+      catch (_) { stopStream(); syncCamUi(); notify('Aufnahme konnte nicht abgeschlossen werden. Bitte erneut versuchen.', true); }
+    }
   }
 
   function handleShutterClick() {
