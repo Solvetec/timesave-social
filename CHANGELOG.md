@@ -1,3 +1,9 @@
+## V22.49 – Upload-Schutz
+- ASGI-Eingangslimit zählt tatsächlich empfangene Bytes auch ohne Content-Length; übergroße Requests erhalten HTTP 413, ungültige Längenangaben HTTP 400.
+- Upload-Authentifizierung und Tarifprüfung vor Multipart-Parsing; separate Eingangsplätze pro Kunde und Prozess, Freigabe auch bei Fehlern.
+- TikTok-Foto-Request auf 16 MiB begrenzt; Medien- und Migrationsgrenzen unverändert. Keine neuen Umgebungsvariablen.
+- Multipart bleibt spooled durch Starlette; keine direkte Streaming-Neuimplementierung oder dauerhafte Speicherquote.
+
 ## V22.48 – Sicherheitskorrekturen
 - Studio-Zeitlimit ist eine Warnschwelle, kein vorzeitiger Abbruch eines laufenden Threads. Der Arbeitsplatz bleibt bis zum tatsächlichen Ende reserviert; bestehende FFmpeg-Einzelzeitlimits bleiben aktiv.
 - Container: Rechteprüfung vor Start, einmalige Besitzanpassung bei abweichender UID, keine ignorierten Fehler, keine neuen Privilegien für den App-Prozess.
