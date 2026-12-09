@@ -4,12 +4,13 @@ from datetime import datetime, timezone, timedelta
 from fastapi import HTTPException
 
 FEATURES = {
+    'reviewer': {'core', 'advanced_video', 'camera_video'},
     'starter': {'core', 'advanced_video', 'camera_video'},
     'pro': {'core', 'advanced_video', 'camera_video'},
     'team': {'core', 'advanced_video', 'camera_video'},
     'owner': {'core', 'advanced_video', 'camera_video'},
 }
-LABELS = {'starter':'Starter','pro':'Pro','team':'Business','owner':'Solvetec-Inhaber','none':'Kein aktives Testabo'}
+LABELS = {'reviewer':'Befristeter Prüfzugang','starter':'Starter','pro':'Pro','team':'Business','owner':'Solvetec-Inhaber','none':'Kein aktives Testabo'}
 
 def customer_billing_enabled():
     return os.getenv('TIMESAVE_SANDBOX_CUSTOMER_BILLING','false').lower() == 'true'
@@ -53,6 +54,11 @@ def access(dbconn, user):
     if code == 'none' and user.get('id') != 'owner':
         from app.stripe_access import access_code
         code = access_code(dbconn,user['id'])
+    if code == 'none' and user.get('auth_type') == 'session' and user.get('id') != 'owner':
+        with dbconn() as db:
+            row = db.execute("SELECT r.expires_at FROM reviewer_access r JOIN users u ON u.id=r.user_id WHERE u.id=? AND u.active=1 AND u.role='user' AND NOT EXISTS (SELECT 1 FROM account_deletion_requests d WHERE d.user_id=u.id)", (user['id'],)).fetchone()
+        if row and (end := _date(row['expires_at'])) and end > datetime.now(timezone.utc):
+            code = 'reviewer'
     return {'enforced':enabled(), 'plan_code':code, 'label':LABELS[code], 'features':sorted(FEATURES.get(code,set())), 'sandbox_only':True}
 
 def require(dbconn, user, feature):

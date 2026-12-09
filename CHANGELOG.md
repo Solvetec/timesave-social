@@ -1,3 +1,7 @@
+## V22.25 – Befristeter Prüfzugang
+
+Inhaber kann reguläre aktive Benutzer für 14 Tage freischalten und widerrufen. Kein Zahlungsdatensatz; Abo-Pflicht für alle anderen bleibt bestehen.
+
 ## V22.23 – Öffentliche Produktwebseite
 
 - Öffentliche Startseite mit Funktionsübersicht, Starter und Plattformstatus. App unter /login und /dashboard; bestehende Einladungs- und Zahlungsrücklinks bleiben kompatibel. PWA startet im App-Bereich.

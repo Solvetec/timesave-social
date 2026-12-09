@@ -538,3 +538,7 @@ Bestehende Resend-Variablen bleiben unverändert. Optional `TIMESAVE_MAIL_VERIFY
 
 ## Anbieterangaben V22.24
 In Render Environment: TIMESAVE_OPERATOR_NAME, TIMESAVE_OPERATOR_OWNER, TIMESAVE_OPERATOR_ADDRESS, TIMESAVE_CONTACT_EMAIL, TIMESAVE_CONTACT_PHONE. Optional, soweit vorhanden: TIMESAVE_OPERATOR_VAT_ID, TIMESAVE_OPERATOR_BUSINESS_ID, TIMESAVE_OPERATOR_REGISTER. Angaben vor öffentlicher Freigabe prüfen. Keine private Steuernummer eintragen.
+
+
+## V22.25 – Plattform-Prüfzugang
+Im Inhaberkonto unter Benutzerverwaltung separates Mitglied erstellen, anschließend Prüfzugang (14 Tage) wählen. Keine echten Kundendaten verwenden. Zugang nach Prüfung widerrufen. OPEN_SIGNUP bleibt unverändert. Ohne dauerhafte Datenbank kann der Zugang bei Neustart verloren gehen.

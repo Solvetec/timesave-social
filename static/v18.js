@@ -269,6 +269,8 @@ async function v18LoadUsers() {
           `<div class="row"><button type="button" class="outline tiny" onclick="v18ResetUserPass('${esc(u.id)}','${esc(u.display_name)}')">🔑 Passwort</button>` +
           (!isProtected && u.active && u.role==='user' && /^[a-zA-Z0-9_-]+$/.test(u.id) ? `<button type="button" class="outline tiny" onclick="v2204IssueRecovery('${u.id}')">Einmalcode</button>` : '') +
           (!isProtected && u.deletion_requested_at && /^[a-zA-Z0-9_-]+$/.test(u.id) ? `<button type="button" class="outline tiny" onclick="v2220DeletionCheck('${u.id}')">${u.deletion_prepared_at ? 'Löschung vorbereitet' : 'Löschung prüfen'}</button>` : '') +
+          (!isProtected && u.active && u.role==='user' && !u.deletion_requested_at && /^[a-zA-Z0-9_-]+$/.test(u.id) ? `<button type="button" class="outline tiny" onclick="v2225ReviewAccess('${u.id}',false)">Prüfzugang (14 Tage)</button>` : '') +
+          (u.reviewer_until ? `<button type="button" class="danger tiny" onclick="v2225ReviewAccess('${u.id}',true)">Prüfzugang widerrufen</button><small>Prüfzugang bis ${esc(new Date(u.reviewer_until).toLocaleString('de-DE'))}</small>` : '') +
           (isProtected || u.deletion_prepared_at ? '' : `<button type="button" class="${u.active ? 'danger' : 'outline'} tiny" onclick="v18ToggleUserActive('${esc(u.id)}',${u.active ? 'false' : 'true'})">${u.active ? 'Sperren' : 'Freischalten'}</button>`) +
           `</div></div>`;
       }).join('') || '<p class="hint">Noch keine E-Mail-Benutzer angelegt. Erstelle oben dein eigenes Admin-Login oder lade jemanden ein.</p>';
@@ -506,4 +508,13 @@ async function v2220DeletionCheck(uid) {
     toast(result.message);
     await v18LoadUsers();
   } catch (e) { toast(e.message, true); }
+}
+
+async function v2225ReviewAccess(uid,revoke) {
+  if(v18CurrentUser?.id !== 'owner' || !confirm(revoke ? 'Prüfzugang widerrufen?' : 'Dieses separate Benutzerkonto für 14 Tage kostenlos zur Plattformprüfung freischalten?')) return;
+  try {
+    const path='/api/admin/users/'+encodeURIComponent(uid)+'/review-access';
+    if(revoke) await api(path,{method:'DELETE'}); else await json(path,{days:14});
+    await v18LoadUsers(); toast(revoke?'Prüfzugang widerrufen.':'Prüfzugang aktiviert.');
+  } catch(e) { toast(e.message,true); }
 }

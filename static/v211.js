@@ -45,6 +45,7 @@
   function accessPresentation(e) {
     if (!e || typeof e.enforced !== 'boolean' || !Array.isArray(e.features)) return ['unknown','Abonnementstatus nicht verfügbar','Bitte aktualisiere den Status. Der Server prüft deine Berechtigungen weiterhin.'];
     if (!e.enforced) return ['test','Testbetrieb ohne aktive Tarifprüfung','Die Abonnementbeschränkungen sind serverseitig derzeit deaktiviert.'];
+    if (e.plan_code==='reviewer' && e.features.includes('core')) return ['active','Befristeter Prüfzugang','Kostenloser Prüfzugang, kein bezahltes Abonnement.'];
     if (e.features.includes('core')) return ['active','Zugang aktiv',e.features.includes('camera_video') ? 'Deine Funktionen sind freigeschaltet.' : 'Dein Zugang ist aktiv. Die direkte Videoaufnahme ist derzeit nicht freigeschaltet.'];
     return ['blocked','Kein vollständiger Starter-Zugang','Für Uploads, Bearbeitung und neue Veröffentlichungen benötigst du ein aktives Abo. Eigene Originaldateien, Kontoverwaltung und Kündigung bleiben erreichbar.'];
   }

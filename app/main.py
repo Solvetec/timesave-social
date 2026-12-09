@@ -358,6 +358,9 @@ def init_db():
         CREATE TABLE IF NOT EXISTS account_deletion_requests (
             user_id TEXT PRIMARY KEY, requested_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS reviewer_access (
+            user_id TEXT PRIMARY KEY, expires_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS email_verification (
             user_id TEXT PRIMARY KEY, email TEXT NOT NULL, code_hash TEXT NOT NULL,
             expires_at TEXT NOT NULL, next_at TEXT NOT NULL, verified_at TEXT
@@ -2884,7 +2887,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.24',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.25',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -4164,7 +4167,7 @@ def _export_postgres_to_sqlite(snapshot: Path) -> None:
         'media', 'jobs', 'designs', 'settings', 'connections', 'oauth_states',
         'storykit_done', 'meta_sessions', 'meta_detached', 'cloud_media',
         'cloud_control', 'drafts', 'draft_media', 'users', 'user_sessions',
-        'invites', 'user_prefs', 'billing_subscriptions', 'billing_checkout_guard', 'billing_native_intents', 'billing_stripe_pilot', 'billing_stripe_events', 'billing_stripe_access', 'billing_plan_changes', 'billing_payment_events', 'billing_upgrade_orders', 'billing_upgrade_refunds', 'billing_regular_refunds',
+        'invites', 'reviewer_access', 'user_prefs', 'billing_subscriptions', 'billing_checkout_guard', 'billing_native_intents', 'billing_stripe_pilot', 'billing_stripe_events', 'billing_stripe_access', 'billing_plan_changes', 'billing_payment_events', 'billing_upgrade_orders', 'billing_upgrade_refunds', 'billing_regular_refunds',
     )
     with sqlite3.connect(snapshot) as dst:
         dst.execute('PRAGMA journal_mode=DELETE')
@@ -6008,8 +6011,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.24').strip()[:64],
-        'version': '22.24',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.25').strip()[:64],
+        'version': '22.25',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6567,6 +6570,7 @@ def admin_prepare_deletion(uid: str, req: DeletionPreparation, admin: dict = Dep
         for table in ('user_sessions','password_recovery','mail_recovery_cooldown','email_verification'):
             db.execute(f'DELETE FROM {table} WHERE user_id=?', (uid,))
         db.execute('DELETE FROM oauth_states WHERE owner_id=?', (uid,))
+        db.execute('DELETE FROM reviewer_access WHERE user_id=?', (uid,))
         db.execute('UPDATE account_deletion_requests SET prepared_at=? WHERE user_id=?', (now(),uid))
     return {'ok':True,'cancelled':cancelled,'message':'Konto gesperrt und geplante Beiträge storniert. Abrechnung, externe Berechtigungen und Dateien separat prüfen.'}
 
@@ -6578,6 +6582,7 @@ def admin_list_users(user: dict = Depends(require_admin)):
     with dbconn() as db:
         users = [dict(r) for r in db.execute(
             '''SELECT u.id,u.email,u.display_name,u.role,u.active,u.created_at,u.last_login_at,
+               (SELECT expires_at FROM reviewer_access r WHERE r.user_id=u.id) AS reviewer_until,
                (SELECT requested_at FROM account_deletion_requests d WHERE d.user_id=u.id) AS deletion_requested_at,
                (SELECT prepared_at FROM account_deletion_requests d WHERE d.user_id=u.id) AS deletion_prepared_at,
                (SELECT COUNT(*) FROM media m WHERE m.owner_id=u.id) AS media_count,
@@ -6639,10 +6644,12 @@ def admin_update_user(uid: str, req: AdminUpdateUser, admin: dict = Depends(requ
                 raise HTTPException(400, 'Die eigene Administratorrolle kann nicht geändert werden.')
             db.execute('UPDATE users SET role=? WHERE id=?', (req.role, uid))
             if req.role != row['role']:
+                db.execute('DELETE FROM reviewer_access WHERE user_id=?', (uid,))
                 db.execute('DELETE FROM user_sessions WHERE user_id=?', (uid,))
         if req.active is not None:
             db.execute('UPDATE users SET active=? WHERE id=?', (1 if req.active else 0, uid))
             if not req.active:
+                db.execute('DELETE FROM reviewer_access WHERE user_id=?', (uid,))
                 db.execute('DELETE FROM user_sessions WHERE user_id=?', (uid,))
         if req.password is not None:
             db.execute('UPDATE users SET password_hash=? WHERE id=?', (_hash_password(req.password), uid))
@@ -6651,6 +6658,30 @@ def admin_update_user(uid: str, req: AdminUpdateUser, admin: dict = Depends(requ
             db.execute('UPDATE users SET id=id WHERE id=?', (uid,))
             db.execute('DELETE FROM password_recovery WHERE user_id=?', (uid,))
     return {'ok': True, 'message': 'Benutzer aktualisiert.'}
+
+
+class ReviewerGrant(BaseModel):
+    days: int = Field(14, ge=1, le=30)
+
+
+@app.post('/api/admin/users/{uid}/review-access')
+def grant_review_access(uid: str, req: ReviewerGrant, admin: dict = Depends(require_owner)):
+    with dbconn() as db:
+        row = db.execute('SELECT role,active FROM users WHERE id=?', (uid,)).fetchone()
+        if uid == 'owner' or not row or row['role'] != 'user' or not row['active']:
+            raise HTTPException(400, 'Nur aktive reguläre Benutzerkonten sind zulässig.')
+        if db.execute('SELECT 1 FROM account_deletion_requests WHERE user_id=?', (uid,)).fetchone():
+            raise HTTPException(409, 'Für Konten mit Löschanfrage nicht verfügbar.')
+        end = (datetime.now(timezone.utc) + timedelta(days=req.days)).isoformat()
+        db.execute('INSERT INTO reviewer_access(user_id,expires_at) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET expires_at=excluded.expires_at', (uid,end))
+    return {'ok':True,'expires_at':end}
+
+
+@app.delete('/api/admin/users/{uid}/review-access')
+def revoke_review_access(uid: str, admin: dict = Depends(require_owner)):
+    with dbconn() as db:
+        db.execute('DELETE FROM reviewer_access WHERE user_id=?', (uid,))
+    return {'ok':True}
 
 
 @app.post('/api/admin/invites')
@@ -6683,11 +6714,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.24">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.25">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.24" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.25" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 
