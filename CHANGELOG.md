@@ -1,3 +1,9 @@
+## V22.30 – Stripe: Rechnungszugriff und Berechtigungsabgleich (Sandbox)
+
+- Kontogebundene Stripe-Rechnungs- und PDF-Links mit HTTPS-Allowlist.
+- Negativer Zahlungsstatus entwertet den gespeicherten Prüfzeitpunkt bis zum erneuten Stripe-Abgleich.
+- Eindeutige Webhook-Zuordnung und Inhaber-Sitzungen. Keine Live-Zahlungen oder eigenen Rechnungen.
+
 ## V22.29 – Datenschutz: Widerruf offener Löschanfragen und erweiterte Löschprüfung
 
 - Passwortgeschütztes Zurückziehen vor Löschvorbereitung.

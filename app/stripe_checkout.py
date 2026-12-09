@@ -38,7 +38,7 @@ def install(app, current_user, dbconn):
         if os.getenv('STRIPE_ENABLED','false').lower()!='true' or os.getenv('STRIPE_MODE')!='sandbox' or os.getenv('STRIPE_CHECKOUT_PILOT','false').lower()!='true':
             raise HTTPException(503,'Stripe-Testcheckout ist deaktiviert.')
         from app.stripe_access import customer_enabled
-        if not ((user.get('id')=='owner' and user.get('auth_type')=='admin_token') or (user.get('id')!='owner' and user.get('auth_type')=='session' and customer_enabled())):
+        if not ((user.get('id')=='owner' and user.get('auth_type') in ('admin_token','session')) or (user.get('id')!='owner' and user.get('auth_type')=='session' and customer_enabled())):
             raise HTTPException(403,'Stripe-Kundenpilot ist deaktiviert.')
         code = 'team' if req.plan_code=='business' else req.plan_code
         if code != 'starter':

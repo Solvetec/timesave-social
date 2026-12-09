@@ -227,7 +227,11 @@
         text(summary,'p','Abonnement: '+(states[m.status]||'Nicht bestätigt')+' · Letzte Rechnung: '+(states[m.invoice_status]||'Nicht bestätigt'));
         if(Number.isInteger(m.monthly_cents))text(summary,'p','Monatsbetrag: '+euro(m.monthly_cents/100));
         text(summary,'p',(m.cancel_at_period_end||m.cancel_at?'Vertragsende: ':'Abrechnungszeitraum endet: ')+date(m.cancel_at||m.period_end));
-        if(m.invoices?.length){const history=document.createElement('details');summary.append(history);text(history,'summary','Letzte Rechnungen (bis zu 10)');for(const i of m.invoices){text(history,'p',date(i.created)+' · '+(i.number||'Rechnung')+' · '+(Number.isInteger(i.total)?euro(i.total/100):'Betrag unbekannt')+' · '+(states[i.status]||'Status unbekannt')+(i.total<0?' · Gutschrift, keine automatische Auszahlung':''));}}
+        if(m.invoices?.length){const history=document.createElement('details');summary.append(history);text(history,'summary','Letzte Rechnungen (bis zu 10)');for(const i of m.invoices){const row=document.createElement('div');history.append(row);text(row,'p',date(i.created)+' · '+(i.number||'Rechnung')+' · '+(Number.isInteger(i.total)?euro(i.total/100):'Betrag unbekannt')+' · '+(states[i.status]||'Status unbekannt')+(i.total<0?' · Gutschrift, keine automatische Auszahlung':''));
+          for(const [label,url] of [['Rechnung öffnen',i.hosted_invoice_url],['PDF herunterladen',i.invoice_pdf]]){
+            try{const u=new URL(url);if(u.protocol!=='https:'||!['invoice.stripe.com','pay.stripe.com'].includes(u.host)||u.username||u.password||!/^\/(i|invoice)\//.test(u.pathname))continue;
+              const a=text(row,'a',label);a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';a.style.marginInlineEnd='12px';}catch(_){}
+          }}}
       }catch(e){if(auth===signedIn)text(summary,'p','Aktuelle Abodetails nicht verfügbar. Bitte Status erneut prüfen.');}
     }
     for(const plan of (data.draft_plans||[]).filter(p=>p.code==='starter')) {

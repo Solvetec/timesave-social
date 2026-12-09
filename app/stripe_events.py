@@ -18,7 +18,7 @@ def verify(body, header, secret, now=None):
     except (ValueError, StopIteration, TypeError): return False
 
 def pilot(user):
-    return ((user.get('id')=='owner' and user.get('auth_type')=='admin_token') or (user.get('id')!='owner' and user.get('auth_type')=='session' and customer_enabled())) and os.getenv('STRIPE_MODE')=='sandbox' and os.getenv('STRIPE_ENABLED','').lower()=='true' and os.getenv('STRIPE_CHECKOUT_PILOT','').lower()=='true'
+    return ((user.get('id')=='owner' and user.get('auth_type') in ('admin_token','session')) or (user.get('id')!='owner' and user.get('auth_type')=='session' and customer_enabled())) and os.getenv('STRIPE_MODE')=='sandbox' and os.getenv('STRIPE_ENABLED','').lower()=='true' and os.getenv('STRIPE_CHECKOUT_PILOT','').lower()=='true'
 
 def record(db, event):
     obj=event['data']['object']; kind=event['type']; eid=event['id']
@@ -82,8 +82,15 @@ def install(app,current_user,dbconn):
                 inserted=record(db,event)
                 if event['type'] in EVENTS:
                     db.execute('''UPDATE billing_stripe_events SET owner_id=(SELECT a.owner_id FROM billing_stripe_access a
-                        WHERE a.customer_id=billing_stripe_events.customer_id AND (a.subscription_id=billing_stripe_events.subscription_id OR billing_stripe_events.event_type='charge.refunded'))
+                        WHERE a.customer_id=billing_stripe_events.customer_id AND (a.subscription_id=billing_stripe_events.subscription_id OR billing_stripe_events.event_type='charge.refunded') GROUP BY a.customer_id HAVING COUNT(*)=1)
                         WHERE event_id=? AND owner_id IS NULL AND session_id IS NULL''',(event['id'],))
+                    # Fail closed on adverse events even if the subsequent Stripe API call fails.
+                    # Preserve the last paid-period evidence for authoritative reconciliation.
+                    if inserted and event['type'] in ('invoice.payment_failed','customer.subscription.updated','customer.subscription.deleted'):
+                        db.execute('''UPDATE billing_stripe_access SET checked_at=''
+                            WHERE EXISTS (SELECT 1 FROM billing_stripe_events e WHERE e.event_id=?
+                            AND e.owner_id=billing_stripe_access.owner_id AND e.customer_id=billing_stripe_access.customer_id
+                            AND e.subscription_id=billing_stripe_access.subscription_id)''',(event['id'],))
         except (ValueError,KeyError,TypeError,AttributeError): raise HTTPException(400,'Ungültiges Ereignis.')
         if customer_enabled() and event['type'] in EVENTS:
             def sync():
