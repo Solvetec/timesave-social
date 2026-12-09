@@ -1,3 +1,7 @@
+## V22.04 – Passwortwiederherstellung
+
+Inhaber kann für aktive reguläre Kunden nach Identitätsprüfung einen 30 Minuten gültigen Einmalcode erzeugen. Nur SHA-256-Hash gespeichert; atomarer Verbrauch, Sitzungswiderruf, Anfragelimit. Kein automatischer E-Mail-Versand; Admin-Konten bleiben beim bestehenden Wiederherstellungsverfahren.
+
 ## V22.03 – Kundenregistrierung
 
 Registrierungsansicht berücksichtigt die vorhandene serverseitige Einstellung `OPEN_SIGNUP=true` (optional; ohne Einstellung weiterhin Einladung erforderlich). Passwortbestätigung, Eingabeprüfung und gemeinsame Sperre für manuelle Anmeldewege. Registrierung erstellt kein kostenpflichtiges Abo. Bestehende Stripe- und Berechtigungslogik unverändert.

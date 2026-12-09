@@ -1,3 +1,7 @@
+## V22.04 – Manuelle Passwortwiederherstellung
+
+In der Kundenverwaltung als Inhaber nach sicherer Identitätsprüfung auf Einmalcode klicken und den Code ausschließlich über einen verifizierten privaten Kanal übermitteln. Kunde wählt auf der Anmeldeseite Passwort vergessen. Code ist 30 Minuten gültig und einmal verwendbar. Neuer Code ersetzt alten. Kein E-Mail-Dienst erforderlich. OPEN_SIGNUP bleibt unverändert.
+
 ## V22.03 – Kundenregistrierung
 
 Registrierungsansicht berücksichtigt die vorhandene serverseitige Einstellung `OPEN_SIGNUP=true` (optional; ohne Einstellung weiterhin Einladung erforderlich). Passwortbestätigung, Eingabeprüfung und gemeinsame Sperre für manuelle Anmeldewege. Registrierung erstellt kein kostenpflichtiges Abo. Bestehende Stripe- und Berechtigungslogik unverändert.

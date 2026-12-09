@@ -348,6 +348,11 @@ def init_db():
             created_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id);
+        CREATE TABLE IF NOT EXISTS password_recovery (
+            user_id TEXT PRIMARY KEY,
+            code_hash TEXT NOT NULL UNIQUE,
+            expires_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS invites (
             code TEXT PRIMARY KEY,
             role TEXT NOT NULL DEFAULT 'user',
@@ -2698,6 +2703,8 @@ def cloud_import_archive(source: Path):
                 KEY_BYTES=old_key
                 CIPHER=tested
                 init_db()
+                with dbconn() as db:
+                    db.execute('DELETE FROM password_recovery')
                 cloud_set_publishing(False)
             return cloud_runtime_status()
         finally:
@@ -2714,6 +2721,7 @@ async def lifespan(app):
         db.execute("UPDATE jobs SET status='needs_review',result='LinkedIn bis zur Business-Version deaktiviert' WHERE platform='linkedin' AND status='scheduled'")
         db.execute('DELETE FROM oauth_states WHERE expires_at < ?', (now(),))
         db.execute('DELETE FROM user_sessions WHERE expires_at < ?', (now(),))
+        db.execute('DELETE FROM password_recovery WHERE expires_at <= ?', (now(),))
     task = asyncio.create_task(scheduler_loop())
     try:
         yield
@@ -2724,7 +2732,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.03',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.04',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -5810,7 +5818,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '22.03',
+        'version': '22.04',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -5830,6 +5838,12 @@ class AuthRegisterRequest(BaseModel):
     display_name: str = Field(min_length=1, max_length=80)
     password: str = Field(min_length=8, max_length=200)
     invite_code: str = Field('', max_length=64)
+
+
+class PasswordRecoveryRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=160)
+    code: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=200)
 
 
 class ChangePasswordRequest(BaseModel):
@@ -6081,6 +6095,48 @@ def auth_logout(response: Response, request: Request, user: dict = Depends(curre
     return {'ok': True}
 
 
+def _limit_recovery(request: Request):
+    _limit_auth_attempt(request, 'password_recovery', 8)
+
+
+@app.post('/api/admin/users/{uid}/recovery-code')
+def admin_recovery_code(uid: str, response: Response, admin: dict = Depends(require_admin)):
+    if admin.get('id') != 'owner':
+        raise HTTPException(403, 'Nur der Inhaber darf Wiederherstellungscodes erstellen.')
+    raw = secrets.token_urlsafe(32)
+    digest = hashlib.sha256(raw.encode()).hexdigest()
+    expires = (datetime.now(timezone.utc) + timedelta(minutes=30)).isoformat()
+    with dbconn() as db:
+        # Lock the user row first, consistently with password changes and redemption.
+        locked = db.execute("UPDATE users SET id=id WHERE id=? AND active=1 AND role='user' AND id<>'owner'", (uid,))
+        if locked.rowcount != 1:
+            raise HTTPException(404, 'Aktives Kundenkonto nicht gefunden.')
+        db.execute('DELETE FROM password_recovery WHERE user_id=? OR expires_at<=?', (uid, now()))
+        db.execute('INSERT INTO password_recovery(user_id,code_hash,expires_at) VALUES(?,?,?)', (uid,digest,expires))
+    response.headers['Cache-Control'] = 'no-store'
+    return {'code':raw, 'expires_at':expires}
+
+
+@app.post('/api/auth/recover', dependencies=[Depends(_limit_recovery)])
+def auth_recover(req: PasswordRecoveryRequest, response: Response):
+    error = 'Wiederherstellungscode ungültig oder abgelaufen.'
+    email = req.email.strip().lower()
+    digest = hashlib.sha256(req.code.strip().encode()).hexdigest()
+    with dbconn() as db:
+        # Acquire the user lock before consuming the code; rollback on any failure.
+        locked = db.execute("UPDATE users SET id=id WHERE email=? AND active=1 AND role='user' AND id<>'owner'", (email,))
+        if locked.rowcount != 1:
+            raise HTTPException(400,error)
+        uid = db.execute('SELECT id FROM users WHERE email=?',(email,)).fetchone()['id']
+        consumed = db.execute('DELETE FROM password_recovery WHERE user_id=? AND code_hash=? AND expires_at>?', (uid,digest,now()))
+        if consumed.rowcount != 1:
+            raise HTTPException(400,error)
+        db.execute('UPDATE users SET password_hash=? WHERE id=?',(_hash_password(req.new_password),uid))
+        db.execute('DELETE FROM user_sessions WHERE user_id=?',(uid,))
+    _remember_cookie(response)
+    return {'ok':True, 'message':'Passwort geändert. Bitte erneut anmelden.'}
+
+
 @app.post('/api/auth/password')
 def auth_change_password(req: ChangePasswordRequest, user: dict = Depends(current_user)):
     if user.get('auth_type') != 'session':
@@ -6093,6 +6149,7 @@ def auth_change_password(req: ChangePasswordRequest, user: dict = Depends(curren
         if updated.rowcount != 1:
             raise HTTPException(409, 'Konto wurde zwischenzeitlich geändert. Bitte erneut anmelden.')
         db.execute('DELETE FROM user_sessions WHERE user_id=? AND token_hash<>?', (user['id'], user['token_hash']))
+        db.execute('DELETE FROM password_recovery WHERE user_id=?', (user['id'],))
     return {'ok': True, 'message': 'Passwort geändert. Andere Anmeldungen wurden beendet.'}
 
 
@@ -6168,6 +6225,9 @@ def admin_update_user(uid: str, req: AdminUpdateUser, admin: dict = Depends(requ
         if req.password is not None:
             db.execute('UPDATE users SET password_hash=? WHERE id=?', (_hash_password(req.password), uid))
             db.execute('DELETE FROM user_sessions WHERE user_id=?', (uid,))
+        if req.role is not None or req.active is not None or req.password is not None:
+            db.execute('UPDATE users SET id=id WHERE id=?', (uid,))
+            db.execute('DELETE FROM password_recovery WHERE user_id=?', (uid,))
     return {'ok': True, 'message': 'Benutzer aktualisiert.'}
 
 
@@ -6201,11 +6261,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.03">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.04">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.03" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.04" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
     )
 
 

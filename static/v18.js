@@ -15,7 +15,7 @@ function v2203SignupMode(open) {
 }
 function v2203AuthLock(busy) {
   v2203AuthBusy=busy;
-  for(const id of ['v18EmailLoginBtn','v18RegBtn','loginButton']) if($(id)) $(id).disabled=busy;
+  for(const id of ['v18EmailLoginBtn','v18RegBtn','loginButton','v2204RecoveryBtn']) if($(id)) $(id).disabled=busy;
   document.querySelectorAll('.v18-auth-tabs button').forEach(b=>b.disabled=busy);
 }
 function v2203RegistrationError(code,name,email,password,confirm) {
@@ -45,7 +45,7 @@ function v18ToggleTheme() {
 function v18AuthTab(tab, automatic=false) {
   if (v2203AuthBusy) return;
   if (!automatic) v2203TabTouched=true;
-  const active = ['email', 'register', 'token'].includes(tab) ? tab : 'email';
+  const active = ['email', 'register', 'token', 'recover'].includes(tab) ? tab : 'email';
   document.querySelectorAll('.v18-auth-tabs button').forEach(b => {
     const selected = b.dataset.authTab === active;
     b.classList.toggle('selected', selected);
@@ -54,7 +54,22 @@ function v18AuthTab(tab, automatic=false) {
   if ($('v18AuthEmailPane')) $('v18AuthEmailPane').hidden = active !== 'email';
   if ($('v18AuthRegisterPane')) $('v18AuthRegisterPane').hidden = active !== 'register';
   if ($('v18AuthTokenPane')) $('v18AuthTokenPane').hidden = active !== 'token';
+  if ($('v2204RecoveryPane')) $('v2204RecoveryPane').hidden = active !== 'recover';
+  if (active !== 'recover') for (const id of ['v2204RecoveryCode','v2204RecoveryPassword','v2204RecoveryConfirm']) if ($(id)) $(id).value='';
   if ($('loginMessage')) $('loginMessage').textContent = '';
+}
+
+async function v2204Recover() {
+  if (v2203AuthBusy) return;
+  const email=($('v2204RecoveryEmail')?.value || '').trim(), code=($('v2204RecoveryCode')?.value || '').trim(), new_password=$('v2204RecoveryPassword')?.value || '';
+  if (!email || !code || new_password.length<8 || new_password.length>200 || new_password!==$('v2204RecoveryConfirm')?.value) { $('loginMessage').textContent='Bitte E-Mail, Code und zwei übereinstimmende Passwörter (8–200 Zeichen) eingeben.'; return; }
+  v2203AuthLock(true);
+  try {
+    const resp=await fetch('/api/auth/recover',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,code,new_password})});
+    const body=await resp.json().catch(()=>({}));
+    if (!resp.ok || body.ok!==true) throw new Error(typeof body.detail==='string'?body.detail:'Passwort konnte nicht geändert werden.');
+    v2203AuthLock(false); v18AuthTab('email'); $('v18LoginEmail').value=email; $('v18LoginPass').value=''; $('loginMessage').textContent='Passwort geändert. Bitte erneut anmelden.';
+  } catch(e) { $('loginMessage').textContent=e.message; } finally { v2203AuthLock(false); }
 }
 
 async function v18FinishSession(token) {
@@ -231,6 +246,7 @@ async function v18LoadUsers() {
         return `<div class="v18-user-row"><div><strong>${esc(u.display_name)} <span class="pill ${u.role === 'admin' ? 'amber' : ''}">${u.role === 'admin' ? 'Admin' : 'Mitglied'}</span> ${u.active ? '<span class="pill green">Aktiv</span>' : '<span class="pill red">Gesperrt</span>'}</strong>` +
           `<small>${esc(u.email)} · ${u.media_count} Medien · ${u.connection_count} Konten · ${u.scheduled_count} geplant</small></div>` +
           `<div class="row"><button type="button" class="outline tiny" onclick="v18ResetUserPass('${esc(u.id)}','${esc(u.display_name)}')">🔑 Passwort</button>` +
+          (!isProtected && u.active && u.role==='user' && /^[a-zA-Z0-9_-]+$/.test(u.id) ? `<button type="button" class="outline tiny" onclick="v2204IssueRecovery('${u.id}')">Einmalcode</button>` : '') +
           (isProtected ? '' : `<button type="button" class="${u.active ? 'danger' : 'outline'} tiny" onclick="v18ToggleUserActive('${esc(u.id)}',${u.active ? 'false' : 'true'})">${u.active ? 'Sperren' : 'Freischalten'}</button>`) +
           `</div></div>`;
       }).join('') || '<p class="hint">Noch keine E-Mail-Benutzer angelegt. Erstelle oben dein eigenes Admin-Login oder lade jemanden ein.</p>';
@@ -314,6 +330,15 @@ async function v18ToggleUserActive(uid, active) {
     await v18LoadUsers();
     toast(active ? 'Benutzer wieder freigeschaltet.' : 'Benutzer gesperrt und abgemeldet.');
   } catch (e) { toast(e.message, true); }
+}
+
+async function v2204IssueRecovery(uid) {
+  if (v18CurrentUser?.id!=='owner' || !confirm('Identität des Kunden geprüft? Ein neuer Code ersetzt den bisherigen. Nur über einen sicheren, verifizierten Kanal weitergeben.')) return;
+  try {
+    const res=await json('/api/admin/users/'+encodeURIComponent(uid)+'/recovery-code',{});
+    if (typeof res.code!=='string' || !res.code) throw new Error('Ungültige Serverantwort.');
+    prompt('Einmalcode (30 Minuten gültig). Nur dem verifizierten Kunden mitteilen:',res.code);
+  } catch(e) { toast(e.message,true); }
 }
 
 async function v18ResetUserPass(uid, name) {

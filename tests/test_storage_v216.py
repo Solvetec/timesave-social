@@ -58,7 +58,7 @@ class AccountSecurityTest(unittest.TestCase):
     def test_password_revokes_other_sessions_only(self):
         from app import main
         db=sqlite3.connect(':memory:'); db.row_factory=sqlite3.Row
-        db.executescript('CREATE TABLE users(id TEXT, password_hash TEXT, active INTEGER); CREATE TABLE user_sessions(user_id TEXT,token_hash TEXT);')
+        db.executescript('CREATE TABLE users(id TEXT, password_hash TEXT, active INTEGER); CREATE TABLE user_sessions(user_id TEXT,token_hash TEXT); CREATE TABLE password_recovery(user_id TEXT);')
         db.execute('INSERT INTO users VALUES(?,?,1)',('alice',main._hash_password('old-password')))
         db.executemany('INSERT INTO user_sessions VALUES(?,?)',[('alice','current'),('alice','old'),('bob','other')]); db.commit()
         @contextmanager
@@ -75,7 +75,7 @@ class AccountSecurityTest(unittest.TestCase):
     def test_admin_cannot_demote_self_and_role_change_revokes_sessions(self):
         from app import main
         db=sqlite3.connect(':memory:'); db.row_factory=sqlite3.Row
-        db.executescript("CREATE TABLE users(id TEXT,role TEXT); CREATE TABLE user_sessions(user_id TEXT,token_hash TEXT); INSERT INTO users VALUES('alice','admin'),('bob','admin'); INSERT INTO user_sessions VALUES('alice','a'),('bob','b');")
+        db.executescript("CREATE TABLE users(id TEXT,role TEXT); CREATE TABLE user_sessions(user_id TEXT,token_hash TEXT); CREATE TABLE password_recovery(user_id TEXT); INSERT INTO users VALUES('alice','admin'),('bob','admin'); INSERT INTO user_sessions VALUES('alice','a'),('bob','b');")
         @contextmanager
         def conn():
             with db: yield db
@@ -209,3 +209,49 @@ class AuthAttemptLimitTest(unittest.TestCase):
         for name,dep in [('login',main._limit_login),('register',main._limit_register)]:
             route=next(r for r in main.app.routes if r.path=='/api/auth/'+name)
             self.assertIn(dep,[d.call for d in route.dependant.dependencies])
+
+class PasswordRecoveryTest(unittest.TestCase):
+    def setUp(self):
+        from app import main
+        self.main=main
+        self.db=sqlite3.connect(':memory:'); self.db.row_factory=sqlite3.Row
+        self.addCleanup(self.db.close)
+        self.db.executescript('''CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,role TEXT,active INTEGER,password_hash TEXT);
+        CREATE TABLE user_sessions(user_id TEXT,token_hash TEXT);
+        CREATE TABLE password_recovery(user_id TEXT PRIMARY KEY,code_hash TEXT UNIQUE,expires_at TEXT);''')
+        for uid,role in [('alice','user'),('bob','user'),('owner','admin')]:
+            self.db.execute('INSERT INTO users VALUES(?,?,?,?,?)',(uid,uid+'@test.de',role,1,main._hash_password('old-password')))
+            self.db.execute('INSERT INTO user_sessions VALUES(?,?)',(uid,uid+'-session'))
+        self.db.commit()
+        @contextmanager
+        def conn():
+            with self.db: yield self.db
+        p=patch.object(main,'dbconn',conn); p.start(); self.addCleanup(p.stop)
+    def issue(self,uid='alice',admin='owner'):
+        from fastapi import Response
+        response=Response(); result=self.main.admin_recovery_code(uid,response,{'id':admin})
+        self.assertEqual(response.headers['cache-control'],'no-store'); return result['code']
+    def redeem(self,code,email='alice@test.de'):
+        from fastapi import Response
+        return self.main.auth_recover(self.main.PasswordRecoveryRequest(email=email,code=code,new_password='new-password'),Response())
+    def test_hash_single_use_and_session_scope(self):
+        code=self.issue(); stored=self.db.execute('SELECT code_hash FROM password_recovery').fetchone()[0]
+        self.assertNotEqual(stored,code); self.assertEqual(len(stored),64)
+        with self.assertRaises(HTTPException): self.redeem(code,'bob@test.de')
+        self.assertTrue(self.redeem(code)['ok'])
+        with self.assertRaises(HTTPException): self.redeem(code)
+        self.assertTrue(self.main._verify_password('new-password',self.db.execute("SELECT password_hash FROM users WHERE id='alice'").fetchone()[0]))
+        self.assertEqual([r[0] for r in self.db.execute('SELECT user_id FROM user_sessions ORDER BY user_id')],['bob','owner'])
+    def test_expiry_replacement_and_owner_scope(self):
+        with self.assertRaises(HTTPException): self.issue(admin='bob')
+        with self.assertRaises(HTTPException): self.issue(uid='owner')
+        old=self.issue(); new=self.issue()
+        with self.assertRaises(HTTPException): self.redeem(old)
+        self.db.execute("UPDATE password_recovery SET expires_at='2000-01-01'"); self.db.commit()
+        with self.assertRaises(HTTPException): self.redeem(new)
+        self.assertTrue(self.redeem(self.issue())['ok'])
+    def test_deactivation_invalidates_code(self):
+        code=self.issue()
+        self.main.admin_update_user('alice',self.main.AdminUpdateUser(active=False),{'id':'owner'})
+        self.main.admin_update_user('alice',self.main.AdminUpdateUser(active=True),{'id':'owner'})
+        with self.assertRaises(HTTPException): self.redeem(code)
