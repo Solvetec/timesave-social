@@ -715,6 +715,13 @@ def media_base():
 
 
 def callback_url(provider):
+    # Migrate Meta products independently after their exact URIs are registered.
+    if CLOUD_MODE and provider in ('meta', 'instagram_unified', 'threads'):
+        origin = _https_origin(_ts_env(provider.upper() + '_OAUTH_BASE_URL'))
+        if origin:
+            if urlsplit(origin).hostname in ('localhost', '127.0.0.1', '::1'):
+                raise RuntimeError('Meta-Callback benötigt einen öffentlichen HTTPS-Host.')
+            return origin + '/oauth/' + provider + '/callback'
     if provider == 'tiktok':
         # Desktop registration explicitly permits localhost; web hosting requires HTTPS.
         saved=setting('tiktok_redirect_uri')
@@ -2889,7 +2896,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.26',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.27',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -3694,14 +3701,19 @@ def oauth_start(provider:str, user: dict = Depends(require_core)):
         raise HTTPException(410,'LinkedIn ist bis zur Business-Version deaktiviert.')
     if provider == 'instagram':
         raise HTTPException(410, 'Der alte Instagram-Direktlogin wurde eingestellt. Bitte Meta Unified Login verwenden.')
-    state=None if provider in ('tiktok','instagram_unified') else new_oauth_state(provider, redirect_uri=callback_url(provider), owner_id=owner_id)
+    if provider not in ('meta','google','tiktok','threads','instagram_unified'):
+        raise HTTPException(400,'OAuth-Anbieter unbekannt')
+    try:
+        redirect = callback_url(provider)
+    except (RuntimeError, ValueError):
+        raise HTTPException(400,'OAuth-Weiterleitungsadresse ungültig. Bitte die Konfiguration prüfen.') from None
+    state=None
     if provider=='instagram_unified':
         if not (setting('meta_app_id') and setting('meta_app_secret') and setting('instagram_unified_config_id')):
             raise HTTPException(400,'Meta App-ID, App Secret und Unified-Login-Konfigurations-ID fehlen. Bitte unter Einstellungen speichern oder als Render-Umgebungsvariablen setzen.')
-        redirect=callback_url('instagram_unified')
         parsed=urlsplit(redirect)
         if parsed.scheme!='https' or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.path!='/oauth/instagram_unified/callback':
-            raise HTTPException(400,'Die öffentliche Render-HTTPS-Adresse für /oauth/instagram_unified/callback fehlt oder ist ungültig.')
+            raise HTTPException(400,'Die öffentliche HTTPS-Adresse für /oauth/instagram_unified/callback fehlt oder ist ungültig.')
         state=new_oauth_state('instagram_unified', redirect_uri=redirect, owner_id=owner_id)
         url='https://www.facebook.com/v26.0/dialog/oauth?'+urlencode({
             'client_id':setting('meta_app_id'),
@@ -3715,14 +3727,16 @@ def oauth_start(provider:str, user: dict = Depends(require_core)):
         if not setting('meta_app_id') or not setting('meta_app_secret'):
             raise HTTPException(400,'Bitte zuerst Meta-App-ID und App Secret speichern.')
         scopes='pages_show_list,pages_read_engagement,pages_manage_posts,instagram_basic,instagram_content_publish,business_management'
+        state=new_oauth_state(provider, redirect_uri=redirect, owner_id=owner_id)
         url='https://www.facebook.com/v26.0/dialog/oauth?'+urlencode({
-            'client_id':setting('meta_app_id'),'redirect_uri':callback_url('meta'),
+            'client_id':setting('meta_app_id'),'redirect_uri':redirect,
             'scope':scopes,'state':state,'response_type':'code','auth_type':'rerequest'})
     elif provider=='google':
         if not setting('google_client_id') or not setting('google_client_secret'):
             raise HTTPException(400,'Google Client ID und Secret fehlen.')
+        state=new_oauth_state(provider, redirect_uri=redirect, owner_id=owner_id)
         url='https://accounts.google.com/o/oauth2/v2/auth?'+urlencode({
-            'client_id':setting('google_client_id'),'redirect_uri':callback_url('google'),
+            'client_id':setting('google_client_id'),'redirect_uri':redirect,
             'response_type':'code','scope':'https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.upload',
             'access_type':'offline','prompt':'consent','state':state})
     elif provider=='tiktok':
@@ -3733,8 +3747,8 @@ def oauth_start(provider:str, user: dict = Depends(require_core)):
         except RuntimeError as ex:
             raise HTTPException(400,str(ex)) from None
         verifier=secrets.token_urlsafe(48) if desktop else ''
-        state=new_oauth_state('tiktok',verifier,callback_url('tiktok'),owner_id=owner_id)
-        values={'client_key':setting('tiktok_client_key'),'redirect_uri':callback_url('tiktok'),
+        state=new_oauth_state('tiktok',verifier,redirect,owner_id=owner_id)
+        values={'client_key':setting('tiktok_client_key'),'redirect_uri':redirect,
             'response_type':'code','scope':'user.info.basic,video.publish,video.upload','state':state}
         if desktop:
             values.update(code_challenge=hashlib.sha256(verifier.encode('ascii')).hexdigest(),
@@ -3744,7 +3758,7 @@ def oauth_start(provider:str, user: dict = Depends(require_core)):
         app_id, app_secret = _threads_app_credentials()
         if not app_id or not app_secret:
             raise HTTPException(400,'Threads App-ID und App Secret fehlen. Bitte in Render (THREADS_APP_ID / THREADS_APP_SECRET) oder unter Einstellungen speichern.')
-        redirect = callback_url('threads')
+        state=new_oauth_state(provider, redirect_uri=redirect, owner_id=owner_id)
         url = 'https://threads.net/oauth/authorize?' + urlencode({
             'client_id': app_id,
             'redirect_uri': redirect,
@@ -3767,7 +3781,7 @@ def oauth_start(provider:str, user: dict = Depends(require_core)):
         })
     else:
         raise HTTPException(400,'OAuth-Anbieter unbekannt')
-    return {'url':url,'callback':callback_url(provider)}
+    return {'url':url,'callback':redirect}
 
 
 def callback_page(success,detail):
@@ -6021,8 +6035,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.26').strip()[:64],
-        'version': '22.26',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.27').strip()[:64],
+        'version': '22.27',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6724,11 +6738,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.26">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.27">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.26" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.27" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 

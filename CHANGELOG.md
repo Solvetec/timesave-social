@@ -1,3 +1,8 @@
+## V22.27 – Meta Production-Vorbereitung
+
+- Optionale separate OAuth-Origin für Facebook, Instagram Unified und Threads; ohne Konfiguration unveränderte Adressen.
+- OAuth-State erst nach Prüfung der Konfiguration erzeugen; dieselbe Redirect-Adresse für State und Autorisierungslink verwenden.
+
 ## V22.26 – TikTok Production-Konfiguration
 
 - Web-Callback und Medienpräfix in der Oberfläche verdeutlicht; URL-Konfiguration strenger validiert. Bestehende Provider-Adressen bleiben unverändert.

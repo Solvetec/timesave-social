@@ -1,3 +1,13 @@
+## V22.27 – Meta-Domain schrittweise umstellen
+
+Zuerst die exakten neuen Callback-URLs in den jeweiligen Meta-Produkten registrieren, alte Adressen behalten. Danach optional einzeln in Render setzen (Wert jeweils `https://app.rm-solvetec.de`):
+
+- `TIMESAVE_META_OAUTH_BASE_URL` → `/oauth/meta/callback`
+- `TIMESAVE_INSTAGRAM_UNIFIED_OAUTH_BASE_URL` → `/oauth/instagram_unified/callback`
+- `TIMESAVE_THREADS_OAUTH_BASE_URL` → `/oauth/threads/callback` (überschreibt einen gespeicherten Threads-Redirect).
+
+Ohne diese Variablen bleibt die bisherige Konfiguration aktiv. Zum Rückwechsel die jeweilige Variable entfernen. Jede Anmeldung separat testen, Prüferkonto ohne Administratorrechte bereitstellen, Berechtigungen und tatsächliche Veröffentlichungen im Prüfvideo zeigen. Keine Freigabe durch dieses Deployment allein.
+
 ## V22.21 – Eigene Domain / gestaffelte URL-Umstellung
 
 - Render Environment: `TIMESAVE_APP_URL=https://app.rm-solvetec.de` setzen. Die bisherige Render-Domain und `TIMESAVE_PUBLIC_URL` unverändert lassen.
