@@ -2828,7 +2828,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.15',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.16',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -2846,7 +2846,7 @@ async def security_headers_middleware(request, call_next):
     response.headers.setdefault('X-Content-Type-Options', 'nosniff')
     response.headers.setdefault('Referrer-Policy', 'no-referrer')
     response.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
-    if request.url.path.startswith('/api/'):
+    if path == '' or path.startswith(('/api/', '/oauth/', '/legal/')):
         response.headers.setdefault('Cache-Control', 'no-store')
     return response
 app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')
@@ -3686,9 +3686,9 @@ def oauth_start(provider:str, user: dict = Depends(require_core)):
 
 def callback_page(success,detail):
     import html
-    return HTMLResponse('<!doctype html><meta charset="utf-8"><style>body{font-family:system-ui;max-width:720px;margin:10vh auto;background:#f7f2ff;padding:25px}h1{color:#6541a0}</style>'
+    return HTMLResponse('<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TimeSave Social · Kontoverbindung</title><style>body{font-family:system-ui;max-width:720px;margin:10vh auto;background:#f7f2ff;padding:25px}h1{color:#6541a0}</style>'
        +'<h1>'+('✅ Verbindung abgeschlossen' if success else '⚠️ Verbindung nicht abgeschlossen')+'</h1>'
-       +'<p>'+html.escape(detail)+'</p><p>Du kannst dieses Fenster schließen. TimeSave Social aktualisiert den Kontostatus anschließend automatisch.</p>')
+       +'<p>'+html.escape(detail)+'</p><p>Du kannst dieses Fenster schließen. TimeSave Social aktualisiert den Kontostatus anschließend automatisch.</p><p><a href="/">Zurück zu TimeSave Social</a></p></html>')
 
 @app.get('/oauth/{provider}/callback')
 @app.get('/api/{provider}/callback')
@@ -5928,8 +5928,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '22.15',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.16').strip()[:64],
+        'version': '22.16',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6520,11 +6520,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.15">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.16">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.15" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.16" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
     )
 
 
@@ -6539,7 +6539,12 @@ def legal_privacy():
         <p>Diese Anwendung dient der Erstellung, Planung und Veröffentlichung von Social-Media-Beiträgen über offizielle OAuth-Schnittstellen (Meta/Instagram/Facebook, Google/YouTube, TikTok, Telegram Bot API). Es werden niemals persönliche Social-Media-Passwörter gespeichert.</p>
         <h2>2. Gespeicherte Daten</h2>
         <p>Gespeichert werden dein Benutzerkonto (Name, E-Mail, gesalzener Passwort-Hash), hochgeladene Medien, Entwürfe, geplante Beiträge sowie verschlüsselte OAuth-Zugriffstokens. Jeder Benutzer sieht ausschließlich seinen eigenen Arbeitsbereich.</p>
-        <h2>3. Widerruf &amp; Löschung</h2>
+        <h2>3. Google- und YouTube-Daten</h2>
+        <p>Bei einer YouTube-Verbindung verwendet TimeSave Social die YouTube API Services. Der Lesezugriff dient der Ermittlung und Prüfung deines verbundenen Kanals; der Upload-Zugriff dient der von dir beauftragten Videoveröffentlichung. Dazu werden Kanalinformationen, Zugriffstokens, Videodaten, Beschreibung und Sichtbarkeit verarbeitet. Medien und Veröffentlichungsdaten werden für deine Planung an die gewählte Plattform übertragen. Google-Daten werden nicht für Werbezwecke verwendet oder verkauft.</p>
+        <p>Weitere Informationen: <a href="https://policies.google.com/privacy">Google-Datenschutzerklärung</a>, <a href="https://myaccount.google.com/permissions">Google-Kontoberechtigungen verwalten</a>.</p>
+        <h2>4. Technische Dienstleister und System-E-Mails</h2>
+        <p>Je nach Einrichtung wird Render für den Betrieb der App, Google Cloud Storage für Mediendateien und Resend für System-E-Mails eingesetzt. Bei aktiviertem E-Mail-Versand werden Empfängeradresse und notwendige Nachrichteninhalte, beispielsweise Bestätigungscodes, an Resend übermittelt. Bei Nutzung der Zahlungsfunktionen werden die für die Zahlungsabwicklung notwendigen Daten an den jeweiligen Zahlungsanbieter übermittelt. Daten können dabei auch außerhalb der EU verarbeitet werden.</p>
+        <h2>5. Widerruf &amp; Löschung</h2>
         <p>Verbundene Social-Media-Konten können jederzeit in der App unter „Konten &amp; Plattformen“ getrennt werden. Informationen zur vollständigen Kontolöschung findest du unter <a href="/legal/data-deletion">Datenlöschung</a>.</p>
     ''')
 
@@ -6551,6 +6556,8 @@ def legal_terms():
     op = _h.escape(_ts_env('OPERATOR_NAME') or 'Solvetec')
     return _legal_shell('Nutzungsbedingungen', f'''
         <p>Mit der Nutzung von {brand} (by {op}) bestätigst du, dass du für alle hochgeladenen Inhalte, Texte und Medien die erforderlichen Rechte besitzt und die jeweiligen Richtlinien von Meta, Google/YouTube, TikTok und Telegram einhältst.</p>
+        <h2>YouTube</h2>
+        <p>Bei Nutzung der YouTube-Funktionen gelten auch die <a href="https://www.youtube.com/t/terms">YouTube-Nutzungsbedingungen</a>. Die Nutzung der YouTube-Funktionen setzt deren Beachtung voraus.</p>
         <h2>Verantwortung für Veröffentlichungen</h2>
         <p>Veröffentlichungen erfolgen erst nach deiner ausdrücklichen Planung oder Bestätigung. Bei Netzwerk- oder Plattformstörungen sind geplante Beiträge vor einem erneuten Versand direkt auf der Zielplattform zu prüfen.</p>
     ''')
@@ -6563,7 +6570,8 @@ def legal_data_deletion():
     return _legal_shell('Anleitung zur Datenlöschung', f'''
         <p>Du kannst deine verbundenen Social-Media-Konten, Entwürfe und nicht verwendete Mediendateien jederzeit direkt innerhalb der Anwendung entfernen.</p>
         <h2>Vollständige Kontolöschung anfordern</h2>
-        <p>Wenn dein gesamtes Benutzerkonto samt gespeicherten Medien, Planungen und verschlüsselten Tokens gelöscht werden soll, sende bitte eine kurze Nachricht an <strong>{mail}</strong> mit deiner registrierten E-Mail-Adresse. Zusätzlich kannst du App-Berechtigungen jederzeit direkt in deinen Meta-, Google- oder TikTok-Kontoeinstellungen widerrufen.</p>
+        <p>Wenn dein gesamtes Benutzerkonto samt gespeicherten Medien, Planungen und verschlüsselten Tokens gelöscht werden soll, sende bitte eine kurze Nachricht an <strong>{mail}</strong> mit deiner registrierten E-Mail-Adresse. Zusätzlich kannst du App-Berechtigungen jederzeit direkt in deinen Meta-, <a href="https://myaccount.google.com/permissions">Google-</a> oder TikTok-Kontoeinstellungen widerrufen.</p>
+        <p>Eine Trennung oder Löschanfrage entfernt nicht automatisch bereits auf Social-Media-Plattformen veröffentlichte Beiträge. Diese kannst du auf der jeweiligen Plattform verwalten. Sende uns keine Passwörter, Zugriffstokens oder Bestätigungscodes. Vor Bearbeitung einer Kontolöschung prüfen wir deine Identität.</p>
     ''')
 
 # TimeSave Social · genuine image-to-video sequence editor.

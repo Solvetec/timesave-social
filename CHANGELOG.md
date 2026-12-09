@@ -1,3 +1,10 @@
+## V22.16 – Production-Vorbereitung
+
+- Öffentliche Datenschutzseite: konkrete Google-/YouTube-Zugriffe, System-E-Mail und technische Dienstleister.
+- YouTube-Nutzungsbedingungen und Google-Berechtigungsverwaltung verlinkt; Löschhinweise präzisiert.
+- OAuth-Rückkehrseite mobiloptimiert, Rückkehrlink und No-Store für OAuth, Rechtstexte und App-Einstieg.
+- Keine neuen Pflichtvariablen oder Freigabebehauptungen. Rechtstexte und vollständiger Löschprozess vor Production prüfen.
+
 ## V22.15 – Verbindungsmenüs
 
 - Übersicht ohne technische Zusatzpanels, getrennte TikTok- und YouTube-Bereiche, weitere Plattformen separat.
