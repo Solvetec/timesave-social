@@ -268,7 +268,8 @@ async function v18LoadUsers() {
           `<small>${u.deletion_requested_at ? "⚠ Löschanfrage vom " + esc(new Date(u.deletion_requested_at).toLocaleString("de-DE")) + " · " : ""}${esc(u.email)} · ${u.media_count} Medien · ${u.connection_count} Konten · ${u.scheduled_count} geplant</small></div>` +
           `<div class="row"><button type="button" class="outline tiny" onclick="v18ResetUserPass('${esc(u.id)}','${esc(u.display_name)}')">🔑 Passwort</button>` +
           (!isProtected && u.active && u.role==='user' && /^[a-zA-Z0-9_-]+$/.test(u.id) ? `<button type="button" class="outline tiny" onclick="v2204IssueRecovery('${u.id}')">Einmalcode</button>` : '') +
-          (isProtected ? '' : `<button type="button" class="${u.active ? 'danger' : 'outline'} tiny" onclick="v18ToggleUserActive('${esc(u.id)}',${u.active ? 'false' : 'true'})">${u.active ? 'Sperren' : 'Freischalten'}</button>`) +
+          (!isProtected && u.deletion_requested_at && /^[a-zA-Z0-9_-]+$/.test(u.id) ? `<button type="button" class="outline tiny" onclick="v2220DeletionCheck('${u.id}')">${u.deletion_prepared_at ? 'Löschung vorbereitet' : 'Löschung prüfen'}</button>` : '') +
+          (isProtected || u.deletion_prepared_at ? '' : `<button type="button" class="${u.active ? 'danger' : 'outline'} tiny" onclick="v18ToggleUserActive('${esc(u.id)}',${u.active ? 'false' : 'true'})">${u.active ? 'Sperren' : 'Freischalten'}</button>`) +
           `</div></div>`;
       }).join('') || '<p class="hint">Noch keine E-Mail-Benutzer angelegt. Erstelle oben dein eigenes Admin-Login oder lade jemanden ein.</p>';
     }
@@ -488,4 +489,21 @@ async function v2219RequestDeletion(event) {
     $('v2219DeletionConfirm').value = '';
     button.disabled = false;
   }
+}
+
+async function v2220DeletionCheck(uid) {
+  try {
+    const path = '/api/admin/users/' + encodeURIComponent(uid);
+    const d = await api(path + '/deletion-check');
+    if (v18CurrentUser?.id !== 'owner') return;
+    const c = d.counts;
+    const details = `Medien: ${c.media} (Cloud: ${c.cloud_media})\nEntwürfe: ${c.drafts}, Designs: ${c.designs}\nVerbindungen: ${c.connections}\nGeplant: ${c.pending_jobs}, laufend/Bestätigung offen: ${c.inflight_jobs}\nAbonnementdatensätze: ${c.billing_subscriptions}, Stripe-Zugänge: ${c.billing_stripe_access}, Zahlungsereignisse: ${c.billing_payment_events}\nStripe-Pilot: ${c.billing_stripe_pilot}, Checkout-Vorgänge: ${c.billing_native_intents}, Tarifwechsel: ${c.billing_plan_changes}\n\nAbrechnung, externe Berechtigungen und Dateien separat prüfen.`;
+    if (d.prepared_at || c.inflight_jobs) { alert(details + '\n' + (d.prepared_at ? 'Konto bereits vorbereitet.' : 'Laufende Veröffentlichungen zuerst prüfen.')); return; }
+    if (!confirm(details + '\n\nKonto sperren, Sitzungen beenden und geplante Beiträge stornieren? Keine endgültige Löschung.')) return;
+    const confirmation = prompt('Zur Bestätigung VORBEREITEN eingeben.');
+    if (confirmation !== 'VORBEREITEN') return;
+    const result = await json(path + '/deletion-prepare', {confirmation});
+    toast(result.message);
+    await v18LoadUsers();
+  } catch (e) { toast(e.message, true); }
 }

@@ -1,3 +1,7 @@
+## V22.20 – Sichere Vorbereitung der Kontolöschung
+
+Inhaber prüft Löschanfragen und Bestände, sperrt auf ausdrückliche Bestätigung das Konto, beendet Sitzungen und storniert geplante Beiträge. Laufende Veröffentlichungen blockieren die Vorbereitung. Abrechnung, externe Berechtigungen, Dateien und endgültige Löschung bleiben separat zu bearbeiten. Keine neuen Render-Variablen.
+
 ## V22.19 – Kontolöschanfragen
 
 Passwortbestätigte Löschanfrage im Profil, Anzeige in der Inhaber-Kundenverwaltung. Keine automatische Löschung, Kündigung oder Stornierung. Keine neuen Umgebungsvariablen.

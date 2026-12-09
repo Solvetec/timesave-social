@@ -27,7 +27,7 @@ def _date(value):
         return None
 
 def access(dbconn, user):
-    owner = user.get('id') == 'owner' and user.get('auth_type') == 'admin_token'
+    owner = user.get('id') == 'owner' and user.get('auth_type') in ('admin_token', 'session')
     code = 'owner' if owner else 'none'
     if not owner and user.get('id') != 'owner' and os.getenv('PAYPAL_MODE','sandbox') == 'sandbox' and os.getenv('BILLING_ENABLED','').lower() == 'true':
         with dbconn() as db:

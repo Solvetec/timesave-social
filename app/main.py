@@ -454,6 +454,7 @@ def init_db():
           ON billing_subscriptions(provider, external_subscription_id);
         CREATE INDEX IF NOT EXISTS idx_billing_owner ON billing_subscriptions(owner_id, updated_at);
         ''')
+        add_column(db, 'account_deletion_requests', 'prepared_at', 'TEXT DEFAULT NULL')
         for tbl in ('media', 'jobs', 'designs', 'connections', 'oauth_states',
                     'storykit_done', 'meta_sessions', 'meta_detached', 'drafts'):
             add_column(db, tbl, 'owner_id', "TEXT NOT NULL DEFAULT 'owner'")
@@ -2831,7 +2832,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.19',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.20',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -5934,8 +5935,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.19').strip()[:64],
-        'version': '22.19',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.20').strip()[:64],
+        'version': '22.20',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6454,6 +6455,49 @@ def request_account_deletion(req: AccountDeletionRequest, request: Request, user
     return deletion_request_status(user)
 
 
+class DeletionPreparation(BaseModel):
+    confirmation: str = Field(max_length=30)
+
+
+@app.get('/api/admin/users/{uid}/deletion-check')
+def admin_deletion_check(uid: str, admin: dict = Depends(require_owner)):
+    if uid == 'owner':
+        raise HTTPException(403, 'Inhaberkonto geschützt.')
+    with dbconn() as db:
+        row = db.execute('SELECT requested_at,prepared_at FROM account_deletion_requests WHERE user_id=?', (uid,)).fetchone()
+        if not row:
+            raise HTTPException(404, 'Keine Löschanfrage vorhanden.')
+        counts = {}
+        for table in ('media','drafts','designs','connections','jobs','billing_subscriptions','billing_stripe_access','billing_stripe_pilot','billing_native_intents','billing_plan_changes','billing_payment_events'):
+            counts[table] = db.execute(f'SELECT COUNT(*) FROM {table} WHERE owner_id=?', (uid,)).fetchone()[0]
+        counts['cloud_media'] = db.execute('SELECT COUNT(*) FROM cloud_media c JOIN media m ON m.id=c.media_id WHERE m.owner_id=?', (uid,)).fetchone()[0]
+        counts['pending_jobs'] = db.execute("SELECT COUNT(*) FROM jobs WHERE owner_id=? AND status='scheduled'", (uid,)).fetchone()[0]
+        counts['inflight_jobs'] = db.execute("SELECT COUNT(*) FROM jobs WHERE owner_id=? AND status IN ('processing','awaiting_confirmation')", (uid,)).fetchone()[0]
+    return {'requested_at':row['requested_at'], 'prepared_at':row['prepared_at'], 'counts':counts}
+
+
+@app.post('/api/admin/users/{uid}/deletion-prepare')
+def admin_prepare_deletion(uid: str, req: DeletionPreparation, admin: dict = Depends(require_owner)):
+    if uid == 'owner':
+        raise HTTPException(403, 'Inhaberkonto geschützt.')
+    if req.confirmation != 'VORBEREITEN':
+        raise HTTPException(400, 'Bitte mit VORBEREITEN bestätigen.')
+    with dbconn() as db:
+        # Lock the request before changing any account data.
+        if not db.execute('UPDATE account_deletion_requests SET requested_at=requested_at WHERE user_id=? AND prepared_at IS NULL', (uid,)).rowcount:
+            raise HTTPException(409, 'Keine offene oder bereits vorbereitete Löschanfrage.')
+        if not db.execute('UPDATE users SET active=0 WHERE id=?', (uid,)).rowcount:
+            raise HTTPException(404, 'Benutzer nicht gefunden.')
+        cancelled = db.execute("UPDATE jobs SET status='cancelled',result='Kontolöschung vorbereitet',retry_at=NULL WHERE owner_id=? AND status='scheduled'", (uid,)).rowcount
+        if db.execute("SELECT 1 FROM jobs WHERE owner_id=? AND status IN ('processing','awaiting_confirmation') LIMIT 1", (uid,)).fetchone():
+            raise HTTPException(409, 'Noch laufende Veröffentlichungen: zuerst auf der Plattform prüfen.')
+        for table in ('user_sessions','password_recovery','mail_recovery_cooldown','email_verification'):
+            db.execute(f'DELETE FROM {table} WHERE user_id=?', (uid,))
+        db.execute('DELETE FROM oauth_states WHERE owner_id=?', (uid,))
+        db.execute('UPDATE account_deletion_requests SET prepared_at=? WHERE user_id=?', (now(),uid))
+    return {'ok':True,'cancelled':cancelled,'message':'Konto gesperrt und geplante Beiträge storniert. Abrechnung, externe Berechtigungen und Dateien separat prüfen.'}
+
+
 @app.get('/api/admin/users')
 def admin_list_users(user: dict = Depends(require_admin)):
     if user.get('id') != 'owner':
@@ -6462,6 +6506,7 @@ def admin_list_users(user: dict = Depends(require_admin)):
         users = [dict(r) for r in db.execute(
             '''SELECT u.id,u.email,u.display_name,u.role,u.active,u.created_at,u.last_login_at,
                (SELECT requested_at FROM account_deletion_requests d WHERE d.user_id=u.id) AS deletion_requested_at,
+               (SELECT prepared_at FROM account_deletion_requests d WHERE d.user_id=u.id) AS deletion_prepared_at,
                (SELECT COUNT(*) FROM media m WHERE m.owner_id=u.id) AS media_count,
                (SELECT COUNT(*) FROM connections c WHERE c.owner_id=u.id) AS connection_count,
                (SELECT COUNT(*) FROM jobs j WHERE j.owner_id=u.id AND j.status='scheduled') AS scheduled_count
@@ -6510,6 +6555,8 @@ def admin_update_user(uid: str, req: AdminUpdateUser, admin: dict = Depends(requ
         row = db.execute('SELECT * FROM users WHERE id=?', (uid,)).fetchone()
         if not row:
             raise HTTPException(404, 'Benutzer nicht gefunden.')
+        if req.active is True and db.execute('SELECT 1 FROM account_deletion_requests WHERE user_id=? AND prepared_at IS NOT NULL', (uid,)).fetchone():
+            raise HTTPException(409, 'Kontolöschung vorbereitet; keine automatische Reaktivierung.')
         if req.active is False and uid in ('owner', admin['id']):
             raise HTTPException(400, 'Das eigene oder das Haupt-Admin-Konto kann nicht deaktiviert werden.')
         if req.display_name is not None:
@@ -6563,11 +6610,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.19">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.20">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.19" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.20" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
     )
 
 
@@ -6613,7 +6660,7 @@ def legal_data_deletion():
     return _legal_shell('Anleitung zur Datenlöschung', f'''
         <p>Du kannst deine verbundenen Social-Media-Konten, Entwürfe und nicht verwendete Mediendateien jederzeit direkt innerhalb der Anwendung entfernen.</p>
         <h2>Vollständige Kontolöschung anfordern</h2>
-        <p>Du kannst in den Profileinstellungen eine Kontolöschung mit deinem Passwort anfordern. Die Anfrage wird vom Inhaber bearbeitet; sie löscht nicht sofort Daten und kündigt kein Abonnement. Falls du dich nicht anmelden kannst, sende bitte eine kurze Nachricht an <strong>{mail}</strong> mit deiner registrierten E-Mail-Adresse. Zusätzlich kannst du App-Berechtigungen jederzeit direkt in deinen Meta-, <a href="https://myaccount.google.com/permissions">Google-</a> oder TikTok-Kontoeinstellungen widerrufen.</p>
+        <p>Du kannst in den Profileinstellungen eine Kontolöschung mit deinem Passwort anfordern. Die Anfrage wird vom Inhaber bearbeitet; zur Vorbereitung können Konto und Sitzungen gesperrt sowie geplante Beiträge storniert werden. Eine Anfrage löscht nicht sofort Daten und kündigt kein Abonnement. Falls du dich nicht anmelden kannst, sende bitte eine kurze Nachricht an <strong>{mail}</strong> mit deiner registrierten E-Mail-Adresse. Zusätzlich kannst du App-Berechtigungen jederzeit direkt in deinen Meta-, <a href="https://myaccount.google.com/permissions">Google-</a> oder TikTok-Kontoeinstellungen widerrufen.</p>
         <p>Eine Trennung oder Löschanfrage entfernt nicht automatisch bereits auf Social-Media-Plattformen veröffentlichte Beiträge. Diese kannst du auf der jeweiligen Plattform verwalten. Sende uns keine Passwörter, Zugriffstokens oder Bestätigungscodes. Vor Bearbeitung einer Kontolöschung prüfen wir deine Identität.</p>
     ''')
 
