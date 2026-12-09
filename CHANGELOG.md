@@ -1,3 +1,8 @@
+## V22.28 – Google / YouTube Production-Vorbereitung
+
+- Separate optionale Google-OAuth-Origin, HTTPS-Prüfung vor State-Erstellung, Web-Callback-Hinweise und Freigabecheckliste.
+- Starter-Hinweis in SETUP korrigiert.
+
 ## V22.27 – Meta Production-Vorbereitung
 
 - Optionale separate OAuth-Origin für Facebook, Instagram Unified und Threads; ohne Konfiguration unveränderte Adressen.

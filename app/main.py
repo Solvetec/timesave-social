@@ -715,12 +715,12 @@ def media_base():
 
 
 def callback_url(provider):
-    # Migrate Meta products independently after their exact URIs are registered.
-    if CLOUD_MODE and provider in ('meta', 'instagram_unified', 'threads'):
+    # Migrate provider products independently after their exact URIs are registered.
+    if CLOUD_MODE and provider in ('meta', 'instagram_unified', 'threads', 'google'):
         origin = _https_origin(_ts_env(provider.upper() + '_OAUTH_BASE_URL'))
         if origin:
             if urlsplit(origin).hostname in ('localhost', '127.0.0.1', '::1'):
-                raise RuntimeError('Meta-Callback benötigt einen öffentlichen HTTPS-Host.')
+                raise RuntimeError('OAuth-Callback benötigt einen öffentlichen HTTPS-Host.')
             return origin + '/oauth/' + provider + '/callback'
     if provider == 'tiktok':
         # Desktop registration explicitly permits localhost; web hosting requires HTTPS.
@@ -2896,7 +2896,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.27',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.28',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -3734,6 +3734,11 @@ def oauth_start(provider:str, user: dict = Depends(require_core)):
     elif provider=='google':
         if not setting('google_client_id') or not setting('google_client_secret'):
             raise HTTPException(400,'Google Client ID und Secret fehlen.')
+        if CLOUD_MODE:
+            parsed = urlsplit(redirect)
+            if (parsed.scheme != 'https' or not parsed.hostname or parsed.hostname in ('localhost','127.0.0.1','::1')
+                    or parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.path != '/oauth/google/callback'):
+                raise HTTPException(400,'Google OAuth benötigt eine registrierte öffentliche HTTPS-Rückrufadresse.')
         state=new_oauth_state(provider, redirect_uri=redirect, owner_id=owner_id)
         url='https://accounts.google.com/o/oauth2/v2/auth?'+urlencode({
             'client_id':setting('google_client_id'),'redirect_uri':redirect,
@@ -6035,8 +6040,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.27').strip()[:64],
-        'version': '22.27',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.28').strip()[:64],
+        'version': '22.28',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6738,11 +6743,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.27">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.28">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.27" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.28" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 

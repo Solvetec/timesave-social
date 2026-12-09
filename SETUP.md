@@ -1,3 +1,11 @@
+## V22.28 – Google / YouTube Production-Vorbereitung
+
+- Google Auth Platform: Branding mit Homepage `https://app.rm-solvetec.de`, Datenschutz `/legal/privacy`, Bedingungen `/legal/terms` (absolute HTTPS-URLs) und autorisierter Domain `rm-solvetec.de`; Domaininhaberschaft in Search Console bestätigen.
+- Im vorhandenen Web-OAuth-Client die neue exakte Redirect-URI `https://app.rm-solvetec.de/oauth/google/callback` zusätzlich registrieren. Alte URI behalten.
+- Erst danach optional `TIMESAVE_GOOGLE_OAUTH_BASE_URL=https://app.rm-solvetec.de` in Render setzen. Entfernen der Variable stellt bisherige OAuth-Basis wieder her. Kein Wechsel anderer Provider.
+- YouTube Data API v3 aktiviert lassen. Beantragte Scopes: youtube.readonly (Kanalauswahl) und youtube.upload (Videoveröffentlichung). OAuth-Verifizierung in Google Auth Platform prüfen; YouTube-Quota/Compliance separat prüfen. Prüferkonto und tatsächlichen Ablauf demonstrieren. Keine Freigabe durch Deployment allein.
+- Test: Google neu verbinden, Kanalanzeige, privates Testvideo, geplante Veröffentlichung und Trennung prüfen. Bestehende Tokens nicht absichtlich löschen.
+
 ## V22.27 – Meta-Domain schrittweise umstellen
 
 Zuerst die exakten neuen Callback-URLs in den jeweiligen Meta-Produkten registrieren, alte Adressen behalten. Danach optional einzeln in Render setzen (Wert jeweils `https://app.rm-solvetec.de`):
@@ -26,7 +34,7 @@ Inhaber prüft Löschanfragen und Bestände, sperrt auf ausdrückliche Bestätig
 Passwortbestätigte Löschanfrage im Profil, Anzeige in der Inhaber-Kundenverwaltung. Keine automatische Löschung, Kündigung oder Stornierung. Keine neuen Umgebungsvariablen.
 
 ## V22.18 – Verbindliche Abo-Prüfung
-Die Abo-Prüfung ist nicht mehr abschaltbar. Nur der authentifizierte Inhaber ist ausgenommen. Starter behält Upload und Editor, direkte Videoaufnahme ist Pro/Business vorbehalten. Die Zahlungsintegration bleibt Sandbox-only. Eigene Daten und Kündigung bleiben erreichbar. Ältere Hinweise zur optionalen Rechteprüfung sind überholt.
+Die Abo-Prüfung ist nicht mehr abschaltbar. Nur der authentifizierte Inhaber ist ausgenommen. Starter behält Upload, Editor und direkte Foto- und Videoaufnahme. Die Zahlungsintegration bleibt Sandbox-only. Eigene Daten und Kündigung bleiben erreichbar. Ältere Hinweise zur optionalen Rechteprüfung sind überholt.
 
 ## V22.04 – Manuelle Passwortwiederherstellung
 
