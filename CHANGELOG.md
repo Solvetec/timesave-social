@@ -1,3 +1,11 @@
+## V21.70 – Speicherdiagnose & Backup
+
+- Medienpersistenz getrennt von Datenbankpersistenz anzeigen; PostgreSQL allein bedeutet keine dauerhaften Uploads.
+- Fehlende und leere Medien sowie Verzeichnisse und symbolische Links nicht als vorhandene Mediendateien zählen.
+- Backup überspringt und meldet auch leere oder ungültig benannte Mediendateien; keine Löschung.
+- 88 Python-Tests erfolgreich, einschließlich zwei neuer Speicherdiagnosetests. Praktische Persistenz- und Wiederherstellungstests offen.
+- Keine KI-, Tarif- oder Zahlungsänderungen.
+
 ## V21.69 – Mediathek & Zugriffsschutz
 
 - Gleichzeitige Vorschauanfragen für dieselbe Datei erzeugen pro Prozess nur ein Vorschaubild; leere und veraltete Vorschaudateien werden erneuert. Fehlende Originale liefern 404. Video-Standbilder ab Beginn statt festem Sprung um 0,2 Sekunden.

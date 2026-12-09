@@ -30,3 +30,26 @@ class StorageTest(unittest.TestCase):
             self.assertEqual(overview['active_count'],1)
     def test_translation(self):
         self.assertEqual(_translate_sql_for_postgres("SELECT * FROM t WHERE x IS ? AND y LIKE 'a%'"),"SELECT * FROM t WHERE x IS NOT DISTINCT FROM %s AND y LIKE 'a%%'")
+
+class MediaPersistenceStatusTest(unittest.TestCase):
+    def test_postgres_is_not_media_storage(self):
+        from app import main
+        with patch.object(main,'CLOUD_MODE',True), patch.object(main,'FREE_PREVIEW',True), patch.object(main,'DB_BACKEND','postgres'), patch.object(main,'_ts_env',return_value='1'):
+            self.assertFalse(main.media_persistence_configured())
+        with patch.object(main,'CLOUD_MODE',True), patch.object(main,'FREE_PREVIEW',False), patch.object(main,'_ts_env',return_value='1'):
+            self.assertTrue(main.media_persistence_configured())
+
+    def test_empty_files_and_owner_scope(self):
+        from app import main
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td); (root/'ok.mp4').write_bytes(b'123'); (root/'empty.mp4').touch(); (root/'folder.mp4').mkdir()
+            db=sqlite3.connect(':memory:'); db.row_factory=sqlite3.Row
+            db.executescript("CREATE TABLE media(owner_id TEXT,filename TEXT); CREATE TABLE drafts(owner_id TEXT); CREATE TABLE jobs(owner_id TEXT); INSERT INTO media VALUES ('alice','ok.mp4'),('alice','empty.mp4'),('alice','missing.mp4'),('alice','folder.mp4'),('bob','ok.mp4');")
+            @contextmanager
+            def conn(): yield db
+            with patch.object(main,'dbconn',conn),patch.object(main,'MEDIA',root),patch.object(main,'CLOUD_MODE',True),patch.object(main,'FREE_PREVIEW',True),patch.object(main,'DB_BACKEND','postgres'):
+                st=main.storage_status({'id':'alice'})
+                self.assertEqual((st['media_count'],st['media_present'],st['missing_count'],st['media_bytes']),(4,1,3,3))
+                self.assertFalse(st['persisted']); self.assertTrue(st['database_persistent_configured'])
+            db.close()

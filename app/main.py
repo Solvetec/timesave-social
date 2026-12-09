@@ -2517,6 +2517,11 @@ def cloud_set_publishing(enabled: bool):
             ON CONFLICT(key) DO UPDATE SET value=excluded.value""", ('1' if enabled else '0',))
 
 
+def media_persistence_configured():
+    # PostgreSQL persists records, not the uploaded files on the local filesystem.
+    return not CLOUD_MODE or (_ts_env('PERSISTENT_STORAGE') == '1' and not FREE_PREVIEW)
+
+
 def cloud_runtime_status(owner_id: str | None = None):
     with dbconn() as db:
         if owner_id:
@@ -2528,7 +2533,8 @@ def cloud_runtime_status(owner_id: str | None = None):
     return {'cloud_mode': CLOUD_MODE,
             'free_preview': FREE_PREVIEW,
             'db_backend': DB_BACKEND,
-            'persistent_storage_configured': bool((_ts_env('PERSISTENT_STORAGE') == '1' and not FREE_PREVIEW) or DB_BACKEND == 'postgres'),
+            'persistent_storage_configured': media_persistence_configured(),
+            'database_persistent_configured': DB_BACKEND == 'postgres' or media_persistence_configured(),
             'publishing_enabled': cloud_publishing_enabled(),
             'url': public_base() if CLOUD_MODE else 'http://localhost:8000',
             'counts': counts,
@@ -3848,17 +3854,24 @@ def storage_status(user: dict = Depends(current_user)):
     used=0
     for x in files:
         try:
-            used += x.stat().st_size
+            if not x.is_file() or x.is_symlink():
+                continue
+            size = x.stat().st_size
+            if size <= 0:
+                continue
+            used += size
             files_present += 1
         except OSError:
             pass
-    persistent = not CLOUD_MODE or (_ts_env('PERSISTENT_STORAGE')=='1' and not FREE_PREVIEW)
+    persistent = media_persistence_configured()
     return {'persisted':persistent,'free_preview':FREE_PREVIEW,'db_backend':DB_BACKEND,
             'media_count':count_media,'media_present':files_present,
             'missing_count':count_media-files_present,'draft_count':count_drafts,
             'job_count':count_jobs,'media_bytes':used,
-            'message':('⚠ Render Free: Uploads können bei Neustart/Deploy verloren gehen. Für dauerhaften Betrieb Persistent Disk (+ optional PostgreSQL) aktivieren.'
-                       if not persistent else f'Datenbank: {DB_BACKEND.upper()} · Medien werden im dauerhaften Datenordner gespeichert.')}
+            'database_persistent_configured': DB_BACKEND == 'postgres' or persistent,
+            'message':(('⚠ Medien sind nicht dauerhaft konfiguriert. Uploads können bei Neustart/Deploy verloren gehen. ' if not persistent else 'Dauerhafter Medienordner konfiguriert (nicht praktisch verifiziert). ')
+                       + ('PostgreSQL speichert Datenbankeinträge, nicht die Mediendateien. ' if DB_BACKEND == 'postgres' else 'Datenbank: SQLite. ')
+                       + (f'Fehlende oder leere Dateien: {count_media-files_present}.' if count_media != files_present else ''))}
 
 
 def _export_postgres_to_sqlite(snapshot: Path) -> None:
@@ -3911,10 +3924,11 @@ def build_full_backup(destination: Path):
         present = []
         missing = []
         for filename in names:
-            if not re.fullmatch(r'[0-9a-f]{32}\.(jpg|png|mp4)', filename):
+            if not isinstance(filename, str) or not re.fullmatch(r'[0-9a-f]{32}\.(jpg|png|mp4)', filename):
+                missing.append('Ungültiger Mediendateiname (übersprungen)')
                 continue
             path = MEDIA / filename
-            if path.is_file():
+            if path.is_file() and not path.is_symlink() and path.stat().st_size > 0:
                 present.append((filename, path))
             else:
                 missing.append(filename)

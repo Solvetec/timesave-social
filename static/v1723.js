@@ -9,7 +9,8 @@ async function v1723LoadStorage() {
     if ($('v1723StorageStatus')) $('v1723StorageStatus').textContent = st.message || '';
     if ($('v1723StorageNumbers')) {
       $('v1723StorageNumbers').innerHTML =
-        `<span class="pill ${st.persisted ? 'green' : 'amber'}">${st.persisted ? 'Dauerhafter Speicher' : 'Flüchtig (Render Free)'}</span>` +
+        `<span class="pill ${st.persisted ? 'green' : 'amber'}">${st.persisted ? 'Dauerhafter Medienordner konfiguriert' : 'Medien nicht dauerhaft gespeichert'}</span>` +
+        `<span class="pill ${st.database_persistent_configured ? 'green' : 'amber'}">Datenbank: ${st.database_persistent_configured ? 'dauerhaft konfiguriert' : 'flüchtig'}</span>` +
         `<span class="pill">Medien: ${st.media_present} / ${st.media_count} (${v176FmtSize(st.media_bytes)})</span>` +
         `<span class="pill">Entwürfe: ${st.draft_count}</span>` +
         `<span class="pill">Aufträge: ${st.job_count}</span>` +
@@ -53,7 +54,7 @@ async function v1723Backup() {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 15000);
     const note = missingCount > 0
-      ? '✓ Backup geladen: ' + filename + ' (' + missingCount + ' ältere fehlende Datei(en) wurden übersprungen – siehe BACKUP_HINWEIS.txt).'
+      ? '✓ Backup geladen: ' + filename + ' (' + missingCount + ' fehlende, leere oder ungültige Datei(en) wurden übersprungen – siehe BACKUP_HINWEIS.txt).'
       : '✓ Vollständiges Backup heruntergeladen: ' + filename;
     if (statusEl) statusEl.textContent = note;
     toast(note);

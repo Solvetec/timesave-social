@@ -1,3 +1,7 @@
+## V21.70 – Speicherdiagnose & Backup
+
+Die Speicheranzeige unterscheidet jetzt PostgreSQL-Datenbank und Mediendateien. Ein Neon-Anschluss allein macht Uploads nicht dauerhaft. Die Anzeige beschreibt die Konfiguration, nicht den Nachweis eines dauerhaft eingebundenen Datenträgers. Für den späteren Produktivbetrieb den persistenten Datenträger einrichten, die bestehenden Daten vorher sichern, `TIMESAVE_DATA_DIR` auf dessen Mount-Unterordner setzen und `TIMESAVE_PERSISTENT_STORAGE=1`, `TIMESAVE_FREE_PREVIEW=0` konfigurieren. Siehe `render.persistent.example.yaml`. Vor Umstellung bestehende Datenbank, Medien und Verschlüsselungsschlüssel sichern; Schlüssel nicht wechseln. Nach Umstellung eine Testdatei hochladen und über Neustart und Deployment hinweg prüfen. Backup-Archive enthalten Zugangsdaten und Schlüssel: vertraulich und verschlüsselt aufbewahren. Fehlende, leere oder ungültig benannte Medien werden im Backup-Hinweis gezählt; keine automatische Löschung. Keine neuen Variablen und keine automatische Umstellung in diesem Update.
+
 ## V21.67 – Release-Phase (aktuell)
 
 Die KI-Integration ist zurückgestellt; ältere KI-Anleitungen in diesem Dokument sind historische Versionshinweise und gelten nicht für V21.67. OPENAI_API_KEY und OPENAI_CLIP_MODEL werden hierfür nicht benötigt. Externe KI-Routen sind nicht registriert; kein neuer Konfigurationsschalter. Die V21.66 separat archivieren, nicht in den Release-Ordner entpacken. Keine neuen Render-Variablen.
