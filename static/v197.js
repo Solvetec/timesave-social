@@ -551,6 +551,13 @@
     if (generation !== camState.generation) { stream.getTracks().forEach(t => t.stop()); return; }
     // Publish the camera stream before awaiting audio permission so cancel can release it.
     camState.stream = stream;
+    const vid = byId('v197CamVideo');
+    if (vid) {
+      vid.srcObject = stream;
+      vid.muted = true;
+      try { Promise.resolve(vid.play()).catch(()=>{if(generation===camState.generation)notify("Kameravorschau konnte nicht automatisch starten. Bitte erneut öffnen.",true);}); } catch (_) {}
+    }
+    syncCamUi();
     let micWarning = '';
     if(wantAudio){
       try{
@@ -566,12 +573,6 @@
     startMicMeter(stream);
     stream.getAudioTracks().forEach(t=>{ for(const event of ['mute','unmute','ended']) t.addEventListener(event,syncCamUi); });
     syncCamUi();
-    const vid = byId('v197CamVideo');
-    if (vid) {
-      vid.srcObject = stream;
-      vid.muted = true;
-      try { Promise.resolve(vid.play()).catch(()=>notify("Kameravorschau konnte nicht automatisch starten. Bitte erneut öffnen.",true)); } catch (_) {}
-    }
 
     try {
       const track = stream.getVideoTracks()[0];
@@ -857,11 +858,19 @@
     let drawTimer = null, frameRequest = null;
     if (typeof canvas.captureStream === 'function') {
       const audioTracks = camState.stream.getAudioTracks().filter(t=>t.enabled && t.readyState==='live');
-      if (audioTracks.length) canvasStream.addTrack(audioTracks[0]);
+      if (audioTracks.length) {
+        try { canvasStream.addTrack(audioTracks[0]); }
+        catch (e) { canvasStream.getVideoTracks().forEach(t=>t.stop()); notify('Mikrofonspur konnte nicht verbunden werden. Bitte erneut versuchen.',true); return; }
+      }
       else notify('Videoaufnahme ohne Mikrofonspur.');
       recordStream = canvasStream;
       if (typeof vid.requestVideoFrameCallback==='function' && typeof vid.cancelVideoFrameCallback==='function') {
-        const draw = () => { if(generation!==camState.generation)return; if(vid.readyState>=2)drawVideoToCanvas(vid,canvas); frameRequest=vid.requestVideoFrameCallback(draw); };
+        let lastDraw = -Infinity;
+      const draw = (now) => {
+        if(generation!==camState.generation)return;
+        if(vid.readyState>=2 && now-lastDraw>=1000/30-1){drawVideoToCanvas(vid,canvas);lastDraw=now;}
+        frameRequest=vid.requestVideoFrameCallback(draw);
+      };
         frameRequest=vid.requestVideoFrameCallback(draw);
       } else drawTimer = setInterval(() => {
         if (generation !== camState.generation || !camState.stream || !vid || vid.readyState < 2) return;

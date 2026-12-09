@@ -1,3 +1,7 @@
+## V22.08 – Kameravorschau und schlankes Deployment
+
+Kamerabild startet vor Mikrofonfreigabe; veraltete Wiedergabefehler werden unterdrückt. Canvas-Aufnahme begrenzt Zeichenvorgänge bei hoher Kamerabildrate auf ungefähr 30 FPS; bei Fehler beim Hinzufügen der Tonspur wird die Canvas-Videospur freigegeben. Tests werden separat ausgeliefert; keine Änderung an Render-Variablen oder Tarifen.
+
 ## V22.04 – Passwortwiederherstellung
 
 Inhaber kann für aktive reguläre Kunden nach Identitätsprüfung einen 30 Minuten gültigen Einmalcode erzeugen. Nur SHA-256-Hash gespeichert; atomarer Verbrauch, Sitzungswiderruf, Anfragelimit. Kein automatischer E-Mail-Versand; Admin-Konten bleiben beim bestehenden Wiederherstellungsverfahren.
