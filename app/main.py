@@ -2544,6 +2544,36 @@ async def _scheduler_publication_cycle():
             _scheduler_observe(name, 'completed')
 
 
+def _cleanup_expired_sessions():
+    with dbconn() as db:
+        db.execute('DELETE FROM oauth_states WHERE expires_at < ?', (now(),))
+        db.execute('DELETE FROM user_sessions WHERE expires_at < ?', (now(),))
+
+
+async def _scheduler_maintenance_cycle():
+    operations = (
+        ('refresh_meta', refresh_meta_sessions_auto),
+        ('refresh_instagram', refresh_instagram_direct_accounts_auto),
+        ('refresh_threads', refresh_threads_accounts_auto),
+        ('cleanup_sessions', lambda: asyncio.to_thread(_cleanup_expired_sessions)),
+        ('cleanup_files', lambda: asyncio.to_thread(_cleanup_stale_files)),
+    )
+    for name, operation in operations:
+        if MIGRATION_ACTIVE or (CLOUD_MODE and not cloud_publishing_enabled()):
+            break
+        _scheduler_observe(name, 'running')
+        try:
+            await operation()
+        except asyncio.CancelledError:
+            _scheduler_observe(name, 'interrupted')
+            raise
+        except Exception as exc:
+            _scheduler_observe(name, 'error')
+            logger.warning('TimeSave Social maintenance %s: %s', name, type(exc).__name__)
+        else:
+            _scheduler_observe(name, 'completed')
+
+
 async def scheduler_loop():
     last_meta_check = 0.0
     loop = asyncio.get_running_loop()
@@ -2554,13 +2584,7 @@ async def scheduler_loop():
                 await _scheduler_publication_cycle()
             if loop.time()-last_meta_check >= 24*60*60 and not MIGRATION_ACTIVE and (not CLOUD_MODE or cloud_publishing_enabled()):
                 last_meta_check=loop.time()
-                await refresh_meta_sessions_auto()
-                await refresh_instagram_direct_accounts_auto()
-                await refresh_threads_accounts_auto()
-                with dbconn() as db:
-                    db.execute('DELETE FROM oauth_states WHERE expires_at < ?', (now(),))
-                    db.execute('DELETE FROM user_sessions WHERE expires_at < ?', (now(),))
-                await asyncio.to_thread(_cleanup_stale_files)
+                await _scheduler_maintenance_cycle()
         except Exception as exc:
             # No sensitive data in scheduler logs.
             logger.warning('TimeSave Social scheduler exception: %s', type(exc).__name__)
@@ -2745,7 +2769,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.06',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.07',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -4256,6 +4280,26 @@ def _verify_import_video(path: Path):
     _video_duration_seconds(path, _find_ffmpeg('Videoprüfung benötigt FFmpeg.'))
 
 
+def _prepare_import_image(staged: Path, mime: str) -> Path:
+    """Validate and convert in a worker, not on the publication event loop."""
+    try:
+        with Image.open(staged) as pic:
+            if pic.width * pic.height > 50_000_000:
+                raise ValueError('Bildauflösung zu groß')
+            expected = {'image/jpeg': 'JPEG', 'image/png': 'PNG', 'image/webp': 'WEBP'}[mime]
+            if pic.format != expected:
+                raise ValueError('Bildformat stimmt nicht')
+            pic.verify()
+        if mime == 'image/webp':
+            with Image.open(staged) as pic:
+                jpg_path = staged.parent / 'eingang.jpg'
+                ImageOps.exif_transpose(pic).convert('RGB').save(jpg_path, format='JPEG', quality=92, optimize=True)
+                return jpg_path
+        return staged
+    except Exception:
+        raise HTTPException(400, 'Beschädigte oder ungültige Bilddatei') from None
+
+
 @app.post('/api/media')
 async def upload_media(file: UploadFile = File(...),
                        optimize_video: bool = Form(True),
@@ -4300,20 +4344,7 @@ async def upload_media(file: UploadFile = File(...),
         if not total:
             raise HTTPException(400, 'Leere Datei')
         if is_image:
-            try:
-                with Image.open(staged) as pic:
-                    pic.verify()
-                with Image.open(staged) as pic:
-                    if pic.width * pic.height > 50_000_000:
-                        raise ValueError('Bildauflösung zu groß')
-                    if mime == 'image/webp':
-                        jpg_path = Path(temp) / 'eingang.jpg'
-                        pic.convert('RGB').save(jpg_path, format='JPEG', quality=92, optimize=True)
-                        staged = jpg_path
-                    elif pic.format != ('JPEG' if target_mime == 'image/jpeg' else 'PNG'):
-                        raise ValueError('Bildformat stimmt nicht')
-            except Exception:
-                raise HTTPException(400, 'Beschädigte oder ungültige Bilddatei') from None
+            staged = await asyncio.to_thread(_prepare_import_image, staged, mime)
         elif mime == 'video/webm':
             exe = _find_ffmpeg('Kamera-Video-Konvertierung (WebM/MOV -> MP4) benötigt FFmpeg.')
             mp4_path = Path(temp) / 'kamera.mp4'
@@ -5831,7 +5862,7 @@ def branding():
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V21.0').strip()[:64],
-        'version': '22.06',
+        'version': '22.07',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6422,11 +6453,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.06">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.07">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.06" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.07" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
     )
 
 
