@@ -396,11 +396,11 @@ function v1725DuplicateLayer() {
 // ±1s fine scrubbing buttons & keyboard shortcuts inside Video Studio
 $('v1725Back1')?.addEventListener('click', () => {
   const vid = $('v9PreviewVideo');
-  if (vid && v177State?.isVideo) vid.currentTime = Math.max(0, vid.currentTime - 1);
+  if (vid && v177State?.isVideo) v177SeekBy(-1);
 });
 $('v1725Next1')?.addEventListener('click', () => {
   const vid = $('v9PreviewVideo');
-  if (vid && v177State?.isVideo) vid.currentTime = Math.min(v177State.duration || 0, vid.currentTime + 1);
+  if (vid && v177State?.isVideo) v177SeekBy(1);
 });
 
 document.addEventListener('keydown', ev => {
@@ -414,10 +414,10 @@ document.addEventListener('keydown', ev => {
     if (vid.paused) vid.play().catch(() => {}); else vid.pause();
   } else if (ev.key === 'ArrowLeft') {
     ev.preventDefault();
-    vid.currentTime = Math.max(0, vid.currentTime - 1);
+    v177SeekBy(-1);
   } else if (ev.key === 'ArrowRight') {
     ev.preventDefault();
-    vid.currentTime = Math.min(v177State.duration || 0, vid.currentTime + 1);
+    v177SeekBy(1);
   } else if (ev.key.toLowerCase() === 'i') {
     $('v1724SetIn')?.click();
   } else if (ev.key.toLowerCase() === 'o') {

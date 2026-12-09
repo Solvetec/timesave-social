@@ -1,3 +1,9 @@
+## V21.92 – Video-Zeitleiste
+
+- Einheitliche Sprunglogik für Schieberegler, Tasten und Tastatur; Prüfung von Medium, Sitzung und Dauer.
+- Kurze Videos erhalten die tatsächliche Reglerlänge. Ausstehende Sprünge bei Medienwechsel, Abbruch oder Fokusverlust verwerfen.
+- Keine Änderung an Tarifen oder Exportqualität. Echte Browser- und Mobiltests stehen aus.
+
 ## V21.91 – Kamera: längere Aufnahmen
 
 - Weiches Aufnahmelimit von 256 MiB mit regulärem Abschluss und Vorschau; letzte Datenblöcke bleiben erhalten.
