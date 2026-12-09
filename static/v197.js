@@ -199,13 +199,21 @@
   function rememberedMicrophone(id) {
     try { if(id && !['default','communications'].includes(id)) localStorage.setItem('timesave.microphone.last',id); else if(!id) return localStorage.getItem('timesave.microphone.last')||''; } catch (_) {} return '';
   }
+  function microphoneConstraints(id) {
+    return { ...(id ? {deviceId:{exact:id}} : {}), echoCancellation:{ideal:true}, noiseSuppression:{ideal:true}, autoGainControl:{ideal:true} };
+  }
   async function selectMicrophone(devices, selected, current) {
     if(selected==='none' || !current())return null;
     const list=async()=>{try{return preferredMicrophones(await devices.enumerateDevices(),rememberedMicrophone());}catch(_){return [];}};
     const open=async(id)=>{
       if(!current())return null;
       try {
-        const stream=await devices.getUserMedia({video:false,audio:id?{deviceId:{exact:id}}:true});
+        let stream;
+        try { stream=await devices.getUserMedia({video:false,audio:microphoneConstraints(id)}); }
+        catch(e) {
+          if(e?.name!=='OverconstrainedError' || !current()) throw e;
+          stream=await devices.getUserMedia({video:false,audio:id?{deviceId:{exact:id}}:true});
+        }
         const track=stream.getAudioTracks().find(t=>t.enabled && t.readyState==='live');
         if(!current()||!track){stream.getTracks().forEach(t=>t.stop());return null;}
         stream.getTracks().filter(t=>t!==track).forEach(t=>t.stop());
@@ -825,11 +833,19 @@
     const vid = byId('v197CamVideo');
     const canvas = document.createElement('canvas');
     if (!vid?.videoWidth || typeof canvas.captureStream !== 'function') { notify('Formatgerechte Aufnahme hier nicht verfügbar. Bitte die Handy-Kamera verwenden.', true); return; }
-    drawVideoToCanvas(vid, canvas);
-    let recordStream = camState.stream;
+    let canvasStream;
+    try {
+      drawVideoToCanvas(vid, canvas);
+      canvasStream = canvas.captureStream(30);
+      if (!canvasStream.getVideoTracks().length) throw new Error('Keine Videospur');
+    } catch (e) {
+      canvasStream?.getTracks().forEach(t=>t.stop());
+      notify('Videoaufnahme konnte nicht vorbereitet werden: '+(e?.message || 'Unbekannter Fehler'),true);
+      return;
+    }
+    let recordStream = canvasStream;
     let drawTimer = null, frameRequest = null;
     if (typeof canvas.captureStream === 'function') {
-      const canvasStream = canvas.captureStream(30);
       const audioTracks = camState.stream.getAudioTracks().filter(t=>t.enabled && t.readyState==='live');
       if (audioTracks.length) canvasStream.addTrack(audioTracks[0]);
       else notify('Videoaufnahme ohne Mikrofonspur.');

@@ -94,3 +94,14 @@ console.log('11 focus coordinate cases passed');
  await assert.rejects(selectMicrophone({...device,getUserMedia:async()=>{throw Object.assign(new Error('denied'),{name:'NotAllowedError'});}},'',()=>true));
  console.log('Microphone priority, memory ranking, manual virtual selection, silence, permission discovery, cancellation, failure fallback and denial passed');
 })().catch(err=>{console.error(err);process.exitCode=1;});
+
+(async()=>{
+ const ctx={window:{addEventListener(){}},document:{readyState:'loading',addEventListener(){}},navigator:{userAgent:'Desktop'}};
+ vm.createContext(ctx);vm.runInContext(code.replace('focusPoint };','focusPoint, selectMicrophone };'),ctx);
+ const calls=[];const track={enabled:true,readyState:'live'};
+ const devices={async getUserMedia(opts){calls.push(opts.audio);if(calls.length===1)throw Object.assign(new Error('unsupported'),{name:'OverconstrainedError'});return {getAudioTracks:()=>[track],getTracks:()=>[track]};}};
+ assert.equal(await ctx.testCamera.selectMicrophone(devices,'usb',()=>true),track);
+ assert.equal(calls[0].echoCancellation.ideal,true);assert.equal(calls[0].noiseSuppression.ideal,true);assert.equal(calls[0].autoGainControl.ideal,true);
+ assert.equal(calls[0].deviceId.exact,'usb');assert.equal(calls[1].deviceId.exact,'usb');assert.equal(calls[1].noiseSuppression,undefined);
+ console.log('Microphone enhancement and device-preserving fallback passed');
+})().catch(err=>{console.error(err);process.exitCode=1;});

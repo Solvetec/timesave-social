@@ -1,3 +1,9 @@
+## V21.90 – Kamera und Ton
+
+- Mikrofon: bevorzugte Echounterdrückung, Rauschunterdrückung und automatische Pegelregelung; Rückfall auf bisherige Einstellungen bei nicht erfüllbaren Bedingungen. Gerätewahl bleibt erhalten.
+- Fehler beim Erstellen des Aufnahme-Canvas werden abgefangen; erzeugte Spuren werden bei fehlender Videospur beendet.
+- Keine Änderung an Stripe oder Tarifen. Hardware- und Synchronisationstests stehen aus.
+
 ## V21.89 – Temporäre Dateien
 
 - Zeitgesteuerte Bereinigung löscht nur bekannte temporäre Exporte ab 48 Stunden; frische und unbekannte Dateien bleiben erhalten.
