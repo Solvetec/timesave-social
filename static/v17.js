@@ -514,6 +514,7 @@ async function v17QueryTikTok() {
   if (btn) btn.disabled = true;
   try {
     const data = await api('/api/tiktok/creator/' + encodeURIComponent(accId));
+    if (v17State.targets.find(t => t.provider === 'tiktok')?.connectionId !== accId) return;
     const opts = data.privacy_level_options || [];
     if (!opts.length) throw new Error('TikTok liefert keine Sichtbarkeitsoptionen.');
     const labels = { SELF_ONLY: 'Nur ich (privat/Test)', PUBLIC_TO_EVERYONE: 'Öffentlich', MUTUAL_FOLLOW_FRIENDS: 'Freunde', FOLLOWER_OF_CREATOR: 'Follower' };
@@ -527,7 +528,7 @@ async function v17QueryTikTok() {
     v17State.tiktokLoadedAccount = accId;
     v17State.tiktokCreator = data;
     if (typeof window.v19ApplyCreatorLimits === 'function') window.v19ApplyCreatorLimits(data);
-    if ($('v17TikTokCreator')) $('v17TikTokCreator').textContent = (data.creator_nickname || data.creator_username || 'TikTok-Konto') + ' · bereit';
+    if ($('v17TikTokCreator')) $('v17TikTokCreator').textContent = (data.creator_nickname || data.creator_username || 'TikTok-Konto') + (data.creator_username ? ' · @' + data.creator_username : '') + (data.max_video_post_duration_sec ? ' · max. ' + data.max_video_post_duration_sec + ' s Video' : '');
     if ($('v17TikTokConsent')) $('v17TikTokConsent').checked = false;
     toast('TikTok-Konto geladen. Bitte Sichtbarkeit & Optionen aktiv auswählen.');
   } catch (e) {
@@ -599,11 +600,12 @@ function v17BuildPlanPayload() {
   const tt = targets.find(t => t.provider === 'tiktok');
   const ttMode = tt ? ($('v19TikTokPostMode')?.value || 'direct') : 'direct';
   if (tt) {
+    if (targets.filter(t => t.provider === 'tiktok').length > 1) throw new Error('TikTok: Bitte jeden Beitrag und jedes Konto einzeln freigeben.');
     if (tt.connection_id !== v17State.tiktokLoadedAccount || $('v17TikTokPrivacy')?.disabled) {
       throw new Error('TikTok: Bitte zuerst „TikTok-Konto & Sichtbarkeit abfragen“ ausführen.');
     }
     const chosenPrivacy = $('v17TikTokPrivacy')?.value || '';
-    if (ttMode === 'direct' && !chosenPrivacy) {
+    if (ttMode === 'direct' && !v17State.tiktokCreator?.privacy_level_options?.includes(chosenPrivacy)) {
       throw new Error('TikTok: Bitte eine Sichtbarkeit aktiv auswählen (laut TikTok-Richtlinie gibt es keine Vorauswahl).');
     }
     if ($('v19TikTokCommercialToggle')?.checked && !$('v19TikTokBrandOrganic')?.checked && !$('v19TikTokBrandContent')?.checked) {
@@ -623,7 +625,7 @@ function v17BuildPlanPayload() {
       caption: $('v17Caption')?.value || '',
       due_at: mode === 'now' ? v17DefaultDueValue() : due,
       targets,
-      tiktok_privacy: tt ? ($('v17TikTokPrivacy').value || 'SELF_ONLY') : 'SELF_ONLY',
+      tiktok_privacy: tt ? $('v17TikTokPrivacy').value : '',
       tiktok_post_mode: ttMode,
       tiktok_consent: !!tt,
       tiktok_aigc: !!tt && !!$('v17TikTokAigc')?.checked,

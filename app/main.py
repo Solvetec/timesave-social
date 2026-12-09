@@ -1973,6 +1973,8 @@ async def tiktok_creator_info(acc):
         response=await client.post('https://open.tiktokapis.com/v2/post/publish/creator_info/query/',
             headers={'Authorization':'Bearer '+token})
     info=tiktok_response(response).get('data',{})
+    if not isinstance(info,dict) or not isinstance(info.get('privacy_level_options'),list):
+        raise RuntimeError('TikTok liefert keine gültigen Kontoberechtigungen.')
     return {'creator_username':info.get('creator_username',''),
             'creator_nickname':info.get('creator_nickname',''),
             'privacy_level_options':info.get('privacy_level_options',[]),
@@ -2046,6 +2048,18 @@ def truncate_utf16(value,limit):
     return value
 
 
+def tiktok_validate_duration(media, creator):
+    limit=creator.get('max_video_post_duration_sec')
+    if isinstance(limit,bool) or not isinstance(limit,(int,float)) or not 0<limit<=14400:
+        raise RuntimeError('MANUAL: TikTok liefert keine gültige maximale Videodauer. Bitte Konto erneut prüfen.')
+    try:
+        duration=_video_duration_seconds(MEDIA/media['filename'], _find_ffmpeg())
+    except (HTTPException, RuntimeError, OSError):
+        raise RuntimeError('MANUAL: TikTok-Videodauer konnte nicht geprüft werden.') from None
+    if duration>limit:
+        raise RuntimeError(f'MANUAL: TikTok erlaubt für dieses Konto maximal {limit:g} Sekunden Video.')
+
+
 async def publish_tiktok(job,media,acc):
     if job['format']=='story':
         raise RuntimeError('MANUAL: TikTok-Stories werden von der offiziellen Posting-API nicht unterstützt.')
@@ -2059,9 +2073,13 @@ async def publish_tiktok(job,media,acc):
         raise RuntimeError('MANUAL: TikTok-Video braucht eine MP4-Datei.')
     is_inbox = (job.get('tiktok_post_mode') or 'direct') == 'inbox'
     creator=await tiktok_creator_info(acc)
-    privacy=job.get('tiktok_privacy') or 'SELF_ONLY'
+    privacy=job.get('tiktok_privacy') or ''
     if not is_inbox and privacy not in creator['privacy_level_options']:
         raise RuntimeError('MANUAL: Gewählte TikTok-Sichtbarkeit wird für dieses Konto nicht angeboten. Bitte erneut bestätigen.')
+    if not is_inbox and job.get('tiktok_brand_content') and privacy=='SELF_ONLY':
+        raise RuntimeError('MANUAL: TikTok-Partnerschaften dürfen nicht privat veröffentlicht werden.')
+    if job['format']=='video':
+        await asyncio.to_thread(tiktok_validate_duration, media, creator)
     token=await refresh_tiktok(acc)
     heads={'Authorization':'Bearer '+token,'Content-Type':'application/json; charset=UTF-8'}
     title=(job.get('caption') or media['original_name'])[:2200]
@@ -2865,7 +2883,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.21',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.22',lifespan=lifespan)
 
 
 @app.middleware('http')
@@ -5341,7 +5359,7 @@ class Plan(BaseModel):
     targets:list[Target]=Field(min_length=1,max_length=16)
     series_id:str | None = None
     position:int=Field(1,ge=1,le=200)
-    tiktok_privacy:str='SELF_ONLY'
+    tiktok_privacy:str=''
     tiktok_post_mode:str='direct'
     tiktok_consent:bool=False
     tiktok_aigc:bool=False
@@ -5405,7 +5423,11 @@ def _plan_for_owner(req:Plan, owner_id: str = 'owner'):
     if len({(x.provider,x.connection_id,x.format) for x in req.targets}) != len(req.targets):
         raise HTTPException(400,'Doppelte Ziele')
     if any(t.provider=='tiktok' for t in req.targets):
+        if sum(t.provider=='tiktok' for t in req.targets)>1:
+            raise HTTPException(400,'TikTok: Bitte jeden Beitrag und jedes Konto einzeln freigeben.')
         for target in (t for t in req.targets if t.provider=='tiktok'):
+            if not target.connection_id:
+                raise HTTPException(400,'TikTok: Bitte ein Zielkonto auswählen.')
             if target.format=='post' and media_row(target.media_id or req.media_id, owner_id)['mime']!='image/jpeg':
                 raise HTTPException(400,'TikTok-Fotobeiträge benötigen hier JPG. Bitte im Bildstudio als JPG speichern oder MP4 als Video auswählen.')
             if target.format=='post':
@@ -5414,7 +5436,7 @@ def _plan_for_owner(req:Plan, owner_id: str = 'owner'):
                     raise HTTPException(400,'TikTok-Fotos: '+ ' '.join(readiness['problems']))
         if not req.tiktok_consent:
             raise HTTPException(400,'TikTok: Bitte nach Prüfung von Konto, Inhalt und Sichtbarkeit die Veröffentlichung ausdrücklich bestätigen.')
-        if req.tiktok_privacy not in {'PUBLIC_TO_EVERYONE','MUTUAL_FOLLOW_FRIENDS','FOLLOWER_OF_CREATOR','SELF_ONLY'}:
+        if req.tiktok_post_mode=='direct' and req.tiktok_privacy not in {'PUBLIC_TO_EVERYONE','MUTUAL_FOLLOW_FRIENDS','FOLLOWER_OF_CREATOR','SELF_ONLY'}:
             raise HTTPException(400,'Ungültige TikTok-Privatsphäre.')
         if req.tiktok_post_mode not in {'direct','inbox'}:
             raise HTTPException(400,'Ungültiger TikTok-Modus (direct oder inbox).')
@@ -5968,8 +5990,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.21').strip()[:64],
-        'version': '22.21',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.22').strip()[:64],
+        'version': '22.22',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6643,11 +6665,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.21">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.22">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.21" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.22" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a></p></div></body></html>'''
     )
 
 

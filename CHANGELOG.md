@@ -1,3 +1,10 @@
+## V22.22 – TikTok Direct Post: individuelle Freigabe und Videodauer
+
+- Keine implizite Sichtbarkeitsauswahl für Direct Post.
+- Je Planung maximal ein TikTok-Ziel; aktuelle Kontolimits werden vor dem Versand geprüft.
+- Kontoname und maximale Videodauer in der Oberfläche.
+- Bestehende OAuth-Konfiguration bleibt erhalten.
+
 ## V22.21 – Eigene Domain / gestaffelte URL-Umstellung
 
 - Render Environment: `TIMESAVE_APP_URL=https://app.rm-solvetec.de` setzen. Die bisherige Render-Domain und `TIMESAVE_PUBLIC_URL` unverändert lassen.
