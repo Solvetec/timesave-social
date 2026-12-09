@@ -1,3 +1,10 @@
+## V21.79 – Verbindungsstabilität
+
+- Zentrale JSON-API: ausgewählte lesende Anfragen bei Netzwerkfehlern oder HTTP 502/503/504 einmal nach 700 ms wiederholen; keine automatische Wiederholung schreibender Anfragen oder Backups.
+- Bei unterbrochenen Schreibvorgängen auf möglicherweise bereits erfolgte Ausführung hinweisen. Ungültige JSON-Antworten nicht mehr als Erfolg behandeln.
+- Veraltete API-Antworten nach Anmeldungswechsel verwerfen. Online-/Offline-Hinweise ohne automatisches Neuladen oder Verändern von Entwürfen.
+- 96 Python-Tests und 16 Node-Testfälle (davon 8 neue Netzwerkfälle) erfolgreich. JavaScript-Syntax einschließlich Inline-Skripte geprüft. Reale Mobilfunk-/Render-Tests offen; direkte Fetch-Aufrufe außerhalb der zentralen API bleiben unverändert.
+
 ## V21.78 – Video-Ressourcen
 
 - Kamera-Konvertierung, Importkompression und Bild-zu-Video: FFmpeg-Threadlimit auch für Encoder anwenden; Filterthreads im Cloud-Modus begrenzen.

@@ -670,7 +670,37 @@
 'use strict';let auth='',media=[],accounts=[],providers={},jobs=[],chosen='',throttle,metaInfo=null;
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 function toast(s,bad=false){const box=$('toast');box.textContent=s;box.dataset.tone=bad?'error':'normal';box.setAttribute('role','status');box.setAttribute('aria-live',bad?'assertive':'polite');box.classList.add('show');clearTimeout(throttle);throttle=setTimeout(()=>box.classList.remove('show'),8000)}
-async function api(url,opt={}){const h={'X-Admin-Token':auth,...(opt.headers||{})};const resp=await fetch(url,{...opt,headers:h});let body;try{body=await resp.json()}catch{body={}}if(!resp.ok)throw new Error(typeof body.detail==='string'?body.detail:'HTTP '+resp.status);return body}
+// Retry only explicitly allowlisted read-only requests; never replay a write.
+async function api(url,opt={}) {
+  const session=auth, h={'X-Admin-Token':session,...(opt.headers||{})};
+  const method=String(opt.method||'GET').toUpperCase();
+  const retryable=method==='GET' && !opt.body && !opt.signal &&
+    ['/api/media','/api/connections','/api/providers','/api/jobs','/api/meta/status','/api/auth/me','/api/storage/status'].includes(url);
+  const checkSession=()=>{if(auth!==session)throw new Error('Die Anmeldung hat sich geändert. Bitte erneut versuchen.');};
+  for(let attempt=0;;attempt++) {
+    checkSession();
+    let resp, body;
+    try {
+      resp=await fetch(url,{...opt,headers:h});
+      if(resp.ok)body=await resp.json();
+    } catch(e) {
+      checkSession();
+      if(opt.signal?.aborted || e?.name==='AbortError')throw e;
+      if(retryable && attempt===0 && e instanceof TypeError && navigator.onLine!==false){await new Promise(r=>setTimeout(r,700));continue;}
+      if(method!=='GET' && method!=='HEAD')throw new Error('Verbindung oder Antwort unterbrochen. Der Vorgang könnte bereits ausgeführt worden sein. Bitte Status prüfen, bevor du ihn wiederholst.');
+      throw new Error(navigator.onLine===false?'Keine Internetverbindung. Bitte erneut versuchen, sobald du online bist.':'Serverantwort nicht verfügbar. Bitte erneut versuchen.');
+    }
+    checkSession();
+    if(resp.ok)return body;
+    if(retryable && attempt===0 && [502,503,504].includes(resp.status) && navigator.onLine!==false){await new Promise(r=>setTimeout(r,700));continue;}
+    try{body=await resp.json()}catch{body={}}
+    checkSession();
+    if(method!=='GET' && method!=='HEAD' && [502,503,504].includes(resp.status))throw new Error('Serverantwort unterbrochen. Bitte zuerst den Status prüfen, bevor du den Vorgang wiederholst.');
+    throw new Error(typeof body?.detail==='string'?body.detail:'HTTP '+resp.status);
+  }
+}
+window.addEventListener('offline',()=>{if(auth)toast('Internetverbindung unterbrochen. Laufende Vorgänge bitte nach der Verbindung prüfen.',true);});
+window.addEventListener('online',()=>{if(auth)toast('Internetverbindung wieder verfügbar. Bitte bei Bedarf aktualisieren.');});
 const json=(url,obj,method='POST')=>api(url,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});
 let _refreshPromise=null;
 async function login(){const btn=$('loginButton');auth=$('admin').value.trim();$('loginMessage').textContent='';if(btn)btn.disabled=true;try{await api('/api/providers');$('loginScreen').hidden=true;$('appShell').hidden=false;await refresh();nav('dashboard')}catch(e){$('loginMessage').textContent=e.message}finally{if(btn)btn.disabled=false}}
@@ -731,7 +761,7 @@ async function checkCloud(){try{const r=await api('/api/cloud/check',{method:'PO
 async function testCloudImage(){try{if(!chosen)throw Error('Bitte im Bilder-Fundus zuerst ein JPG-Bild anklicken.');const r=await api('/api/cloud/media/'+chosen+'/prepare',{method:'POST'});if(!r.url.startsWith('https://'))throw Error('Kein HTTPS-Link.');$('cloudImageLink').href=r.url;$('cloudImageLink').hidden=false;toast('HTTPS-Testlink für 6 Stunden erstellt. Jetzt auf „Testbild im neuen Tab öffnen“ klicken.')}catch(e){toast(e.message,true)}}
 async function saveConfig(){try{const values={};for(const id of ['meta_app_id','meta_app_secret','instagram_unified_config_id','threads_app_id','threads_app_secret','threads_redirect_uri','linkedin_client_id','linkedin_client_secret','linkedin_redirect_uri','google_client_id','google_client_secret','tiktok_client_key','tiktok_client_secret','tiktok_redirect_uri','tiktok_verified_media_prefix','tiktok_verify_filename','tiktok_verify_content','public_base_url','gcs_bucket_name']){const el=$(id);if(!el)continue;if(el.type==='password'){if(el.value.trim())values[id]=el.value.trim();}else if(el.value.trim()!==(el.dataset.originalValue||'')){values[id]=el.value.trim();}}if(!Object.keys(values).length){toast('Keine geänderten Felder. Render-Werte bitte in Render → Environment bearbeiten.');return;}await json('/api/config',{values});await loadConfig();toast('Lokal gespeichert. Auf Render Free nicht dauerhaft; Render-ENV-Werte haben Vorrang.')}catch(e){toast(e.message,true)}}
 const future=new Date(Date.now()+24*3600*1000);future.setHours(9,0,0,0);const local=new Date(future.getTime()-future.getTimezoneOffset()*60000).toISOString().slice(0,16);$('postDate').value=local;$('fourDate').value=local;
-</script><script src="/static/v7.js?v=21.46"></script><script src="/static/v9.js?v=21.78"></script><script src="/static/v10.js?v=16.0"></script><script src="/static/v12.js?v=12.0"></script><script src="/static/v13.js?v=13.2"></script><script src="/static/v16.js?v=16.0"></script><script src="/static/v17.js?v=19.1"></script><script src="/static/v175.js?v=21.50"></script><script src="/static/v177.js?v=21.78"></script>
+</script><script src="/static/v7.js?v=21.46"></script><script src="/static/v9.js?v=21.79"></script><script src="/static/v10.js?v=16.0"></script><script src="/static/v12.js?v=12.0"></script><script src="/static/v13.js?v=13.2"></script><script src="/static/v16.js?v=16.0"></script><script src="/static/v17.js?v=19.1"></script><script src="/static/v175.js?v=21.50"></script><script src="/static/v177.js?v=21.79"></script>
 <dialog id="v178Dialog" class="v178-dialog" aria-labelledby="v178Destination">
   <div class="v178-d-inner">
     <div class="v178-d-top"><div><span class="v178-d-eyebrow">TIMESAVE SOCIAL · DIREKT TEILEN</span><h3 id="v178Destination">Story teilen</h3></div><button type="button" id="v178Close" class="v178-x" aria-label="Schließen">✕</button></div>
@@ -742,7 +772,7 @@ const future=new Date(Date.now()+24*3600*1000);future.setHours(9,0,0,0);const lo
     <p class="v178-notice">Auf dem Handy in TimeSave Social öffnen. Status/Story ist erst veröffentlicht, wenn du es in WhatsApp oder TikTok bestätigst. Ein direkter Web-Link in den Status-/Story-Editor ist nicht verfügbar.</p>
   </div>
 </dialog>
-<script src="/static/v178.js?v=21.49"></script><script src="/static/v1712.js?v=18.9"></script><script src="/static/v1714.js?v=17.18-render.1"></script><script src="/static/v1715.js?v=17.16"></script><script src="/static/v1722.js?v=17.22"></script><script src="/static/v1723.js?v=21.70"></script><script src="/static/v1724.js?v=21.49"></script><script src="/static/v1725.js?v=21.46"></script><script src="/static/v18.js?v=21.78"></script><script src="/static/v182.js?v=20.5"></script>
+<script src="/static/v178.js?v=21.49"></script><script src="/static/v1712.js?v=18.9"></script><script src="/static/v1714.js?v=17.18-render.1"></script><script src="/static/v1715.js?v=17.16"></script><script src="/static/v1722.js?v=17.22"></script><script src="/static/v1723.js?v=21.70"></script><script src="/static/v1724.js?v=21.49"></script><script src="/static/v1725.js?v=21.46"></script><script src="/static/v18.js?v=21.79"></script><script src="/static/v182.js?v=20.5"></script>
   <script src="/static/v19.js?v=21.67"></script>
   <script src="/static/v192.js?v=19.3"></script>
   <script src="/static/v195.js?v=21.67"></script><script src="/static/v197.js?v=21.73"></script><script src="/static/v203.js?v=20.3"></script><script src="/static/v211.js?v=21.32"></script><script src="/static/pwa.js?v=20.5"></script><script src="/static/v2139.js?v=21.46"></script><script src="/static/v2143.js?v=21.46"></script></body></html>
