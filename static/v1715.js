@@ -42,7 +42,7 @@ async function v1716SaveUnifiedTemporary() {
   try {
     await json('/api/config', { values });
     await loadConfig();
-    toast('Vorübergehend gespeichert. Auf Render Free für Dauerhaftigkeit in Render → Environment hinterlegen.');
+    toast('Gespeichert. Render-Umgebungsvariablen haben Vorrang.');
   } catch (e) {
     toast(e.message, true);
   }

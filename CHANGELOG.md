@@ -1,3 +1,9 @@
+## V22.44 – Oberflächenbereinigung
+
+- Veraltete Free-Hinweise in der regulären Oberfläche ersetzt; temporärer Modus weiterhin gekennzeichnet.
+- Texte für Medien, Veröffentlichung, Einrichtung und Produktseite gestrafft. Sicherheits- und Freigabehinweise bleiben erhalten.
+- Keine neue Environment-Variable; keine Änderung an Abonnement-, Datenbank- oder Veröffentlichungslogik.
+
 ## V22.43 – Betriebswartung
 
 - Lokale Bereinigung läuft auch bei pausierter Veröffentlichung; externe Token-Erneuerung bleibt pausiert.

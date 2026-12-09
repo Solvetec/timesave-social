@@ -24,7 +24,7 @@ async function v1714CloudRefresh() {
     }
     const statusBox = $('v1714CloudStatus');
     if (statusBox) {
-      statusBox.innerHTML = `<strong>Modus:</strong> ${rt.cloud_mode ? (rt.free_preview ? 'Render Free (flüchtig)' : 'Cloud mit dauerhaftem Speicher') : 'Lokaler Betrieb'}<br>` +
+      statusBox.innerHTML = `<strong>Modus:</strong> ${rt.cloud_mode ? (rt.free_preview ? 'Render Free (flüchtig)' : (rt.production_storage_ready ? 'Cloud · Speicherprüfung bestanden' : 'Cloud · Speicher prüfen')) : 'Lokaler Betrieb'}<br>` +
         `<strong>Scheduler / Automatik:</strong> ${rt.publishing_enabled ? '✅ Aktiv' : '⏸ Pausiert'}<br>` +
         `<strong>Öffentliche URL:</strong> <code>${esc(rt.url || 'nicht gesetzt')}</code><br>` +
         `<strong>Bestand:</strong> ${rt.counts?.media ?? 0} Medien · ${rt.counts?.connections ?? 0} Konten · ${rt.counts?.jobs ?? 0} Aufträge` +
