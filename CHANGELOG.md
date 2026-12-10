@@ -1,3 +1,10 @@
+## V22.66 – Kameraqualität und Aufnahmebedienung
+
+- Mobile Hochformat-Kamera fordert passende ideale Sensorauflösung an; bei gelockerten Qualitätsvorgaben bleibt die gewählte Blickrichtung erhalten.
+- Anzeige trennt Ausgabeauflösung von tatsächlicher Kameraauflösung und gemeldeter Bildrate; Mikrofonstatus berücksichtigt stummgeschaltete Spuren.
+- Abgebrochene Countdown-Vorgänge können eine neu geöffnete Kamera nicht mehr beeinflussen.
+- Docker, Datenbank und Abhängigkeiten unverändert.
+
 ## V22.65 – Foto-zu-Video-Export
 
 - Statische Fotos werden einmal skaliert und gepolstert; erst danach wiederholt FFmpeg den fertigen Frame. Ausgabeformat, Dauer, Encoder und Qualitätsparameter bleiben unverändert.

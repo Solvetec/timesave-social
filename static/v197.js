@@ -370,7 +370,11 @@
     const cancel=byId('v2154CancelOpen');if(cancel)cancel.hidden=!camState.opening;
     const close=byId('v197CamCloseBtn');if(close)close.disabled=camState.recording||camState.busy;
     const quality = byId('v197CamQualityInfo');
-    if (quality) { const d = getOutputDimensions(camState.aspect); const v = byId('v197CamVideo'); quality.textContent = d.dw + ' × ' + d.dh + ' Ziel · ' + (camState.stream && v?.videoWidth ? v.videoWidth + ' × ' + v.videoHeight + ' Kamera' : '30 FPS Ziel') + (camState.mode === 'video' && camState.stream ? (camState.stream.getAudioTracks().length ? ' · Mikrofon verbunden' : ' · Ohne Ton') : ''); }
+    if (quality) {
+      const d = getOutputDimensions(camState.aspect), v = byId('v197CamVideo');
+      const fps = camState.stream?.getVideoTracks()[0]?.getSettings?.().frameRate;
+      quality.textContent = d.dw + ' × ' + d.dh + ' Ausgabe · ' + (camState.stream && v?.videoWidth ? v.videoWidth + ' × ' + v.videoHeight + ' Kamera' + (Number.isFinite(fps) && fps > 0 ? ' · ' + Math.round(fps) + ' FPS Kamera' : '') : '30 FPS Ziel') + (camState.mode === 'video' && camState.stream ? (hasAudio ? ' · Mikrofon aktiv' : ' · Ohne aktiven Ton') : '');
+    }
     syncPrompt();
     card?.dispatchEvent(new Event('camera-state'));
     applyStageAspect();
@@ -481,8 +485,10 @@
     if (camState.deviceId) base.deviceId = { exact: camState.deviceId };
     else if (camState.mobileCamera) base.facingMode = { ideal: camState.facingMode };
     const long = camState.quality === 'fhd' ? 1920 : 1280;
-    base.width = { ideal: long };
-    base.height = { ideal: Math.round(long * 9 / 16) };
+    const short = Math.round(long * 9 / 16);
+    const portrait = camState.mobileCamera && camState.aspect !== '16:9' && window.matchMedia?.('(orientation: portrait)').matches;
+    base.width = { ideal: portrait ? short : long };
+    base.height = { ideal: portrait ? long : short };
     base.frameRate = { ideal: 30, max: 30 };
     return base;
   }
@@ -506,7 +512,7 @@
   }
   async function acquireCamera(devices, video, audio, current) {
     // Keep an explicitly selected webcam; relax only optional quality constraints first.
-    const relaxed = video.deviceId ? {deviceId:video.deviceId} : true;
+    const relaxed = video.deviceId ? {deviceId:video.deviceId} : video.facingMode ? {facingMode:video.facingMode} : true;
     const attempts = [[video,audio],[relaxed,audio]];
     if(audio && audio !== true) attempts.push([relaxed,true]);
     if(audio) attempts.push([relaxed,false]);
@@ -679,11 +685,13 @@
 
   async function runCountdownIfNeeded() {
     if (!camState.timerSec) return true;
+    const generation = camState.generation;
     const cdEl = byId('v197CamCountdown');
     camState.countingDown = true;
     camState.countdownAbort = false;
     syncCamUi();
     for (let left = camState.timerSec; left >= 1; left--) {
+      if (generation !== camState.generation) return false;
       if (camState.countdownAbort || !camState.stream) {
         if (cdEl) cdEl.hidden = true;
         camState.countingDown = false;
@@ -693,6 +701,7 @@
       if (cdEl) { cdEl.textContent = String(left); cdEl.hidden = false; }
       await new Promise((r) => setTimeout(r, 1000));
     }
+    if (generation !== camState.generation) return false;
     if (cdEl) cdEl.hidden = true;
     camState.countingDown = false;
     syncCamUi();
@@ -808,7 +817,7 @@
     if (!vid || !vid.videoWidth) { notify('Kamera-Bild lädt noch … bitte kurz warten.', true); return; }
     const generation = camState.generation;
     const ok = await runCountdownIfNeeded();
-    if (!ok || generation !== camState.generation || !camState.stream) return;
+    if (!ok || generation !== camState.generation || !camState.stream || camState.busy || camState.pendingFile || camState.recording) return;
 
     camState.busy = true; camState.photoPending = true; syncCamUi();
     triggerFlash();
@@ -1188,6 +1197,7 @@
     refreshDevices();
     byId('v197CamQuality')?.addEventListener('change', e => { camState.quality = e.target.value; if (camState.stream) openCamera(camState.mode); else syncCamUi(); });
     byId('v197CamVideo')?.addEventListener('loadedmetadata', syncCamUi);
+    byId('v197CamVideo')?.addEventListener('resize', syncCamUi);
     window.addEventListener('resize', ()=>{applyStageAspect();layoutPrompt();});
     if(typeof ResizeObserver==='function')new ResizeObserver(layoutPrompt).observe(frame);
     byId('v197ReviewSave')?.addEventListener('click', async () => { if (camState.busy || !camState.pendingFile) return; const {file,kind} = camState.pendingFile; await uploadCapturedFile(file,kind); });
