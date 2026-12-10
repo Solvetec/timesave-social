@@ -1,3 +1,9 @@
+## V22.67 – API-Anfragegrößen
+
+- Schreibende API-Anfragen (POST, PUT, PATCH, DELETE) außerhalb der drei Medienimport-Endpunkte sind auf 10 MiB begrenzt, auch bei fehlender Content-Length. Fehlerhafte Längenangaben werden abgewiesen.
+- Bestehende Uploadgrenzen, Import-Slots, Authentifizierung und Webhook-Signaturprüfung bleiben unverändert.
+- Docker, Datenbank und Abhängigkeiten unverändert.
+
 ## V22.66 – Kameraqualität und Aufnahmebedienung
 
 - Mobile Hochformat-Kamera fordert passende ideale Sensorauflösung an; bei gelockerten Qualitätsvorgaben bleibt die gewählte Blickrichtung erhalten.

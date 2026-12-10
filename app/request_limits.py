@@ -1,4 +1,4 @@
-"""Bound request bodies before parsing, including chunked uploads."""
+"""Bound API write bodies before parsing, including chunked uploads."""
 from contextlib import nullcontext
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers
@@ -24,10 +24,11 @@ class RequestLimits:
         if scope['type'] != 'http':
             return await self.app(scope, receive, send)
         path = scope['path'].rstrip('/')
-        if path not in UPLOAD_PATHS or scope['method'] != 'POST':
+        if not path.startswith('/api/') or scope['method'] not in {'POST', 'PUT', 'PATCH', 'DELETE'}:
             return await self.app(scope, receive, send)
+        is_upload = path in UPLOAD_PATHS and scope['method'] == 'POST'
         headers = Headers(scope=scope)
-        limit = body_limit(path)
+        limit = body_limit(path) if is_upload else 10 * MIB
         lengths = headers.getlist('content-length')
         async def reject(status, detail, extra=None):
             await JSONResponse({'detail': detail}, status_code=status, headers=extra)(scope, receive, send)
@@ -38,7 +39,7 @@ class RequestLimits:
             if int(raw) > limit:
                 return await reject(413, 'Anfrage überschreitet das zulässige Größenlimit.')
         slot = nullcontext()
-        if path in UPLOAD_PATHS and scope['method'] == 'POST':
+        if is_upload:
             try:
                 owner = await run_in_threadpool(self.authorize, path, headers)
                 slot = self.admission.acquire(owner)
