@@ -1,3 +1,9 @@
+## V22.78 – Speicherplatzschutz beim Medienimport
+
+- Prüft freien Platz auf dem Medienvolume vor dem Staging und vor jedem 4-MiB-Schreibblock. 64 MiB bleiben als angestrebte Reserve.
+- Fehlender Speicherplatz beim Schreiben (ENOSPC/EDQUOT) wird als HTTP 507 gemeldet. Bestehende temporäre Verzeichnisse werden wie bisher aufgeräumt.
+- Kein hartes Speicherkontingent: Multipart-Spooling, parallele Schreibvorgänge und Encoder-Ausgaben sind nicht durch diese Prüfung reserviert. Docker, Datenbank und Uploadlimits unverändert.
+
 ## V22.77 – Datenbankeffizienz
 
 - Drei additive, nicht eindeutige Indizes für kundenbezogene Auftragslisten, Plattformkonten und Serienabfragen.

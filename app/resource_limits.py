@@ -1,6 +1,8 @@
 """Process-local admission for expensive media imports (not a storage quota)."""
 from contextlib import contextmanager
 from threading import Lock
+import errno
+import shutil
 from fastapi import HTTPException
 
 
@@ -23,3 +25,20 @@ class ImportAdmission:
         finally:
             with self._lock:
                 self._owners.remove(owner)
+
+
+MEDIA_DISK_RESERVE = 64 * 1024**2
+
+def require_media_disk_space(path, incoming_bytes=0):
+    """Best-effort free-space check on the actual media filesystem."""
+    if shutil.disk_usage(path).free < MEDIA_DISK_RESERVE + incoming_bytes:
+        raise HTTPException(507, 'Nicht genügend freier Medienspeicher. Bitte später erneut versuchen.')
+
+def write_media_block(output, path, block):
+    require_media_disk_space(path, len(block))
+    try:
+        output.write(block)
+    except OSError as exc:
+        if exc.errno in (errno.ENOSPC, errno.EDQUOT):
+            raise HTTPException(507, 'Nicht genügend freier Medienspeicher. Bitte später erneut versuchen.') from None
+        raise

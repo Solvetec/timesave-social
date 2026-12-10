@@ -3070,7 +3070,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.77',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.78',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -4692,7 +4692,7 @@ def _prepare_import_image(staged: Path, mime: str) -> Path:
         raise HTTPException(400, 'Beschädigte oder ungültige Bilddatei') from None
 
 
-from app.resource_limits import ImportAdmission
+from app.resource_limits import ImportAdmission, require_media_disk_space, write_media_block
 _import_admission = ImportAdmission(2 if CLOUD_MODE else 4)
 
 async def require_import_slot(user: dict = Depends(require_core)):
@@ -4735,6 +4735,7 @@ async def upload_media(file: UploadFile = File(...),
     in_ext = {'image/png':'.png', 'image/jpeg':'.jpg', 'image/webp':'.webp', 'video/mp4':'.mp4', 'video/webm':'.webm'}[mime]
     final_path = MEDIA / (ident + ext)
     optimized = False
+    require_media_disk_space(MEDIA)
     with tempfile.TemporaryDirectory(prefix='.import_', dir=MEDIA) as temp:
         staged = Path(temp) / ('eingang' + in_ext)
         # Never buffer the entire incoming video in Python memory.
@@ -4743,7 +4744,7 @@ async def upload_media(file: UploadFile = File(...),
                 total += len(block)
                 if total > upper_bound:
                     raise HTTPException(413, 'Videos beim Import maximal 1 GB; Bilder maximal 15 MB.')
-                output.write(block)
+                write_media_block(output, MEDIA, block)
         if not total:
             raise HTTPException(400, 'Leere Datei')
         if is_image:
@@ -6290,8 +6291,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.77').strip()[:64],
-        'version': '22.77',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.78').strip()[:64],
+        'version': '22.78',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -7015,11 +7016,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.77">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.78">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.77" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.78" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 
