@@ -124,6 +124,19 @@
     prompt.raf=requestAnimationFrame(promptStep);
   }
   function resetPrompt() { pausePrompt(); prompt.offset=0; const view=byId('v2159PromptRead');if(view)view.scrollTop=0; }
+  // Coalesce resize and observer notifications into one layout per paint.
+  let cameraLayoutFrame = null, cameraStageDirty = false;
+  function scheduleCameraLayout(stageChanged = false) {
+    cameraStageDirty = cameraStageDirty || stageChanged;
+    if (cameraLayoutFrame !== null) return;
+    cameraLayoutFrame = requestAnimationFrame(() => {
+      cameraLayoutFrame = null;
+      const updateStage = cameraStageDirty;
+      cameraStageDirty = false;
+      if (updateStage) applyStageAspect();
+      layoutPrompt();
+    });
+  }
   function layoutPrompt(){
     const frame=byId('v197CamFrameBox'), reader=byId('v2159Prompt');
     if(!frame||!reader||reader.hidden)return;
@@ -141,7 +154,7 @@
     const overlay=byId('v2159Prompt');if(!overlay)return;
     const show=!!camState.stream && camState.mode==='video' && prompt.enabled;
     overlay.hidden=!show;
-    if(show) {layoutPrompt();requestAnimationFrame(layoutPrompt);}
+    if(show) {layoutPrompt();scheduleCameraLayout();}
     if(!show)pausePrompt();
     const toggle=byId('v2159PromptToggle');toggle.hidden=camState.mode!=='video';toggle.disabled=camState.recording||camState.countingDown;toggle.setAttribute('aria-pressed',String(prompt.enabled));
     const edit=byId('v2159PromptConfig');edit.hidden=camState.mode!=='video';
@@ -331,7 +344,7 @@
     frameBox.style.margin = '0 auto';
     if (vid) {
       const swapped = camState.extraRotateDeg % 180 !== 0;
-      const w = frameBox.clientWidth, h = frameBox.clientHeight;
+      const w = swapped ? frameBox.clientWidth : 0, h = swapped ? frameBox.clientHeight : 0;
       vid.style.width = swapped && h ? h + 'px' : '100%';
       vid.style.height = swapped && w ? w + 'px' : '100%';
       vid.style.transform = 'translate(-50%, -50%) ' + (camState.mirror ? 'scaleX(-1) ' : '') + 'rotate(' + camState.extraRotateDeg + 'deg) scale(' + camState.zoom + ')';
@@ -1198,8 +1211,8 @@
     byId('v197CamQuality')?.addEventListener('change', e => { camState.quality = e.target.value; if (camState.stream) openCamera(camState.mode); else syncCamUi(); });
     byId('v197CamVideo')?.addEventListener('loadedmetadata', syncCamUi);
     byId('v197CamVideo')?.addEventListener('resize', syncCamUi);
-    window.addEventListener('resize', ()=>{applyStageAspect();layoutPrompt();});
-    if(typeof ResizeObserver==='function')new ResizeObserver(layoutPrompt).observe(frame);
+    window.addEventListener('resize', () => scheduleCameraLayout(true), {passive:true});
+    if(typeof ResizeObserver==='function')new ResizeObserver(() => scheduleCameraLayout()).observe(frame);
     byId('v197ReviewSave')?.addEventListener('click', async () => { if (camState.busy || !camState.pendingFile) return; const {file,kind} = camState.pendingFile; await uploadCapturedFile(file,kind); });
     byId('v197ReviewDiscard')?.addEventListener('click', () => { if (!camState.busy) { clearReview(); notify('Aufnahme verworfen.'); } });
 

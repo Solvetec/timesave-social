@@ -1,3 +1,9 @@
+## V22.73 – Mobile Kamera-Performance
+
+- Kamera-Layout bei Fenstergrößenänderungen und ResizeObserver-Meldungen pro Browser-Frame bündeln.
+- Vorschau ohne Drehung um 90/270 Grad benötigt keine erzwungene Größenmessung mehr.
+- Aufnahme, Export und Infrastruktur unverändert.
+
 ## V22.72 – Videoeditor und Bedienkomfort
 
 - Video-Zeitleiste berücksichtigt noch nicht ausgeführte Slider-Ziele beim Vor- und Zurückspringen.
