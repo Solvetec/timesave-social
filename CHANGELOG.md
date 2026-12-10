@@ -1,3 +1,8 @@
+## V22.65 – Foto-zu-Video-Export
+
+- Statische Fotos werden einmal skaliert und gepolstert; erst danach wiederholt FFmpeg den fertigen Frame. Ausgabeformat, Dauer, Encoder und Qualitätsparameter bleiben unverändert.
+- Docker, Datenbank und Abhängigkeiten unverändert.
+
 ## V22.64 – Ressourcenoptimierung
 
 - JPEG-Vorschaubilder nutzen Decoder-Downsampling vor der vollständigen Rasterdekodierung. Originaldateien bleiben unverändert. Vorschauen über 50 Megapixel werden wie beim Import abgelehnt.
