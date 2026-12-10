@@ -165,6 +165,21 @@ def _limit_image_work(fn):
 
 _PROCESS_DUE_LOCK = asyncio.Lock()
 _PUBLISH_WAKE = asyncio.Event()
+_PUBLISH_LOOP = None
+
+
+def _wake_publication_scheduler():
+    """Notify the existing scheduler after commit, including from sync API workers."""
+    loop = _PUBLISH_LOOP
+    if loop is not None:
+        try:
+            loop.call_soon_threadsafe(_PUBLISH_WAKE.set)
+        except RuntimeError:
+            # Shutdown may race a completed request. The persisted job is
+            # still picked up by the next scheduler start or regular pass.
+            pass
+
+
 _PUBLISH_PROGRESS = {}
 _PUBLISH_PROGRESS_LOCK = threading.Lock()
 
@@ -3169,6 +3184,7 @@ def _startup_phase(name):
 
 @asynccontextmanager
 async def lifespan(app):
+    global _PUBLISH_LOOP, _PUBLISH_WAKE
     with _startup_phase('database_init'):
         init_db()
     with _startup_phase('video_journal'):
@@ -3182,11 +3198,14 @@ async def lifespan(app):
             db.execute('DELETE FROM oauth_states WHERE expires_at < ?', (now(),))
             db.execute('DELETE FROM user_sessions WHERE expires_at < ?', (now(),))
             db.execute('DELETE FROM password_recovery WHERE expires_at <= ?', (now(),))
+    _PUBLISH_WAKE = asyncio.Event()
+    _PUBLISH_LOOP = asyncio.get_running_loop()
     task = asyncio.create_task(scheduler_loop())
     capacity_task = asyncio.create_task(capacity_loop(_capacity_monitor, DATA, logger))
     try:
         yield
     finally:
+        _PUBLISH_LOOP = None
         task.cancel()
         capacity_task.cancel()
         await asyncio.gather(capacity_task, return_exceptions=True)
@@ -3195,7 +3214,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.97',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.98',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -5826,10 +5845,10 @@ def plan(req:Plan, user: dict = Depends(require_core)):
     return _plan_for_owner(req, user['id'])
 
 
-def _plan_for_owner(req:Plan, owner_id: str = 'owner'):
+def _plan_for_owner(req:Plan, owner_id: str = 'owner', *, immediate: bool = False):
     media_row(req.media_id, owner_id)
-    due=parse_local(req.due_at)
-    if due<=datetime.now(timezone.utc):
+    due = None if immediate else parse_local(req.due_at)
+    if due is not None and due<=datetime.now(timezone.utc):
         raise HTTPException(400,'Termin liegt in der Vergangenheit')
     # Every platform can select its own file; do not silently turn video into a photo.
     allowed = {
@@ -5908,12 +5927,15 @@ def _plan_for_owner(req:Plan, owner_id: str = 'owner'):
                 r=db.execute('SELECT provider,status FROM connections WHERE id=? AND owner_id=?',(t.connection_id, owner_id)).fetchone()
                 if not r or r['provider']!=t.provider:
                     raise HTTPException(400,'Verbindung passt nicht zur Plattform')
+        # Immediate jobs are inserted with their final timestamp in this same
+        # transaction: no committed placeholder or second update can remain.
+        scheduled_at = now() if immediate else due.isoformat()
         ids=[]
         for t in req.targets:
             ident=uuid.uuid4().hex
             db.execute('''INSERT INTO jobs(id,media_id,platform,due_at,status,result,created_at,published_at,
                          caption,format,connection_id,series_id,position,owner_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
-                (ident,selected_media[id(t)],t.provider,due.isoformat(),'scheduled',None,now(),None,req.caption,
+                (ident,selected_media[id(t)],t.provider,scheduled_at,'scheduled',None,now(),None,req.caption,
                  t.format,t.connection_id,req.series_id,req.position,owner_id))
             if t.provider=='youtube':
                 db.execute('UPDATE jobs SET youtube_privacy=? WHERE id=?', (req.youtube_privacy,ident))
@@ -5942,13 +5964,9 @@ class FourPlan(BaseModel):
 
 @app.post('/api/plan/now')
 def plan_now(req:Plan, user: dict = Depends(require_core)):
-    near_future=(datetime.now(APP_TZ)+timedelta(minutes=2)).strftime('%Y-%m-%dT%H:%M')
-    validated=req.model_copy(update={'due_at':near_future})
-    result=_plan_for_owner(validated, user['id'])
-    with dbconn() as db:
-        for ident in result['ids']:
-            db.execute('UPDATE jobs SET due_at=? WHERE id=? AND status=?', (now(),ident,'scheduled'))
-    # Scheduler picks up these jobs on its next pass.
+    result = _plan_for_owner(req, user['id'], immediate=True)
+    _wake_publication_scheduler()
+    # The existing scheduler still checks all publishing and tariff guards.
     return {**result,'mode':'now','message':'Aufträge zum Versand bei nächstem Scheduler-Durchlauf bereit.'}
 
 
@@ -6283,6 +6301,7 @@ def retry_job(ident:str, user: dict = Depends(require_core)):
         r=db.execute("UPDATE jobs SET status='scheduled',due_at=?,retry_at=NULL,retry_attempts=0,result=NULL,publish_id='',last_poll_at=NULL,published_at=NULL WHERE id=? AND owner_id=? AND status='needs_review' AND platform<>'linkedin'",
                      (now(),ident,user['id']))
     if not r.rowcount:raise HTTPException(409,'Nur zu prüfende Veröffentlichungen erneut senden')
+    _wake_publication_scheduler()
     return {'ok':True,'warning':'Vor erneuter Veröffentlichung prüfen, ob der vorherige Versuch doch erfolgreich war.'}
 
 @app.delete('/api/jobs/{ident}')
@@ -6301,6 +6320,7 @@ def mark_job(ident:str, user: dict = Depends(require_core)):
     with dbconn() as db:
         r=db.execute("UPDATE jobs SET status='published_manual',published_at=?,result='Manuell bestätigt' WHERE id=? AND owner_id=? AND status='manual'",(now(),ident,user['id']))
     if not r.rowcount:raise HTTPException(409,'Nur manuelle Aufgaben können bestätigt werden')
+    _wake_publication_scheduler()
     return {'ok':True}
 
 @app.post('/api/jobs/run-now',dependencies=[Depends(require_core)])
@@ -6426,6 +6446,8 @@ def api_cloud_publishing(req:CloudPublishSetting):
     if req.enabled and not public_base().startswith('https://'):
         raise HTTPException(409,'Zuerst eine gültige HTTPS-Basisadresse konfigurieren.')
     cloud_set_publishing(req.enabled)
+    if req.enabled:
+        _wake_publication_scheduler()
     return cloud_runtime_status()
 
 
@@ -6466,8 +6488,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.97').strip()[:64],
-        'version': '22.97',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.98').strip()[:64],
+        'version': '22.98',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -7255,11 +7277,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.97">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.98">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.97" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.98" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 

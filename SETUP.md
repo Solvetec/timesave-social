@@ -1,3 +1,7 @@
+## V22.98 – Automatisierung und Sofortplanung
+
+Keine neuen Umgebungsvariablen oder Änderungen an Docker, TLS, Neon, Datenbankschema oder Abhängigkeiten. Sofortaufträge werden direkt mit gemeinsamem fälligem Termin gespeichert; nach Commit wird der vorhandene Scheduler geweckt. Auch ausdrücklich ausgelöste Wiederholungen, manuelle Bestätigungen und das Aktivieren der Cloud-Automatik lösen eine Weckanforderung aus. Der reguläre 12-Sekunden-Takt bleibt erhalten; laufende Veröffentlichungen, Pausen, Berechtigungen und Backoff gelten weiterhin. Kein automatischer Neuversand unklarer Beiträge. Nach Deployment mit einem ausdrücklich freigegebenen Testbeitrag den Status prüfen. Bei unklarer API-Antwort zunächst die Planung und Zielplattform prüfen, statt denselben Beitrag erneut anzulegen. V22.97 ist die bestätigte Code-Rückfallversion.
+
 ## V22.97 – Medienverarbeitung
 
 Keine neuen Umgebungsvariablen oder Änderungen an Docker, TLS, Neon, Datenbankschema oder Abhängigkeiten. Telegram-Story-Fotos und Diashow-Frames benötigen weniger temporäre Vollbildkopien; Originale und Ausgabeparameter bleiben unverändert. Lokale Vergleichsmessungen sind nicht auf Render übertragbar. Nach Deployment Telegram-Fotostory und Diashow praktisch testen und Inhaber-Systemüberwachung bei großen Bildern prüfen. V22.96 ist die bestätigte Code-Rückfallversion.
