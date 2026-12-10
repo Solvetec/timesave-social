@@ -1,3 +1,10 @@
+## V23.06 – Medienvorschau und Kamera
+- Vorschau-Tickets für Composer an aktuelle Sitzung gebunden; alte Antworten nach Konto-/Medienwechsel ignoriert.
+- Sitzungswechsel beendet Medienanfragen, Video-/Bildvorschauen, Musik, Analyse, Seek-Aufträge und Kamera; lokale Vorschau-URLs werden freigegeben.
+- Kamera beendet Aufnahme bei Hintergrundwechsel oder Ende der Videospur, statt bewusst mit eingefrorenem Bild weiterzuzeichnen. Nicht gespeicherte Aufnahmen bei Abmeldung werden verworfen. Unbenutztes Kamera-State-Feld entfernt.
+- Drei Node-Regressionstests mit simulierten DOM-/Fetch-Objekten; bestehende neun Python-OAuth-Tests bleiben erhalten. Gerätespezifische Tests noch erforderlich.
+- Keine Änderung an Tarifen, öffentlichen Registrierungen, OAuth-Schlüsseln, Datenbankstruktur oder Render-Variablen.
+
 # V23.05 – OAuth- und Datenschutz-Härtung
 - Neue OAuth-States sind an die ausstellende Anmeldung gebunden. Callback nach Abmeldung einer regulären Sitzung, Entzug des Zugangs oder Schlüsselrotation des direkten Inhaberzugangs wird abgelehnt. Alte noch offene States müssen neu gestartet werden. Automatische additive Migration `oauth_states.session_binding`.
 - Uvicorn-Zugriffslogs maskieren Querystrings; keine rohen Provider-Fehlertexte im OAuth-Callback. Private API-/OAuth-Antworten werden nicht gecacht.

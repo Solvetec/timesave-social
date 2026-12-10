@@ -120,9 +120,9 @@ function v2149UpdateMix(){
 }
 async function v2149LoadMusic(){
   v2149MusicRequest?.abort();v2149Music.pause();v2149Music.removeAttribute('src');v2149Music.load();
-  const id=$('v2134Music')?.value||'';v2149MusicId=id;if(!id)return;
+  const session=auth,id=$('v2134Music')?.value||'';v2149MusicId=id;if(!id)return;
   const request=new AbortController();v2149MusicRequest=request;
-  try{const url=await v9StreamURL(id,request.signal);if(!request.signal.aborted&&v2149MusicId===id){v2149Music.src=url;v2149UpdateMix();}}
+  try{const url=await v9StreamURL(id,request.signal);if(!request.signal.aborted&&auth===session&&v2149MusicId===id){v2149Music.src=url;v2149UpdateMix();}}
   catch(e){if(!request.signal.aborted)toast('Hintergrundton: '+e.message,true);}
 }
 $('v2134Music')?.addEventListener('change',()=>{v2149EnableAudio();v2149LoadMusic();});
@@ -134,3 +134,10 @@ v2149Music.addEventListener('loadedmetadata',v2149UpdateMix);
 for(const id of ['v2134MusicVolume','v2134FadeIn','v2134FadeOut'])$(id)?.addEventListener('input',v2149UpdateMix);
 new MutationObserver(()=>{if(!$('videoStudio').classList.contains('active')){v2149Video.pause();v2149Music.pause();}}).observe($('videoStudio'),{attributes:true,attributeFilter:['class']});
 v1724ApplyPreviewTransform();
+
+document.addEventListener('ts-media-session-reset',()=>{
+  v2149MusicRequest?.abort(); v2149MusicRequest=null; v2149MusicId='';
+  v2149Music.pause(); v2149Music.removeAttribute('src'); v2149Music.load();
+  if($('v2134Music'))$('v2134Music').value='';
+  v2149AudioContext?.suspend().catch(()=>{});
+});

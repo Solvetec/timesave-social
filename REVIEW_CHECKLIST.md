@@ -1,4 +1,4 @@
-# TimeSave Social V23.05 – Freigabe-Checkliste
+# TimeSave Social V23.06 – Freigabe-Checkliste
 
 Stand: 2026-12-11. Keine Freigabe garantiert. Vor Einreichung auf realem Deployment prüfen.
 
@@ -31,3 +31,9 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - OAuth-Codes, Einladungsparameter und Medien-Tickets dürfen in Uvicorn-Zugriffsprotokollen nicht im Klartext erscheinen. Separat auch Render-/Proxy-Logs prüfen.
 - Private API-Antworten auf Cache-Control: no-store kontrollieren. Bestehende Konten und Medien nach Deployment überprüfen.
 - Lokale Regression: `python -m unittest discover -s tests -v`. PostgreSQL und reale Provider-Callbacks sind zusätzlich auf einem Testdeployment zu prüfen.
+
+## V23.06 – Medien und Kamera
+- Bei Abmeldung oder Kontowechsel laufende Videovorschauen, Hintergrundmusik, Kameravorschau und ausstehende Medienanfragen prüfen. Ein zweites Prüfkonto darf keine Vorschau des ersten sehen. Die neuen Node-Tests decken die Vorschau-Anfragen mit simuliertem DOM ab, nicht sämtliche UI-Daten.
+- Auf Android, iOS und Desktop: Aufnahme starten, App in den Hintergrund legen, zurückkehren, Vorschau prüfen und speichern. Kamera-/Mikrofonfreigabe nach Abmeldung und Unterbrechung kontrollieren. Hardware-Trennung während Aufnahme testen.
+- Videoeditor und Composer: Medium wechseln, schnell vorspulen, abmelden und erneut anmelden; Hintergrundmusik, Bild-/Videoformat und Export prüfen. Keine neuen Provider-Berechtigungen.
+- Lokale Tests: `node --test tests/test_media_preview.cjs` zusätzlich zur Python-Suite. Reale Geräte und Plattformprüfungen stehen aus.

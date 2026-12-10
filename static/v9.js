@@ -13,22 +13,23 @@ nav=function(id){
   }
 };
 // Reuse the publishing form with a real preview for MP4 files.
-let v9ComposerVideoURL='', v9ComposerSource='', v9ComposerRequest=null;
+let v9ComposerVideoURL='', v9ComposerSource='', v9ComposerRequest=null, v9ComposerAuth='';
 const v9OldComposerPreview=showComposerPreview;
 showComposerPreview=function(){
   const vid=$('composerVideoPreview'),item=media.find(m=>m.id===$('composerMedia').value);
-  if(item?.mime==='video/mp4' && item.id===v9ComposerSource && (v9ComposerVideoURL || v9ComposerRequest)) return;
+  if(item?.mime==='video/mp4' && item.id===v9ComposerSource && v9ComposerAuth===auth && (v9ComposerVideoURL || v9ComposerRequest)) return;
   if(v9ComposerRequest){v9ComposerRequest.abort();v9ComposerRequest=null;}
   v9ComposerSource='';
   vid.hidden=true;vid.pause();vid.removeAttribute('src');vid.load();
   if(v9ComposerVideoURL){if(v9ComposerVideoURL.startsWith('blob:')) URL.revokeObjectURL(v9ComposerVideoURL);v9ComposerVideoURL='';}
   if(item?.mime==='video/mp4'){
     $('composerPreview').hidden=true;
-    const expected=item.id, request=new AbortController();
+    const expected=item.id, session=auth, request=new AbortController();
+    v9ComposerAuth=session;
     v9ComposerSource=expected;v9ComposerRequest=request;
     v9StreamURL(expected,request.signal)
-      .then(url=>{if(request.signal.aborted || $('composerMedia').value!==expected)return;v9ComposerVideoURL=url;vid.src=url;vid.hidden=false;})
-      .catch(e=>{if(!request.signal.aborted){v9ComposerSource='';toast(e.message,true);}})
+      .then(url=>{if(request.signal.aborted || auth!==session || $('composerMedia').value!==expected)return;v9ComposerVideoURL=url;vid.src=url;vid.hidden=false;})
+      .catch(e=>{if(!request.signal.aborted && auth===session){v9ComposerSource='';toast(e.message,true);}})
       .finally(()=>{if(v9ComposerRequest===request)v9ComposerRequest=null;});
   }else{v9OldComposerPreview();}
 };
@@ -55,7 +56,7 @@ async function v9ChooseVideoSource(){
  if(id && id===v9LoadedSource && v9VideoPreviewURL && v9PreviewAuth===auth){v9PreviewVideoUpdate();return;}
  if(id && v9PreviewRequest && id===v9PendingSource && v9PreviewAuth===auth)return;
  if(v9PreviewRequest)v9PreviewRequest.abort();
- const request=new AbortController(); v9PreviewRequest=request; v9PendingSource=id; v9PreviewAuth=auth; v9LoadedSource='';
+ const session=auth, request=new AbortController(); v9PreviewRequest=request; v9PendingSource=id; v9PreviewAuth=auth; v9LoadedSource='';
  im.hidden=true;im.removeAttribute('src');vid.hidden=true;vid.pause();vid.removeAttribute('src');vid.load();
  if(v9VideoPreviewURL){if(v9VideoPreviewURL.startsWith('blob:')) URL.revokeObjectURL(v9VideoPreviewURL);v9VideoPreviewURL='';}
  if(!id){v9PreviewRequest=null;v9PendingSource='';emp.hidden=false;v9PreviewVideoUpdate();return;}
@@ -68,13 +69,13 @@ async function v9ChooseVideoSource(){
      if(!r.ok)throw Error('Medium nicht erreichbar');
      url=URL.createObjectURL(await r.blob());
    }
-   if(request.signal.aborted || v9PreviewAuth!==auth || $('v9VideoSource').value!==id){if(url.startsWith('blob:')) URL.revokeObjectURL(url);return;}
+   if(request.signal.aborted || session!==auth || v9PreviewAuth!==auth || $('v9VideoSource').value!==id){if(url.startsWith('blob:')) URL.revokeObjectURL(url);return;}
    v9VideoPreviewURL=url;v9LoadedSource=id;emp.hidden=true;
    if(item.mime==='video/mp4'){vid.src=url;vid.hidden=false;}else{im.src=url;im.hidden=false;}
    $('v9VideoTrim').disabled=item.mime!=='video/mp4';
    $('v9VideoMotion').disabled=item.mime==='video/mp4';
    v9PreviewVideoUpdate();
- }catch(e){if(!request.signal.aborted && v9PreviewAuth===auth){emp.hidden=false;toast(e.message,true)}}
+ }catch(e){if(!request.signal.aborted && session===auth && v9PreviewAuth===auth){emp.hidden=false;toast(e.message,true)}}
  finally{if(v9PreviewRequest===request){v9PreviewRequest=null;v9PendingSource='';}}
 }
 function v9PreviewVideoUpdate(){
@@ -156,3 +157,18 @@ v9PreviewVideoUpdate();
 // Expired or failed media URLs can be retried by reopening the view.
 $('v9PreviewVideo')?.addEventListener('error',()=>{if(v9LoadedSource){v9LoadedSource='';toast('Videovorschau nicht erreichbar. Bitte Medium erneut auswählen.',true);}});
 $('composerVideoPreview')?.addEventListener('error',()=>{if(v9ComposerSource){v9ComposerSource='';toast('Videovorschau nicht erreichbar. Bitte Medium erneut auswählen.',true);}});
+
+// Release private media on session transitions, including native range streams.
+function v2306ResetMediaPreview(){
+  v9ComposerRequest?.abort(); v9PreviewRequest?.abort();
+  v9ComposerRequest=v9PreviewRequest=null;
+  v9ComposerSource=v9ComposerAuth=v9LoadedSource=v9PendingSource=v9PreviewAuth='';
+  for(const id of ['composerVideoPreview','v9PreviewVideo','v9PreviewImage','composerPreview']){
+    const el=$(id); if(!el)continue;
+    el.hidden=true; el.pause?.(); el.removeAttribute('src'); el.load?.();
+  }
+  for(const url of [v9ComposerVideoURL,v9VideoPreviewURL])if(url.startsWith('blob:'))URL.revokeObjectURL(url);
+  v9ComposerVideoURL=v9VideoPreviewURL='';
+  if($('v9PreviewEmpty'))$('v9PreviewEmpty').hidden=false;
+  document.dispatchEvent(new Event('ts-media-session-reset'));
+}

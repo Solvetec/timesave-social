@@ -4,6 +4,7 @@ let v1714Runtime = null;
 let v1714RequestSequence = 0;
 
 function v1714ResetRuntime() {
+  if(typeof v2306ResetMediaPreview==='function')v2306ResetMediaPreview();
   ++v1714RequestSequence;
   v1714Runtime = null;
   if ($('v1714CloudStatus')) $('v1714CloudStatus').textContent = 'Status mit „Prüfen“ laden.';

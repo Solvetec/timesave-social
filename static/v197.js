@@ -18,7 +18,6 @@
     recorder: null,
     recordingCleanup: null,
     photoPending: false,
-    chunks: [],
     mode: 'photo',
     quality: 'hd',
     zoom: 1, brightness: 100, contrast: 100, saturation: 100,
@@ -920,9 +919,12 @@
     const mimeType = pickRecorderMime();
     let rec;
     let cleaned = false;
+    const sourceTrack=camState.stream.getVideoTracks()[0];
+    const onSourceEnded=()=>{if(generation===camState.generation && camState.recorder===rec){stopVideoRecording();}};
     const cleanup = () => {
       if (cleaned) return;
       cleaned = true;
+      sourceTrack?.removeEventListener('ended',onSourceEnded);
       if (drawTimer !== null) clearInterval(drawTimer);
       if (frameRequest !== null) vid.cancelVideoFrameCallback(frameRequest);
       recordStream.getVideoTracks().forEach(t => t.stop());
@@ -944,7 +946,7 @@
     };
     rec.onstop = async () => {
       cleanup();
-      if (generation !== camState.generation || camState.recorder !== rec) return;
+      if (generation !== camState.generation || camState.recorder !== rec) {buffer.chunks.length=0;buffer.bytes=0;return;}
       pausePrompt();
       camState.recorder = null;
       camState.recording = false;
@@ -963,6 +965,7 @@
     rec.onerror = () => { buffer.chunks.length = 0; buffer.bytes = 0; rec.ondataavailable=null; rec.onstop=null; cleanup(); if (generation !== camState.generation || camState.recorder !== rec) return; pausePrompt(); camState.recorder = null; camState.recording = false; syncCamUi(); notify('Aufnahmefehler – bitte erneut versuchen.', true); };
     try { rec.start(1000); } catch (e) { cleanup(); camState.recorder = null; notify('Aufnahme konnte nicht gestartet werden.', true); return; }
     camState.recording = true;
+    sourceTrack?.addEventListener('ended',onSourceEnded,{once:true});
     if(prompt.enabled && byId('v2159PromptAuto')?.checked) {resetPrompt();startPrompt();}
     camState.startedAt = Date.now();
     const timerEl = byId('v197CamTimer');
@@ -1287,6 +1290,20 @@
     syncCamUi();
   }
 
+  document.addEventListener('ts-media-session-reset',()=>{
+    stopStream();
+    if(byId('v197Review'))clearReview();
+    camState.lastCaptured=null;
+    const result=byId('v197CamResultBox');if(result)result.hidden=true;
+    if(byId('v197CamStage'))syncCamUi();
+  });
+  // Background tabs throttle canvas frames: finish rather than record frozen video.
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden)return;
+    if(camState.recording){stopVideoRecording();}
+    else if(camState.stream||camState.opening){stopStream();syncCamUi();}
+  });
+  window.addEventListener('pagehide',stopStream);
   window.addEventListener('beforeunload', stopStream);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', injectCameraCard);
   else injectCameraCard();
