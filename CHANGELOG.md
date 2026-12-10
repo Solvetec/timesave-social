@@ -1,3 +1,9 @@
+## V22.87 – Sicherheits- und Belastungsprüfung
+
+- Fehlende oder fremde Kontoverbindungen liefern in der API-Sammel-/Einzelprüfung, TikTok-Kontoinformation, Telegram-Story-Einrichtung und im optionalen Instagram-Reel-Test einheitlich HTTP 404 statt HTTP 500. Keine externen Anfragen für diese Fälle. Interne Publisher-Fehlerbehandlung bleibt erhalten.
+- 50 aktuelle lokale Prüfbedingungen mit der echten FastAPI-Anwendung und frischer SQLite-Datenbank erfolgreich (einschließlich 12 konkurrierender Uploads desselben Kontos und acht paralleler Auftragsübernahmen). Anbieterantwort für erfolgreiche Telegram-Kontoprüfung simuliert; Scheduler im Test deaktiviert, keine realen Veröffentlichungen. Historische Tests enthalten weiterhin veraltete Fixtures und Erwartungen; keine Produktionsfreigabe daraus ableitbar.
+- Docker, PostgreSQL-Verbindungslogik, TLS, Abhängigkeiten und Datenbankschema unverändert.
+
 ## V22.86 – Plattformprüfungen und vorübergehende API-Störungen
 
 - Direkte Kontoabfragen bei Facebook, Instagram, YouTube, TikTok, Threads und LinkedIn behandeln HTTP 408, 429 und 5xx als vorübergehende Fehler, ohne den gespeicherten Kontostatus zu überschreiben. Transportfehler werden ebenfalls als vorübergehend behandelt. Keine neuen Wiederholungsversuche oder Veröffentlichungen.
