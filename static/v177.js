@@ -385,6 +385,20 @@ v9ChooseVideoSource = async function() {
   v177PaintOverlay();
 };
 
+// Coalesce playback events to at most one overlay paint per browser frame.
+let v177PlaybackPaintFrame = null;
+function v177SchedulePlaybackPaint() {
+  if (v177PlaybackPaintFrame !== null) return;
+  v177PlaybackPaintFrame = requestAnimationFrame(() => {
+    v177PlaybackPaintFrame = null;
+    v177PaintOverlay();
+  });
+}
+function v177CancelPlaybackPaint() {
+  if (v177PlaybackPaintFrame !== null) cancelAnimationFrame(v177PlaybackPaintFrame);
+  v177PlaybackPaintFrame = null;
+}
+
 // Video player transport wiring
 $('v9PreviewImage')?.addEventListener('load', v177PaintOverlay);
 $('v9PreviewVideo')?.addEventListener('loadeddata', v177PaintOverlay);
@@ -402,11 +416,11 @@ if (v177Vid) {
   });
   v177Vid.addEventListener('timeupdate', () => {
     if (!v177Scrubbing && v177PendingSeek === null && !v177SeekFrame) v177ShowPosition(v177Vid.currentTime);
-    v177PaintOverlay();
+    v177SchedulePlaybackPaint();
   });
-  v177Vid.addEventListener('seeked', () => { v177FlushSeek(); v177PaintOverlay(); });
+  v177Vid.addEventListener('seeked', () => { v177CancelPlaybackPaint(); v177FlushSeek(); v177PaintOverlay(); });
   v177Vid.addEventListener('play', () => { v177PaintOverlay(); if ($('v177PlayPause')) $('v177PlayPause').textContent = '⏸ Pause'; });
-  v177Vid.addEventListener('pause', () => { if ($('v177PlayPause')) $('v177PlayPause').textContent = '▶ Abspielen'; v177PaintOverlay(); });
+  v177Vid.addEventListener('pause', () => { v177CancelPlaybackPaint(); if ($('v177PlayPause')) $('v177PlayPause').textContent = '▶ Abspielen'; v177PaintOverlay(); });
 }
 
 $('v177PlayPause')?.addEventListener('click', () => {
@@ -415,9 +429,9 @@ $('v177PlayPause')?.addEventListener('click', () => {
   else v177Vid.pause();
 });
 // A single transport path for slider, buttons and keyboard. Ignore stale sources.
-let v177SeekFrame = 0, v177Scrubbing = false, v177PendingSeek = null;
+let v177SeekFrame = 0, v177Scrubbing = false, v177PendingSeek = null, v177SliderTarget = null;
 function v177CancelSeek() {
-  cancelAnimationFrame(v177SeekFrame); v177SeekFrame = 0; v177Scrubbing = false; v177PendingSeek = null;
+  cancelAnimationFrame(v177SeekFrame); v177SeekFrame = 0; v177Scrubbing = false; v177PendingSeek = null; v177SliderTarget = null;
 }
 function v177CanSeek() {
   return !!(v177Vid && v177State.isVideo && !v177Vid.hidden &&
@@ -425,8 +439,13 @@ function v177CanSeek() {
     v9PreviewAuth === auth && Number.isFinite(v177Vid.duration) && v177Vid.duration > 0);
 }
 function v177ShowPosition(position) {
-  if ($('v177ClockNow')) $('v177ClockNow').textContent = v177FmtClock(position);
-  if ($('v177Scrubber')) $('v177Scrubber').value = String(position);
+  const clock = $('v177ClockNow'), slider = $('v177Scrubber');
+  const label = v177FmtClock(position);
+  if (clock && clock.textContent !== label) clock.textContent = label;
+  if (slider) {
+    if (Number(slider.value) !== position) slider.value = String(position);
+    if (slider.getAttribute('aria-valuetext') !== label) slider.setAttribute('aria-valuetext', label);
+  }
 }
 function v177FlushSeek() {
   const pending = v177PendingSeek;
@@ -450,7 +469,7 @@ function v177SeekTo(target) {
 }
 function v177SeekBy(delta) {
   if (!v177CanSeek()) return false;
-  const base = v177PendingSeek?.position ?? v177Vid.currentTime;
+  const base = v177SliderTarget ?? v177PendingSeek?.position ?? v177Vid.currentTime;
   v177CancelSeek(); return v177SeekTo(base + delta);
 }
 $('v177Back5')?.addEventListener('click', () => v177SeekBy(-5));
@@ -459,14 +478,15 @@ $('v177Scrubber')?.addEventListener('pointerdown',()=>{v177Scrubbing=true;});
 window.addEventListener('pointerup',()=>{v177Scrubbing=false;});
 window.addEventListener('pointercancel',()=>{v177CancelSeek();});
 window.addEventListener('blur',v177CancelSeek);
-v177Vid?.addEventListener('emptied',v177CancelSeek);
+v177Vid?.addEventListener('emptied',()=>{v177CancelPlaybackPaint();v177CancelSeek();v177ShowPosition(0);});
 $('v177Scrubber')?.addEventListener('input', () => {
   const target = Number($('v177Scrubber').value);
+  v177SliderTarget = target;
   v177ShowPosition(target);
   const source = v177Vid?.currentSrc, id = v9LoadedSource, session = auth;
   cancelAnimationFrame(v177SeekFrame);
   v177SeekFrame = requestAnimationFrame(() => {
-    v177SeekFrame = 0;
+    v177SeekFrame = 0; v177SliderTarget = null;
     if (source && source === v177Vid?.currentSrc && id === v9LoadedSource && session === auth) v177SeekTo(target);
   });
 });

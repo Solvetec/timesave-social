@@ -1,3 +1,10 @@
+## V22.72 – Videoeditor und Bedienkomfort
+
+- Video-Zeitleiste berücksichtigt noch nicht ausgeführte Slider-Ziele beim Vor- und Zurückspringen.
+- Wiedergabe-Overlay bündelt timeupdate-Ereignisse pro Browser-Frame; Pause und Seek bleiben unmittelbar.
+- Zeitregler erhält einen lesbaren ARIA-Zeitwert, vermeidet redundante Textänderungen und wird beim Entladen zurückgesetzt.
+- Infrastruktur und Export unverändert.
+
 ## V22.71 – Sicherheits- und Belastungsprüfung
 
 - Lokale Tests mit frisch initialisierter SQLite-Datenbank: Kundentrennung, Sitzungswiderruf, befristeter Prüferzugang, acht konkurrierende Auftragsübernahmen und 16 konkurrierende Import-Anfragen.
