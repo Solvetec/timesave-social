@@ -297,7 +297,7 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
             raise HTTPException(503, str(exc)) from None
         job_id = await _register_bg_job(user['id'], 'WhatsApp-Optimierung gestartet …')
         task = asyncio.create_task(
-            deps['_video_queue'].run(job_id, lambda: asyncio.to_thread(_wa_worker, job_id, req, source, ffmpeg, user['id']), lambda: deps['require_queued_access'](user, 'core'))
+            deps['_video_queue'].run(job_id, lambda: asyncio.to_thread(_wa_worker, job_id, req, source, ffmpeg, user['id']), lambda: require_core(user))
         )
         _v183_tasks.add(task)
         task.add_done_callback(_v183_tasks.discard)
@@ -475,7 +475,7 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
             raise HTTPException(503, str(exc)) from None
         job_id = await _register_bg_job(user['id'], 'Stille-Entfernung gestartet …')
         task = asyncio.create_task(
-            deps['_video_queue'].run(job_id, lambda: asyncio.to_thread(_silence_worker, job_id, req, source, ffmpeg, user['id']), lambda: deps['require_queued_access'](user, 'advanced_video'))
+            deps['_video_queue'].run(job_id, lambda: asyncio.to_thread(_silence_worker, job_id, req, source, ffmpeg, user['id']), lambda: require_advanced_video(user))
         )
         _v183_tasks.add(task)
         task.add_done_callback(_v183_tasks.discard)
@@ -786,7 +786,7 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
             raise HTTPException(503, str(exc)) from None
         job_id = await _register_bg_job(user['id'], '9:16-Formatwechsel gestartet …')
         task = asyncio.create_task(
-            deps['_video_queue'].run(job_id, lambda: asyncio.to_thread(_reframe_worker, job_id, req, source, ffmpeg, user['id']), lambda: deps['require_queued_access'](user, 'advanced_video'))
+            deps['_video_queue'].run(job_id, lambda: asyncio.to_thread(_reframe_worker, job_id, req, source, ffmpeg, user['id']), lambda: require_advanced_video(user))
         )
         _v183_tasks.add(task)
         task.add_done_callback(_v183_tasks.discard)
@@ -925,7 +925,7 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
             raise HTTPException(503, str(exc)) from None
         job_id = await _register_bg_job(user['id'], 'Untertitel-Rendering gestartet …')
         task = asyncio.create_task(
-            deps['_video_queue'].run(job_id, lambda: asyncio.to_thread(_burn_captions_worker, job_id, req, source, ffmpeg, user['id']), lambda: deps['require_queued_access'](user, 'advanced_video'))
+            deps['_video_queue'].run(job_id, lambda: asyncio.to_thread(_burn_captions_worker, job_id, req, source, ffmpeg, user['id']), lambda: require_advanced_video(user))
         )
         _v183_tasks.add(task)
         task.add_done_callback(_v183_tasks.discard)

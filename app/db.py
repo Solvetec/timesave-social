@@ -11,9 +11,6 @@ import os
 import queue
 import re
 import sqlite3
-import logging
-import threading
-import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -27,33 +24,7 @@ if DATABASE_URL and not DATABASE_URL.startswith('postgresql://'):
 
 DB_BACKEND = 'postgres' if DATABASE_URL.startswith('postgresql://') else 'sqlite'
 
-
-def _env_int(name: str, default: int, low: int, high: int) -> int:
-    try:
-        val = int(os.getenv(name, str(default)).strip())
-    except Exception:
-        val = default
-    return max(low, min(high, val))
-
-
-def _env_float(name: str, default: float, low: float, high: float) -> float:
-    try:
-        val = float(os.getenv(name, str(default)).strip())
-    except Exception:
-        val = default
-    return max(low, min(high, val))
-
-
-_PG_MAX_CONNS = _env_int('TIMESAVE_DB_MAX_CONNS', 16, 4, 64)
-_PG_POOL_IDLE = min(_PG_MAX_CONNS, _env_int('TIMESAVE_DB_POOL_IDLE', 8, 2, 32))
-_PG_ACQUIRE_TIMEOUT = _env_float('TIMESAVE_DB_ACQUIRE_TIMEOUT', 10.0, 1.0, 60.0)
-
-_PG_IDLE_SECONDS = _env_float('TIMESAVE_DB_IDLE_SECONDS', 120, 10, 3600)
-
-_PG_POOL: queue.LifoQueue | None = queue.LifoQueue(maxsize=_PG_POOL_IDLE) if DB_BACKEND == 'postgres' else None
-_PG_SEMAPHORE: threading.BoundedSemaphore | None = (
-    threading.BoundedSemaphore(_PG_MAX_CONNS) if DB_BACKEND == 'postgres' else None
-)
+_PG_POOL: queue.LifoQueue | None = queue.LifoQueue(maxsize=8) if DB_BACKEND == 'postgres' else None
 
 
 class CompatRow:
@@ -242,40 +213,6 @@ class _DummyCursor:
         return iter(())
 
 
-def _close_pg_conn(conn):
-    try:
-        conn.close()
-    except Exception:
-        pass
-
-
-def _validate_pg_conn(conn):
-    # Match the pre-V22.47 connection checkout behavior.
-    with conn.cursor() as cur:
-        cur.execute('SELECT 1')
-    conn.rollback()
-
-
-def _connect_pg(psycopg):
-    # Preserve the original DSN, DNS resolution, TLS and driver defaults.
-    try:
-        return psycopg.connect(DATABASE_URL, connect_timeout=15, autocommit=False)
-    except psycopg.OperationalError as exc:
-        detail = str(exc).lower()
-        categories = (
-            ('network unreachable', ('network is unreachable', 'no route to host')),
-            ('connection timeout', ('timeout expired', 'timed out')),
-            ('DNS resolution failed', ('could not translate host name', 'name or service not known', 'temporary failure in name resolution')),
-            ('TLS failure', ('ssl', 'tls', 'certificate')),
-            ('authentication failed', ('password authentication failed', 'authentication failed')),
-            ('connection refused', ('connection refused',)),
-            ('startup parameter rejected', ('unsupported startup parameter',)),
-        )
-        reason = next((name for name, needles in categories if any(n in detail for n in needles)), 'unclassified connection failure')
-        logging.getLogger(__name__).error('PostgreSQL connection failed: %s (original DSN, driver DNS, timeout=15s)', reason)
-        raise RuntimeError(f'PostgreSQL connection failed: {reason}') from None
-
-
 def _borrow_pg_conn():
     try:
         import psycopg
@@ -283,46 +220,38 @@ def _borrow_pg_conn():
         raise RuntimeError(
             'DATABASE_URL ist auf PostgreSQL gesetzt, aber psycopg fehlt: pip install "psycopg[binary]"'
         ) from exc
-    if _PG_SEMAPHORE is not None:
-        if not _PG_SEMAPHORE.acquire(timeout=_PG_ACQUIRE_TIMEOUT):
-            raise TimeoutError('Datenbankverbindungen momentan ausgelastet. Bitte kurz erneut versuchen.')
-    try:
-        if _PG_POOL is not None:
-            while True:
-                try:
-                    conn, returned_at = _PG_POOL.get_nowait()
-                except queue.Empty:
-                    break
-                if (getattr(conn, 'closed', False) or getattr(conn, 'broken', False)
-                        or time.monotonic() - returned_at >= _PG_IDLE_SECONDS):
-                    _close_pg_conn(conn)
-                    continue
-                try:
-                    _validate_pg_conn(conn)
-                    return conn
-                except BaseException as exc:
-                    _close_pg_conn(conn)
-                    if not isinstance(exc, Exception):
-                        raise
-        return _connect_pg(psycopg)
-    except BaseException:
-        if _PG_SEMAPHORE is not None:
-            _PG_SEMAPHORE.release()
-        raise
-
-
-def _return_pg_conn(conn, *, broken: bool = False):
-    try:
-        if not broken and _PG_POOL is not None and not getattr(conn, 'closed', False) and not getattr(conn, 'broken', False):
+    if _PG_POOL is not None:
+        while True:
             try:
-                _PG_POOL.put_nowait((conn, time.monotonic()))
-                return
-            except queue.Full:
-                pass
-        _close_pg_conn(conn)
-    finally:
-        if _PG_SEMAPHORE is not None:
-            _PG_SEMAPHORE.release()
+                conn = _PG_POOL.get_nowait()
+            except queue.Empty:
+                break
+            try:
+                if getattr(conn, 'closed', False):
+                    continue
+                with conn.cursor() as cur:
+                    cur.execute('SELECT 1')
+                conn.rollback()
+                return conn
+            except Exception:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+    return psycopg.connect(DATABASE_URL, connect_timeout=15, autocommit=False)
+
+
+def _return_pg_conn(conn):
+    if _PG_POOL is not None and not getattr(conn, 'closed', False):
+        try:
+            _PG_POOL.put_nowait(conn)
+            return
+        except queue.Full:
+            pass
+    try:
+        conn.close()
+    except Exception:
+        pass
 
 
 @contextmanager
@@ -342,14 +271,19 @@ def open_db(sqlite_path: Path):
                 broken = True
             raise
         finally:
-            _return_pg_conn(raw, broken=broken)
+            if broken:
+                try:
+                    raw.close()
+                except Exception:
+                    pass
+            else:
+                _return_pg_conn(raw)
     else:
         conn = sqlite3.connect(sqlite_path, timeout=25)
         conn.row_factory = sqlite3.Row
         conn.execute('PRAGMA busy_timeout=25000')
         conn.execute('PRAGMA synchronous=NORMAL')
         conn.execute('PRAGMA temp_store=MEMORY')
-        conn.execute('PRAGMA cache_size=-8000')
         try:
             yield conn
             conn.commit()

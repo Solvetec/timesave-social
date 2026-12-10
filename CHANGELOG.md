@@ -1,46 +1,8 @@
-## V22.52 – PostgreSQL deployment compatibility
+## V22.53 – Deployment-Basistest
 
-- Restore original V22.46 driver connection arguments and pooled checkout SELECT 1/rollback; remove forced IPv4, custom port and transaction-local timeouts for isolation.
-- Retain bounded application pool and existing Docker/upload protections.
-- Log sanitized connection failure categories without DSN or credentials; never fall back to SQLite on a PostgreSQL connection failure.
-- Live Render/Neon verification required.
-
-## V22.51 – Deployment-Reparatur
-
-- Neon: IPv4-Auflösung pro neuem Verbindungsaufbau, Hostname und TLS-Parameter bleiben erhalten.
-- Drei begrenzte Verbindungsversuche; keine Wiederholung von SQL-Schreiboperationen.
-- Optional TIMESAVE_DB_IPV4=0 für ursprüngliche Adressauflösung.
-- Kein SQLite-Fallback bei konfiguriertem PostgreSQL.
-
-## V22.50 – PostgreSQL-Verbindungspool
-- Transaktionslokale SQL-Zeitlimits statt inkompatibler Startup-Optionen für Neon/PgBouncer; keine automatische Wiederholung von Schreibtransaktionen.
-- Alte oder defekte Pool-Verbindungen werden bei Entnahme verworfen; neue Verbindungen bei Initialisierungsfehler geschlossen. Pool-Plätze auch bei Abbruch freigegeben.
-- Optional TIMESAVE_DB_IDLE_SECONDS (Standard 120 Sekunden, Prüfung bei Wiederverwendung). Bestehende Verbindungsgrenzen unverändert.
-
-## V22.49 – Upload-Schutz
-- ASGI-Eingangslimit zählt tatsächlich empfangene Bytes auch ohne Content-Length; übergroße Requests erhalten HTTP 413, ungültige Längenangaben HTTP 400.
-- Upload-Authentifizierung und Tarifprüfung vor Multipart-Parsing; separate Eingangsplätze pro Kunde und Prozess, Freigabe auch bei Fehlern.
-- TikTok-Foto-Request auf 16 MiB begrenzt; Medien- und Migrationsgrenzen unverändert. Keine neuen Umgebungsvariablen.
-- Multipart bleibt spooled durch Starlette; keine direkte Streaming-Neuimplementierung oder dauerhafte Speicherquote.
-
-## V22.48 – Sicherheitskorrekturen
-- Studio-Zeitlimit ist eine Warnschwelle, kein vorzeitiger Abbruch eines laufenden Threads. Der Arbeitsplatz bleibt bis zum tatsächlichen Ende reserviert; bestehende FFmpeg-Einzelzeitlimits bleiben aktiv.
-- Container: Rechteprüfung vor Start, einmalige Besitzanpassung bei abweichender UID, keine ignorierten Fehler, keine neuen Privilegien für den App-Prozess.
-- Produktionsvorlage verlangt Persistenz, Datenbankadresse und Schlüssel. Bestehende Dashboard-Konfiguration unverändert.
-- Größenprüfung für den tatsächlichen Cloud-Migrationspfad korrigiert; HSTS nutzt das ASGI-Schema. Proxy-Vertrauensgrenze und Streaming-Limits bleiben offene Prüfpunkte.
-- Versions- und Cache-Kennungen vereinheitlicht.
-
-## V22.47 – Sicherheit und Mehrbenutzer-Stabilität
-- PostgreSQL-Verbindungspool mit harter Obergrenze (`TIMESAVE_DB_MAX_CONNS`, Standard 16), Warte-Timeout sowie `statement_timeout` (30 s) und `lock_timeout` (10 s) gegen Verbindungsstürme und blockierende Abfragen.
-- Studio-Warteschlange: Journal-Speicherung außerhalb des globalen Queue-Locks, konfigurierbares Zeitlimit je Videoauftrag (`TIMESAVE_VIDEO_JOB_TIMEOUT_SECONDS`, Standard 900 s) gegen blockierte Arbeitsplätze sowie optional konfigurierbare Parallelität (`TIMESAVE_VIDEO_CONCURRENCY`, Standard 1).
-- Sicherheit: Frühe `Content-Length`-Größenprüfung vor Multipart-/JSON-Parsing, zusätzliche HTTP-Sicherheitsheader (`Strict-Transport-Security`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`) und zusätzliches kontobezogenes Login-Rate-Limit (15 Versuche / 5 Min. pro E-Mail-Hash).
-- Container-Härtung: Webserver läuft nach Mount-Vorbereitung ohne Root-Rechte (`setpriv` als UID 10001) mit Uvicorn-Verbindungs- und Keep-Alive-Limits (`UVICORN_LIMIT_CONCURRENCY`, `UVICORN_TIMEOUT_KEEP_ALIVE`).
-- Alle neuen Umgebungsvariablen sind optional mit sicheren Standardwerten; bestehende Render-Deployments bleiben direkt kompatibel.
-
-## V22.46 – Regression und Warteschlangensicherheit
-- Wartende Studioaufträge prüfen vor Start erneut Sitzung, Kontostatus und Tarif.
-- Historische Testfixtures an aktuelle Tabellen, Pflichtabo und Studio-Journal angepasst.
-- Keine neuen Environment-Variablen.
+- Basis: V22.45 (Rollback laut Betreiber erfolgreich).
+- Dockerfile, Datenbanklogik und Abhaengigkeiten unveraendert.
+- Nur Versionsanzeige und PWA-Cache aktualisiert. Spaetere Haertungen sind nicht enthalten.
 
 ## V22.45 – OAuth-Sicherheit
 - OAuth-State atomar per DELETE RETURNING konsumiert, um parallele Wiederverwendung zu verhindern.

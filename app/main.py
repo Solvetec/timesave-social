@@ -684,25 +684,6 @@ def require_advanced_video(user: dict = Depends(current_user)):
     return user
 
 
-def require_queued_access(user: dict, feature: str):
-    # A queued job may outlive the session or account that submitted it.
-    uid = user['id']
-    token_hash = user.get('token_hash')
-    if user.get('auth_type') == 'admin_token' and uid == 'owner' and token_hash == '':
-        require_tariff(dbconn, user, feature)
-        return
-    if not token_hash:
-        raise HTTPException(401, 'Anmeldesitzung nicht mehr gültig.')
-    with dbconn() as db:
-        if user.get('auth_type') == 'admin_token' and uid == 'owner':
-            row = db.execute('SELECT expires_at FROM user_sessions WHERE token_hash=? AND user_id=?', (token_hash, _admin_session_owner())).fetchone()
-        else:
-            row = db.execute('SELECT s.expires_at FROM user_sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND u.id=? AND u.active=1', (token_hash, uid)).fetchone()
-    if not row or (_parse_utc(row['expires_at']) or datetime.min.replace(tzinfo=timezone.utc)) <= datetime.now(timezone.utc):
-        raise HTTPException(401, 'Anmeldesitzung nicht mehr gültig.')
-    require_tariff(dbconn, user, feature)
-
-
 def require_admin(user: dict = Depends(current_user)) -> dict:
     if user.get('role') != 'admin':
         raise HTTPException(403, 'Dieser Bereich ist nur für Administratoren verfügbar.')
@@ -3006,37 +2987,16 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.52',lifespan=lifespan)
-
-
-from app.request_limits import RequestLimits
-from app.resource_limits import ImportAdmission
-
-
-def _authorize_upload(path, headers):
-    user = current_user(headers.get('x-admin-token'), headers.get('authorization'))
-    if path == '/api/cloud/migrate':
-        require_backup_owner(user)
-    else:
-        require_core(user)
-    return user['id']
-
-
-# Separate ingress slots are held from before multipart parsing until response completion.
-app.add_middleware(RequestLimits, authorize=_authorize_upload,
-                   admission=ImportAdmission(2 if CLOUD_MODE else 4))
+app=FastAPI(title='TimeSave Social by Solvetec · V22.53',lifespan=lifespan)
 
 
 @app.middleware('http')
 async def security_headers_middleware(request, call_next):
     from starlette.responses import JSONResponse
     path = request.url.path.rstrip('/')
-    response = None
     # Retain legacy settlement and cancellation only; no new direct PayPal purchases.
     legacy_allowed = {'finish-owner-migration','refresh','cancel','webhook','revision-check','native-register','revision-native-finish','review-missing','sandbox-reset','abandon','instant-capture','refund-execute','regular-refund-execute'}
-    if response is not None:
-        pass
-    elif path in ('/api/billing/paypal/instant-capture','/api/billing/paypal/revision-native-finish') and request.method == 'POST':
+    if path in ('/api/billing/paypal/instant-capture','/api/billing/paypal/revision-native-finish') and request.method == 'POST':
         response = JSONResponse({'detail':'Tarifwechsel pausiert; Altvorgänge bitte durch den Inhaber prüfen.'}, status_code=410)
     elif path.startswith('/api/billing/paypal/') and (request.method == 'POST' and path.rsplit('/',1)[-1] not in legacy_allowed or path.endswith('/sdk-config')):
         response = JSONResponse({'detail':'Direkte PayPal-Neubuchungen sind deaktiviert. Verwende Stripe.'}, status_code=410)
@@ -3045,11 +3005,6 @@ async def security_headers_middleware(request, call_next):
     response.headers.setdefault('X-Content-Type-Options', 'nosniff')
     response.headers.setdefault('Referrer-Policy', 'no-referrer')
     response.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
-    response.headers.setdefault('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(), payment=(), usb=()')
-    response.headers.setdefault('Cross-Origin-Opener-Policy', 'same-origin-allow-popups')
-    proto = request.url.scheme.lower()
-    if proto == 'https':
-        response.headers.setdefault('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
     if path in ('', '/login', '/dashboard', '/contact', '/impressum') or path.startswith(('/api/', '/oauth/', '/legal/')):
         response.headers.setdefault('Cache-Control', 'no-store')
     return response
@@ -5045,7 +5000,7 @@ async def render_video_studio(req: VideoStudioRequest, user: dict = Depends(requ
         result.update(await asyncio.to_thread(lambda: asyncio.run(_render_video_studio(req, user, lambda pct, msg: None))))
         with _v183_lock:
             _v183_jobs[job].update(status='done', progress=100)
-    task = asyncio.create_task(_video_queue.run(job, operation, lambda: require_queued_access(user, 'advanced_video'), propagate=True))
+    task = asyncio.create_task(_video_queue.run(job, operation, lambda: require_advanced_video(user), propagate=True))
     _v183_tasks.add(task)
     task.add_done_callback(_v183_tasks.discard)
     # A disconnected legacy client must not release the encoder while its thread runs.
@@ -6212,8 +6167,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.52').strip()[:64],
-        'version': '22.52',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.53').strip()[:64],
+        'version': '22.53',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6351,29 +6306,9 @@ def _limit_register(request: Request):
     _limit_auth_attempt(request, 'register', 8)
 
 
-def _limit_account_attempt(action: str, account_key: str, limit: int):
-    digest = hashlib.sha256(account_key.encode('utf-8')).hexdigest()[:24]
-    key = (action, digest)
-    with _AUTH_LIMIT_LOCK:
-        current = time.monotonic()
-        for expired in [k for k, (end, _) in _AUTH_LIMIT_BUCKETS.items() if end <= current]:
-            del _AUTH_LIMIT_BUCKETS[expired]
-        bucket = _AUTH_LIMIT_BUCKETS.get(key)
-        if bucket is None and len(_AUTH_LIMIT_BUCKETS) >= _AUTH_LIMIT_MAX_BUCKETS:
-            end = min(v[0] for v in _AUTH_LIMIT_BUCKETS.values())
-            raise HTTPException(429, 'Zu viele Anfragen. Bitte später erneut versuchen.',
-                                headers={'Retry-After': str(max(1, int(end-current)+1))})
-        end, count = bucket or (current + _AUTH_LIMIT_WINDOW, 0)
-        if count >= limit:
-            raise HTTPException(429, 'Zu viele Anfragen. Bitte später erneut versuchen.',
-                                headers={'Retry-After': str(max(1, int(end-current)+1))})
-        _AUTH_LIMIT_BUCKETS[key] = (end, count + 1)
-
-
 @app.post('/api/auth/login', dependencies=[Depends(_limit_login)])
 def auth_login(req: AuthLoginRequest, response: Response):
     email = _clean_email(req.email)
-    _limit_account_attempt('login_acct', email, 15)
     with dbconn() as db:
         row = db.execute('SELECT * FROM users WHERE email=?', (email,)).fetchone()
         # Perform the same password derivation for unknown or disabled accounts.
@@ -6957,11 +6892,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.52">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.53">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.52" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.53" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 
@@ -7156,7 +7091,7 @@ async def v17_render_slideshow(req: V17Slideshow, user: dict = Depends(require_c
     except RuntimeError as exc: raise HTTPException(503,str(exc)) from None
     job=uuid.uuid4().hex
     await asyncio.to_thread(_video_queue.register, job, user['id'], 'Videoerstellung gestartet …')
-    task=asyncio.create_task(_video_queue.run(job, lambda: asyncio.to_thread(_v183_worker,job,req,sources,ffmpeg,user['id']), lambda: require_queued_access(user, 'core')))
+    task=asyncio.create_task(_video_queue.run(job, lambda: asyncio.to_thread(_v183_worker,job,req,sources,ffmpeg,user['id']), lambda: require_core(user)))
     _v183_tasks.add(task); task.add_done_callback(_v183_tasks.discard)
     return {'job_id':job}
 
@@ -7232,7 +7167,7 @@ async def v184_start_video_export(req: VideoStudioRequest, user: dict = Depends(
     media_row(req.media_id, user['id'])
     job = req.export_request_id or uuid.uuid4().hex
     await asyncio.to_thread(_video_queue.register, job, user['id'], 'Videoexport gestartet …')
-    task = asyncio.create_task(_video_queue.run(job, lambda: _v184_edit_worker(job, req, user), lambda: require_queued_access(user, 'advanced_video')))
+    task = asyncio.create_task(_video_queue.run(job, lambda: _v184_edit_worker(job, req, user), lambda: require_advanced_video(user)))
     _v183_tasks.add(task)
     task.add_done_callback(_v183_tasks.discard)
     return {'job_id':job}
@@ -7245,7 +7180,6 @@ app.include_router(_create_v19_router({
     'require_core': require_core,
     'require_owner': require_owner,
     'require_advanced_video': require_advanced_video,
-    'require_queued_access': require_queued_access,
     'media_row': media_row,
     'dbconn': dbconn,
     'now': now,

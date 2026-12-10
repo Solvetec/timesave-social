@@ -1,4 +1,4 @@
-# PRODUKTIV-VORLAGE fuer Render (Starter + Persistent Disk + PostgreSQL).
+# PRODUKTIV-VORLAGE fuer Render (Starter + Persistent Disk + optional PostgreSQL).
 # TimeSave Social by Solvetec
 services:
   - type: web
@@ -21,17 +21,10 @@ services:
         value: '1'
       - key: TIMESAVE_DATA_DIR
         value: /var/data/timesave
-      - key: TIMESAVE_PERSISTENT_MOUNT
-        value: /var/data
-      - key: TIMESAVE_DB_MAX_CONNS
-        value: '16'
-      # Produktionsschutz (verweigert Start bei unvollstaendiger Persistenz):
-      - key: TIMESAVE_REQUIRE_PERSISTENCE
-        value: '1'
       - key: TIMESAVE_BRAND_NAME
         value: TimeSave Social
       - key: TIMESAVE_BRAND_SUBTITLE
-        value: BY SOLVETEC · V22.52
+        value: BY SOLVETEC · V22.53
       - key: TIMESAVE_OPERATOR_NAME
         value: Solvetec
       - key: TIMESAVE_CONTACT_EMAIL
@@ -42,12 +35,12 @@ services:
         value: Europe/Berlin
       - key: ADMIN_TOKEN
         sync: false
-      # PostgreSQL konfigurieren (Render-Postgres / Neon / Supabase):
-      - key: DATABASE_URL
-        sync: false
-      # Erforderlich bei PostgreSQL (einmalig erzeugter Fernet-Schluessel, niemals aendern!):
-      - key: TIMESAVE_ENCRYPTION_KEY
-        sync: false
+      # Optional: PostgreSQL aktivieren (Render-Postgres / Neon / Supabase):
+      # - key: DATABASE_URL
+      #   sync: false
+      # Empfohlen bei PostgreSQL (einmalig erzeugter Fernet-Schluessel, niemals aendern!):
+      # - key: TIMESAVE_ENCRYPTION_KEY
+      #   sync: false
 
 # Eigene Domain (nach DNS/TLS-Prüfung im Dashboard setzen):
 # TIMESAVE_APP_URL=https://app.rm-solvetec.de
