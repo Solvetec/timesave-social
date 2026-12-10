@@ -1,3 +1,9 @@
+## V22.74 – Medienvorschau-Performance
+
+- Maximal drei parallele Vorschauabrufe im Browser; identische laufende Anfragen derselben Sitzung werden gebündelt.
+- Keine automatische Übertragung vollständiger Originalmedien bei Vorschaufehlern. Veraltete Ergebnisse werden verworfen.
+- Infrastruktur unverändert.
+
 ## V22.73 – Mobile Kamera-Performance
 
 - Kamera-Layout bei Fenstergrößenänderungen und ResizeObserver-Meldungen pro Browser-Frame bündeln.
