@@ -1,3 +1,9 @@
+## V22.63 – Transaktionssichere Auftragsübernahme
+
+- Scheduler übernimmt nur den zuvor geprüften Termin- und Retry-Stand einschließlich Kundenkennung. Parallel verschobene Aufträge werden beim nächsten Durchlauf neu bewertet.
+- Einheitlicher Zeitpunkt für die Fälligkeitsprüfung; bestehende Statusprüfung verhindert doppelte Übernahme.
+- Docker, TLS, Datenbanktreiber, Schema und Verbindungsparameter unverändert.
+
 ## V22.62 – Kundentrennung
 
 - Medien- und Kontozugriffe verlangen explizite Kundenkennung; leere Kennungen werden abgelehnt.
