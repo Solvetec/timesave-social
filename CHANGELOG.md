@@ -1,3 +1,8 @@
+## V22.86 – Plattformprüfungen und vorübergehende API-Störungen
+
+- Direkte Kontoabfragen bei Facebook, Instagram, YouTube, TikTok, Threads und LinkedIn behandeln HTTP 408, 429 und 5xx als vorübergehende Fehler, ohne den gespeicherten Kontostatus zu überschreiben. Transportfehler werden ebenfalls als vorübergehend behandelt. Keine neuen Wiederholungsversuche oder Veröffentlichungen.
+- LinkedIn gleicht die OpenID-Sub-Kennung mit dem verknüpften Konto ab. Telegram-spezifische Prüfungen sowie Token-Erneuerungslogik bleiben unverändert. Keine Änderungen an Docker, TLS, Datenbankschema oder Abonnements.
+
 ## V22.85 – Abonnement- und Kontosicherheit
 
 - Zentrale Tarifprüfung verlangt für Kunden eine gültige interne Sitzungsidentität und ein vorhandenes aktives Konto ohne vorbereitete Löschung. Veraltete Zahlungsnachweise können gesperrte oder entfernte Konten nicht freischalten. Inhaber-Ausnahme und bestehende Sandbox-Zahlungsregeln bleiben unverändert. Eine noch nicht vorbereitete Löschanfrage beendet den bezahlten Zugang nicht; Prüfzugänge bleiben wie bisher bei jeder Löschanfrage gesperrt. Keine Änderungen an Datenbankschema, Docker, TLS oder Tarifen.
