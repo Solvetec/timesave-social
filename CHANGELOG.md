@@ -1,3 +1,10 @@
+## V22.52 – PostgreSQL deployment compatibility
+
+- Restore original V22.46 driver connection arguments and pooled checkout SELECT 1/rollback; remove forced IPv4, custom port and transaction-local timeouts for isolation.
+- Retain bounded application pool and existing Docker/upload protections.
+- Log sanitized connection failure categories without DSN or credentials; never fall back to SQLite on a PostgreSQL connection failure.
+- Live Render/Neon verification required.
+
 ## V22.51 – Deployment-Reparatur
 
 - Neon: IPv4-Auflösung pro neuem Verbindungsaufbau, Hostname und TLS-Parameter bleiben erhalten.

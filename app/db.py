@@ -11,7 +11,6 @@ import os
 import queue
 import re
 import sqlite3
-import socket
 import logging
 import threading
 import time
@@ -48,8 +47,6 @@ def _env_float(name: str, default: float, low: float, high: float) -> float:
 _PG_MAX_CONNS = _env_int('TIMESAVE_DB_MAX_CONNS', 16, 4, 64)
 _PG_POOL_IDLE = min(_PG_MAX_CONNS, _env_int('TIMESAVE_DB_POOL_IDLE', 8, 2, 32))
 _PG_ACQUIRE_TIMEOUT = _env_float('TIMESAVE_DB_ACQUIRE_TIMEOUT', 10.0, 1.0, 60.0)
-_PG_STATEMENT_TIMEOUT_MS = _env_int('TIMESAVE_DB_STATEMENT_TIMEOUT_MS', 30000, 3000, 120000)
-_PG_LOCK_TIMEOUT_MS = _env_int('TIMESAVE_DB_LOCK_TIMEOUT_MS', 10000, 1000, 60000)
 
 _PG_IDLE_SECONDS = _env_float('TIMESAVE_DB_IDLE_SECONDS', 120, 10, 3600)
 
@@ -252,47 +249,31 @@ def _close_pg_conn(conn):
         pass
 
 
-def _configure_pg_transaction(conn):
-    # Transaction-local settings work with direct and transaction-pooled endpoints.
+def _validate_pg_conn(conn):
+    # Match the pre-V22.47 connection checkout behavior.
     with conn.cursor() as cur:
-        cur.execute(f'SET LOCAL statement_timeout = {_PG_STATEMENT_TIMEOUT_MS}')
-        cur.execute(f'SET LOCAL lock_timeout = {_PG_LOCK_TIMEOUT_MS}')
+        cur.execute('SELECT 1')
+    conn.rollback()
 
 
 def _connect_pg(psycopg):
-    """Resolve IPv4 afresh for Neon on Render, retaining TLS hostname/SNI."""
-    from psycopg.conninfo import conninfo_to_dict
-    params = conninfo_to_dict(DATABASE_URL)
-    host = params.get('host', '')
-    port = params.get('port') or '5432'
-    ipv4 = (os.getenv('TIMESAVE_DB_IPV4', '1').strip() != '0'
-            and host.lower().endswith('.neon.tech') and ',' not in host
-            and not params.get('hostaddr') and not os.getenv('PGHOSTADDR'))
-    log = logging.getLogger(__name__)
-    for attempt in range(3):
-        try:
-            kwargs = {'connect_timeout': 8, 'autocommit': False}
-            if ipv4:
-                addresses = list(dict.fromkeys(row[4][0] for row in socket.getaddrinfo(
-                    host, port, socket.AF_INET, socket.SOCK_STREAM)))
-                if not addresses:
-                    raise OSError('No IPv4 address returned')
-                # Preserve the hostname in the original DSN for TLS and Neon routing.
-                kwargs['hostaddr'] = addresses[attempt % len(addresses)]
-                kwargs['port'] = port
-            return psycopg.connect(DATABASE_URL, **kwargs)
-        except (psycopg.OperationalError, OSError) as exc:
-            # Do not retry known authentication or certificate errors.
-            detail = str(exc).lower()
-            permanent = (getattr(exc, 'sqlstate', None) in ('28P01', '28000', '3D000')
-                         or any(x in detail for x in ('password authentication failed',
-                             'certificate verify failed', 'certificate verification failed',
-                             'does not match host name', 'no pg_hba.conf entry')))
-            log.warning('PostgreSQL connection attempt %s/3 failed (IPv4=%s, port=%s, type=%s)',
-                        attempt + 1, ipv4, port, type(exc).__name__)
-            if permanent or attempt == 2:
-                raise RuntimeError('PostgreSQL-Verbindung fehlgeschlagen; Render-Netzwerk, Neon-Endpunkt und TLS prüfen.') from None
-            time.sleep(2 ** attempt)
+    # Preserve the original DSN, DNS resolution, TLS and driver defaults.
+    try:
+        return psycopg.connect(DATABASE_URL, connect_timeout=15, autocommit=False)
+    except psycopg.OperationalError as exc:
+        detail = str(exc).lower()
+        categories = (
+            ('network unreachable', ('network is unreachable', 'no route to host')),
+            ('connection timeout', ('timeout expired', 'timed out')),
+            ('DNS resolution failed', ('could not translate host name', 'name or service not known', 'temporary failure in name resolution')),
+            ('TLS failure', ('ssl', 'tls', 'certificate')),
+            ('authentication failed', ('password authentication failed', 'authentication failed')),
+            ('connection refused', ('connection refused',)),
+            ('startup parameter rejected', ('unsupported startup parameter',)),
+        )
+        reason = next((name for name, needles in categories if any(n in detail for n in needles)), 'unclassified connection failure')
+        logging.getLogger(__name__).error('PostgreSQL connection failed: %s (original DSN, driver DNS, timeout=15s)', reason)
+        raise RuntimeError(f'PostgreSQL connection failed: {reason}') from None
 
 
 def _borrow_pg_conn():
@@ -317,19 +298,13 @@ def _borrow_pg_conn():
                     _close_pg_conn(conn)
                     continue
                 try:
-                    _configure_pg_transaction(conn)
+                    _validate_pg_conn(conn)
                     return conn
                 except BaseException as exc:
                     _close_pg_conn(conn)
                     if not isinstance(exc, Exception):
                         raise
-        conn = _connect_pg(psycopg)
-        try:
-            _configure_pg_transaction(conn)
-        except BaseException:
-            _close_pg_conn(conn)
-            raise
-        return conn
+        return _connect_pg(psycopg)
     except BaseException:
         if _PG_SEMAPHORE is not None:
             _PG_SEMAPHORE.release()
