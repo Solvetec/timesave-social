@@ -1,3 +1,9 @@
+## V22.70 – Wiederherstellung und Datenträgerpflege
+
+- Entfernt nach 48 Stunden ausschließlich erkannte temporäre Medienimporte und JPEG-Zwischendateien, die nach einem Abbruch zurückbleiben können. Frische Dateien, Symlinks, unbekannte Inhalte und Originalmedien bleiben unangetastet.
+- Bestehende Neustartbehandlung für Veröffentlichungen bleibt unverändert; keine automatische Wiederholung unklarer Veröffentlichungen.
+- Docker, Datenbankverbindung und Abhängigkeiten unverändert.
+
 ## V22.69 – Gemeinsame API-Kontenprüfung
 
 - Alle verknüpften API-Konten unabhängig vom Plattformfilter prüfen; zwei parallele Gruppen, gemeinsame Anbieter nacheinander. Einzelresultate und Fortschritt bleiben in der Übersicht sichtbar.
