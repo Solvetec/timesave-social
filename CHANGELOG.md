@@ -1,3 +1,7 @@
+## V22.84 – Veröffentlichungssicherheit
+
+- TikTok- und Facebook-Statusabfragen aktualisieren nur den unveränderten Auftragsstand (Kunde, Anbieter-ID, Verbindung, letzter Abfragezeitpunkt). Veraltete Antworten werden verworfen. Manuelle Wiederholung setzt alte Anbieter-ID, Abfragezeit und Veröffentlichungszeit zurück. Keine automatische Wiederholung unklarer Veröffentlichungen. WhatsApp Desktop bleibt offen.
+
 ## V22.83 – WhatsApp-Status
 
 - Einheitlicher Datei-Teilen-Dialog für Tagesmappen, Status-Erinnerungen und optimierte Clips. Kein Text-only-Fallback. Datei vor dem Teilen laden; WhatsApp öffnen und Datei speichern als alternative Schritte. Status-Ziel bleibt manuell in WhatsApp auszuwählen.

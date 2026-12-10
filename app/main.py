@@ -2293,7 +2293,7 @@ async def poll_tiktok_pending():
             if not job['publish_id'] or not job['connection_id']:
                 status='needs_review'; message='TikTok Status-ID oder Konto fehlt; bitte vor Wiederholung direkt bei TikTok prüfen.'
                 with dbconn() as db:
-                    db.execute("UPDATE jobs SET status=?,result=?,last_poll_at=? WHERE id=? AND status='awaiting_confirmation'", (status,message,now(),job['id']))
+                    db.execute("UPDATE jobs SET status=?,result=?,last_poll_at=? WHERE id=? AND owner_id=? AND status='awaiting_confirmation' AND publish_id IS ? AND connection_id IS ? AND last_poll_at IS ?", (status,message,now(),job['id'],job['owner_id'],job['publish_id'],job['connection_id'],job['last_poll_at']))
                 continue
             acc=get_account(job['connection_id'], job.get('owner_id') or 'owner')
             state,reason=await tiktok_publish_status(acc,job['publish_id'])
@@ -2313,8 +2313,8 @@ async def poll_tiktok_pending():
             status='awaiting_confirmation'
             message='TikTok verarbeitet noch / Statusabfrage läuft weiter ('+type(exc).__name__+').'
         with dbconn() as db:
-            db.execute("UPDATE jobs SET status=?,result=?,published_at=?,last_poll_at=? WHERE id=? AND status='awaiting_confirmation'",
-                (status,message,now() if status=='published' else None,now(),job['id']))
+            db.execute("UPDATE jobs SET status=?,result=?,published_at=?,last_poll_at=? WHERE id=? AND owner_id=? AND status='awaiting_confirmation' AND publish_id IS ? AND connection_id IS ? AND last_poll_at IS ?",
+                (status,message,now() if status=='published' else None,now(),job['id'],job['owner_id'],job['publish_id'],job['connection_id'],job['last_poll_at']))
 
 
 async def poll_facebook_video_pending():
@@ -2329,7 +2329,7 @@ async def poll_facebook_video_pending():
         try:
             if not job['publish_id'] or not job['connection_id']:
                 with dbconn() as db:
-                    db.execute("UPDATE jobs SET status='needs_review',result=?,last_poll_at=? WHERE id=? AND status='awaiting_confirmation'", ('Facebook Status-ID oder Konto fehlt; bitte vor Wiederholung direkt bei Facebook prüfen.',now(),job['id']))
+                    db.execute("UPDATE jobs SET status='needs_review',result=?,last_poll_at=? WHERE id=? AND owner_id=? AND status='awaiting_confirmation' AND publish_id IS ? AND connection_id IS ? AND last_poll_at IS ?", ('Facebook Status-ID oder Konto fehlt; bitte vor Wiederholung direkt bei Facebook prüfen.',now(),job['id'],job['owner_id'],job['publish_id'],job['connection_id'],job['last_poll_at']))
                 continue
             acc=get_account(job['connection_id'], job.get('owner_id') or 'owner')
             token=decrypt(acc['access_enc'])
@@ -2354,8 +2354,8 @@ async def poll_facebook_video_pending():
         except Exception as exc:
             message='Facebook-Video-Status nicht abrufbar ('+type(exc).__name__+'); direkt bei Facebook prüfen.'
         with dbconn() as db:
-            db.execute("UPDATE jobs SET status=?,result=?,published_at=?,last_poll_at=? WHERE id=? AND status='awaiting_confirmation'",
-                (status,message,now() if status=='published' else None,now(),job['id']))
+            db.execute("UPDATE jobs SET status=?,result=?,published_at=?,last_poll_at=? WHERE id=? AND owner_id=? AND status='awaiting_confirmation' AND publish_id IS ? AND connection_id IS ? AND last_poll_at IS ?",
+                (status,message,now() if status=='published' else None,now(),job['id'],job['owner_id'],job['publish_id'],job['connection_id'],job['last_poll_at']))
 
 
 
@@ -3070,7 +3070,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.83',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.84',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -6117,7 +6117,7 @@ def cancel_job(ident:str, user: dict = Depends(current_user)):
 @app.post('/api/jobs/{ident}/retry')
 def retry_job(ident:str, user: dict = Depends(require_core)):
     with dbconn() as db:
-        r=db.execute("UPDATE jobs SET status='scheduled',due_at=?,retry_at=NULL,retry_attempts=0,result=NULL WHERE id=? AND owner_id=? AND status='needs_review' AND platform<>'linkedin'",
+        r=db.execute("UPDATE jobs SET status='scheduled',due_at=?,retry_at=NULL,retry_attempts=0,result=NULL,publish_id='',last_poll_at=NULL,published_at=NULL WHERE id=? AND owner_id=? AND status='needs_review' AND platform<>'linkedin'",
                      (now(),ident,user['id']))
     if not r.rowcount:raise HTTPException(409,'Nur zu prüfende Veröffentlichungen erneut senden')
     return {'ok':True,'warning':'Vor erneuter Veröffentlichung prüfen, ob der vorherige Versuch doch erfolgreich war.'}
@@ -6302,8 +6302,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.83').strip()[:64],
-        'version': '22.83',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.84').strip()[:64],
+        'version': '22.84',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -7027,11 +7027,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.83">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.84">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.83" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.84" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 
