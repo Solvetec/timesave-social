@@ -1,3 +1,10 @@
+## V22.51 – Deployment-Reparatur
+
+- Neon: IPv4-Auflösung pro neuem Verbindungsaufbau, Hostname und TLS-Parameter bleiben erhalten.
+- Drei begrenzte Verbindungsversuche; keine Wiederholung von SQL-Schreiboperationen.
+- Optional TIMESAVE_DB_IPV4=0 für ursprüngliche Adressauflösung.
+- Kein SQLite-Fallback bei konfiguriertem PostgreSQL.
+
 ## V22.50 – PostgreSQL-Verbindungspool
 - Transaktionslokale SQL-Zeitlimits statt inkompatibler Startup-Optionen für Neon/PgBouncer; keine automatische Wiederholung von Schreibtransaktionen.
 - Alte oder defekte Pool-Verbindungen werden bei Entnahme verworfen; neue Verbindungen bei Initialisierungsfehler geschlossen. Pool-Plätze auch bei Abbruch freigegeben.

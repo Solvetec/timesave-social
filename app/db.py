@@ -11,6 +11,8 @@ import os
 import queue
 import re
 import sqlite3
+import socket
+import logging
 import threading
 import time
 from contextlib import contextmanager
@@ -257,6 +259,42 @@ def _configure_pg_transaction(conn):
         cur.execute(f'SET LOCAL lock_timeout = {_PG_LOCK_TIMEOUT_MS}')
 
 
+def _connect_pg(psycopg):
+    """Resolve IPv4 afresh for Neon on Render, retaining TLS hostname/SNI."""
+    from psycopg.conninfo import conninfo_to_dict
+    params = conninfo_to_dict(DATABASE_URL)
+    host = params.get('host', '')
+    port = params.get('port') or '5432'
+    ipv4 = (os.getenv('TIMESAVE_DB_IPV4', '1').strip() != '0'
+            and host.lower().endswith('.neon.tech') and ',' not in host
+            and not params.get('hostaddr') and not os.getenv('PGHOSTADDR'))
+    log = logging.getLogger(__name__)
+    for attempt in range(3):
+        try:
+            kwargs = {'connect_timeout': 8, 'autocommit': False}
+            if ipv4:
+                addresses = list(dict.fromkeys(row[4][0] for row in socket.getaddrinfo(
+                    host, port, socket.AF_INET, socket.SOCK_STREAM)))
+                if not addresses:
+                    raise OSError('No IPv4 address returned')
+                # Preserve the hostname in the original DSN for TLS and Neon routing.
+                kwargs['hostaddr'] = addresses[attempt % len(addresses)]
+                kwargs['port'] = port
+            return psycopg.connect(DATABASE_URL, **kwargs)
+        except (psycopg.OperationalError, OSError) as exc:
+            # Do not retry known authentication or certificate errors.
+            detail = str(exc).lower()
+            permanent = (getattr(exc, 'sqlstate', None) in ('28P01', '28000', '3D000')
+                         or any(x in detail for x in ('password authentication failed',
+                             'certificate verify failed', 'certificate verification failed',
+                             'does not match host name', 'no pg_hba.conf entry')))
+            log.warning('PostgreSQL connection attempt %s/3 failed (IPv4=%s, port=%s, type=%s)',
+                        attempt + 1, ipv4, port, type(exc).__name__)
+            if permanent or attempt == 2:
+                raise RuntimeError('PostgreSQL-Verbindung fehlgeschlagen; Render-Netzwerk, Neon-Endpunkt und TLS prüfen.') from None
+            time.sleep(2 ** attempt)
+
+
 def _borrow_pg_conn():
     try:
         import psycopg
@@ -285,7 +323,7 @@ def _borrow_pg_conn():
                     _close_pg_conn(conn)
                     if not isinstance(exc, Exception):
                         raise
-        conn = psycopg.connect(DATABASE_URL, connect_timeout=15, autocommit=False)
+        conn = _connect_pg(psycopg)
         try:
             _configure_pg_transaction(conn)
         except BaseException:
