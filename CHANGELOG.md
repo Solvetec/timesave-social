@@ -1,3 +1,9 @@
+## V22.64 – Ressourcenoptimierung
+
+- JPEG-Vorschaubilder nutzen Decoder-Downsampling vor der vollständigen Rasterdekodierung. Originaldateien bleiben unverändert. Vorschauen über 50 Megapixel werden wie beim Import abgelehnt.
+- FFmpeg-Fortschrittsdatei wird pro Abfrage auf maximal 8192 Bytes begrenzt; nur vollständige Zeitstempel werden ausgewertet.
+- Docker, TLS, Datenbankverbindung und Abhängigkeiten unverändert.
+
 ## V22.63 – Transaktionssichere Auftragsübernahme
 
 - Scheduler übernimmt nur den zuvor geprüften Termin- und Retry-Stand einschließlich Kundenkennung. Parallel verschobene Aufträge werden beim nächsten Durchlauf neu bewertet.
