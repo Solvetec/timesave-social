@@ -3474,3 +3474,16 @@ html[data-theme="dark"] #storykit .v175-daybtn.selected{border-color:#d4b8ff!imp
 #accounts .ts-check-result strong{flex:1 1 110px;min-width:0}
 #accounts .ts-check-result small{flex:1 0 100%;min-width:0;white-space:normal}
 @media(max-width:600px){#accounts #tsCheckAll{width:100%}}
+
+/* V22.80 – responsive API results and accessible progress */
+#accounts #tsCheckMeter{display:block;width:100%;height:12px;margin:10px 0 14px;accent-color:var(--ts-primary);}
+#accounts .ts-check-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px;}
+#accounts .ts-check-toolbar label{margin:0;flex:0 1 auto;}
+#accounts .ts-check-toolbar select{width:auto;max-width:100%;min-width:0;min-height:44px;flex:1 1 190px;font-size:16px;}
+#accounts .ts-check-result{background:var(--v18-surface);align-content:start;border-inline-start:4px solid var(--v18-border);}
+#accounts .ts-check-result[data-status="ok"]{border-inline-start-color:#16a34a;}
+#accounts .ts-check-result[data-status="temporary"],#accounts .ts-check-result[data-status="running"]{border-inline-start-color:#d97706;}
+#accounts .ts-check-result[data-status="error"]{border-inline-start-color:#dc2626;}
+#accounts .ts-check-result .pill{max-width:100%;white-space:normal;overflow-wrap:anywhere;}
+#accounts :is(#tsCheckAll,#tsCheckFilter):focus-visible{outline:2px solid currentColor;outline-offset:3px;}
+@media(max-width:600px){#accounts .ts-check-toolbar select{flex-basis:100%;width:100%;}#accounts .ts-check-results{grid-template-columns:minmax(0,1fr);}}

@@ -1,3 +1,7 @@
+## V22.80 – Übersicht der API-Prüfungen
+
+- Fortschrittsbalken, Filter für vorübergehende und fehlgeschlagene Prüfungen, farblich und textlich gekennzeichnete Ergebnisse, mobile Darstellung. Filter verändert keine Prüfungen. Neue Prüfung setzt Filter zurück. Infrastruktur unverändert.
+
 ## V22.79 – Systemüberwachung
 
 - Nur für den Inhaber: Container-Speicherereignisse (cgroup v2), Messzeit und Warnungen bei RAM ab 85 %, registriertem OOM-Kill oder freiem Dateisystemspeicher bis 128 MiB.
