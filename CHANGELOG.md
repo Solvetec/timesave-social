@@ -1,3 +1,7 @@
+## V22.61 – Non-Root HOME und TLS
+
+- Eigenes Home-Verzeichnis und explizite HOME/USER/LOGNAME-Umgebung beim Start. Keine Aenderung der PostgreSQL-Parameter oder TLS-Einstellungen.
+
 ## V22.60 – Nicht-root Docker-Laufzeit
 
 - Uvicorn startet mit UID/GID 10001 und no-new-privs. Der Start migriert nur das dedizierte Datenverzeichnis (/var/data/timesave oder /tmp/timesave), ohne Symlinks zu folgen. Anwendungscode bleibt root-eigen. PostgreSQL-Parameter, Abhängigkeiten und Uvicorn-Optionen unverändert.

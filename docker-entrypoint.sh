@@ -27,5 +27,14 @@ if [ "$(id -u)" = 0 ]; then
 else
   test -r "$data" && test -w "$data" && test -x "$data"
 fi
+# setpriv does not automatically replace the inherited root HOME.
+export HOME=/home/appuser USER=appuser LOGNAME=appuser
+# Check the actual runtime identity can traverse its own home, not /root.
+if [ "$(id -u)" = 0 ]; then
+  setpriv --reuid=10001 --regid=10001 --clear-groups --no-new-privs sh -c 'test -d "$HOME" && test -r "$HOME" && test -w "$HOME" && test -x "$HOME"'
+else
+  test -d "$HOME" && test -r "$HOME" && test -w "$HOME" && test -x "$HOME"
+fi
+echo 'TimeSave startup: runtime HOME configured for appuser' >&2
 echo 'TimeSave startup: launching non-root application (uid 10001)' >&2
 exec "$@"

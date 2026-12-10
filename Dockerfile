@@ -19,7 +19,8 @@ RUN apt-get update \
         util-linux \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 appuser \
-    && useradd --system --uid 10001 --gid appuser --home /opt/timesave --shell /usr/sbin/nologin appuser \
+    && useradd --system --uid 10001 --gid appuser --home-dir /home/appuser --create-home --shell /usr/sbin/nologin appuser \
+    && chmod 0700 /home/appuser \
     && mkdir -p /var/data/timesave /tmp/timesave \
     && chown 10001:10001 /var/data/timesave /tmp/timesave
 
