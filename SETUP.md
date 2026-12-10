@@ -1,3 +1,7 @@
+## V22.97 – Medienverarbeitung
+
+Keine neuen Umgebungsvariablen oder Änderungen an Docker, TLS, Neon, Datenbankschema oder Abhängigkeiten. Telegram-Story-Fotos und Diashow-Frames benötigen weniger temporäre Vollbildkopien; Originale und Ausgabeparameter bleiben unverändert. Lokale Vergleichsmessungen sind nicht auf Render übertragbar. Nach Deployment Telegram-Fotostory und Diashow praktisch testen und Inhaber-Systemüberwachung bei großen Bildern prüfen. V22.96 ist die bestätigte Code-Rückfallversion.
+
 ## V22.96 – Stabilitätskorrektur der Video-Warteschlange
 
 Keine neuen Umgebungsvariablen oder Änderungen an Docker, Neon, TLS, Abhängigkeiten oder Datenbankschema. Die gemeinsame Statussperre wird bei der Registrierung nicht mehr über die Datenbank-Schreiboperation gehalten. Registrierungen bleiben serialisiert; Kunden- und Ressourcenlimits bleiben gleich. Ein abgebrochener Auftrag wartet auf einen bereits begonnenen Journal-Schreibvorgang, bevor ein widersprechender Endstatus geschrieben werden kann. Das kann bei gestörter Datenbank länger dauern, verhindert aber die getestete Überschreibung durch den alten Status. Fehlgeschlagene Journal-Schreibvorgänge können weiterhin einen veralteten gespeicherten Status hinterlassen. Keine automatische Neuverarbeitung. Nach Neustarts Mediathek und Auftragsstatus prüfen, bevor ein Auftrag neu gestartet wird. V22.95 ist die bestätigte Code-Rückfallversion.

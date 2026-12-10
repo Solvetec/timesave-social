@@ -1,3 +1,10 @@
+## V22.97 – Speicheroptimierte Story-Bilder und Diashow-Frames
+
+- Telegram-Profilstory und Diashow nutzen bereits korrekt ausgerichtete RGB-Raster direkt im lokalen Bildkontext. EXIF-Transformation und RGB-Konvertierung bleiben bei Bedarf erhalten; Dekodierung vor Größenänderung und LANCZOS-Sampling bleiben gleich. Telegram verkleinert den Vordergrund nach Erstellung des Hintergrunds ohne zusätzliche Vollbildkopie. Keine Änderung von JPEG-Qualitätsstufen, Zielformaten, Farben, Texten, Originaldateien oder Veröffentlichungslogik.
+- Lokale Vergleichsmessung (6000 × 4000 JPEG, je drei frische Python-Prozesse, Median): Telegram-Story 0,542 → 0,472 s, maximaler Prozess-RSS 449,3 → 265,6 MiB; Diashow-Frame 0,520 → 0,256 s, 407,4 → 238,9 MiB. Identische SHA-256-Ausgabewerte im Benchmark. RSS enthält auch Python/App-Basisspeicher; keine Render-Messung, kein allgemeines RAM-Limit.
+- 11 neue lokale Tests: 10 Varianten (JPEG/PNG, RGB, RGBA, Palette, Graustufen, CMYK, EXIF-Drehungen, kleine und große Bilder), identische Telegram-JPEG-Bytes, identische Diashow-Pixel bei beiden Formaten und unveränderte Originaldateien; zusätzlich alle vier Farbeffekte mit Text. Gesamtlauf 148 Python-Tests und 47 Subtests erfolgreich, zwei bestehende Pillow-Warnungen; 9/9 Node-Testdateien, 18 Python-/29 JS-/2 Inline-Skripte syntaktisch geprüft. Lokaler FastAPI-Lifespan und Health-Check mit SQLite erfolgreich.
+- Keine neuen Abhängigkeiten, Docker-, TLS-, Neon-, Datenbank- oder Tarifänderungen. Kein Live-Provider-, Render-, Docker- oder Neon-Test. Testdateien nicht im Deployment.
+
 ## V22.96 – Stabilität der Videoaufträge bei langsamen Datenbankzugriffen und Abbrüchen
 
 - Zwei reproduzierte Fehler in V22.95: Die Registrierung hielt die gemeinsame Status-/Fortschrittssperre während des Journal-Schreibens; ein verzögertes Datenbank-Update auf `running` konnte nach einem Abbruch den bereits gespeicherten Endstatus `error` überschreiben.

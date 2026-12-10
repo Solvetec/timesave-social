@@ -1381,19 +1381,33 @@ async def publish_telegram(job, media, acc):
 TELEGRAM_BOT_API = 'https://api.telegram.org/bot'
 
 
+def _oriented_rgb_for_resize(opened: Image.Image) -> Image.Image:
+    """Avoid full-size copies when orientation and RGB mode already match.
+
+    The returned image may be the opened image itself; use it inside the
+    caller's Image.open context. Only use for derivatives, never save over it.
+    """
+    # Match exif_transpose: load before reading orientation (also for PNG).
+    # This retains the previous full-resolution sampling during resize.
+    opened.load()
+    if opened.getexif().get(274, 1) in (2, 3, 4, 5, 6, 7, 8):
+        opened = ImageOps.exif_transpose(opened)
+    return opened if opened.mode == 'RGB' else opened.convert('RGB')
+
+
 @_limit_image_work
 def telegram_story_photo(path):
     """Encode an 1080x1920 JPEG (< 10MB) while keeping whole source visible."""
-    with Image.open(path) as opened:
-        opened = ImageOps.exif_transpose(opened)
-        img = opened.convert('RGB')
     bounds = (1080, 1920)
-    bg = ImageOps.fit(img, bounds, method=Image.Resampling.LANCZOS)
-    bg = bg.filter(ImageFilter.GaussianBlur(38))
-    bg = Image.blend(bg, Image.new('RGB', bounds, (18, 12, 34)), 0.24)
-    inset = img.copy()
-    inset.thumbnail(bounds, Image.Resampling.LANCZOS)
-    bg.paste(inset, ((1080-inset.width)//2, (1920-inset.height)//2))
+    with Image.open(path) as opened:
+        img = _oriented_rgb_for_resize(opened)
+        bg = ImageOps.fit(img, bounds, method=Image.Resampling.LANCZOS)
+        bg = bg.filter(ImageFilter.GaussianBlur(38))
+        bg = Image.blend(bg, Image.new('RGB', bounds, (18, 12, 34)), 0.24)
+        # The background is finished: resize the local raster directly rather
+        # than allocating another full-size copy for the foreground.
+        img.thumbnail(bounds, Image.Resampling.LANCZOS)
+        bg.paste(img, ((1080-img.width)//2, (1920-img.height)//2))
     buf=BytesIO()
     for quality in (90, 80, 70):
         buf.seek(0); buf.truncate()
@@ -3181,7 +3195,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.96',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.97',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -6452,8 +6466,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.96').strip()[:64],
-        'version': '22.96',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.97').strip()[:64],
+        'version': '22.97',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -7241,11 +7255,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.96">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.97">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.96" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.97" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 
@@ -7314,8 +7328,8 @@ class V17Slideshow(BaseModel):
 @_limit_image_work
 def v17_slide_frame(path, dims, text, color):
     with Image.open(path) as opened:
-        image = ImageOps.exif_transpose(opened).convert('RGB')
-    image = ImageOps.fit(image, dims, method=Image.Resampling.LANCZOS, centering=(.5,.5))
+        image = ImageOps.fit(_oriented_rgb_for_resize(opened), dims,
+                             method=Image.Resampling.LANCZOS, centering=(.5,.5))
     if color == 'warm':
         image = ImageEnhance.Color(image).enhance(1.13)
         image = ImageEnhance.Contrast(image).enhance(1.06)
