@@ -23,6 +23,7 @@ import subprocess
 import sqlite3
 import stat
 import uuid
+from collections import deque
 from contextlib import asynccontextmanager, contextmanager
 from functools import wraps
 from datetime import date, datetime, timedelta, timezone
@@ -2786,20 +2787,80 @@ async def _process_due_unlocked():
 # Process-local observations only; never persist credentials or exception messages.
 _scheduler_diagnostics_lock = threading.Lock()
 _scheduler_diagnostics = {'last_loop_at': None, 'operations': {}}
+_scheduler_errors = deque(maxlen=30)
+_scheduler_started = {}
+_scheduler_retry_at = {}
 
 
-def _scheduler_observe(operation, state):
+def _diagnostic_category(exc):
+    # Fixed categories, never exception strings, URLs, paths or account data.
+    if isinstance(exc, (TimeoutError, httpx.TimeoutException)):
+        return 'timeout'
+    if isinstance(exc, httpx.TransportError):
+        return 'network'
+    if isinstance(exc, httpx.HTTPStatusError):
+        return 'provider_http'
+    if isinstance(exc, sqlite3.Error) or type(exc).__module__.split('.')[0] == 'psycopg':
+        return 'database'
+    if isinstance(exc, PermissionError):
+        return 'permission'
+    if isinstance(exc, OSError):
+        return 'filesystem_or_os'
+    return 'internal'
+
+
+def _scheduler_observe(operation, state, *, error=None, retry_seconds=None):
     with _scheduler_diagnostics_lock:
+        stamp = now()
+        tick = time.monotonic()
         if operation is None:
-            _scheduler_diagnostics['last_loop_at'] = now()
-        else:
-            _scheduler_diagnostics['operations'][operation] = {'state': state, 'at': now()}
+            _scheduler_diagnostics['last_loop_at'] = stamp
+            return
+        op = _scheduler_diagnostics['operations'].setdefault(operation, {
+            'failure_streak': 0, 'failure_count': 0, 'last_success_at': None,
+            'last_error_at': None, 'last_error_category': None, 'last_duration_ms': None,
+        })
+        op.update(state=state, at=stamp)
+        if state == 'running':
+            _scheduler_started[operation] = tick
+            _scheduler_retry_at.pop(operation, None)
+            return
+        started = _scheduler_started.pop(operation, None)
+        op['last_duration_ms'] = round((tick - started) * 1000) if started is not None else None
+        _scheduler_retry_at.pop(operation, None)
+        if state == 'completed':
+            op.update(failure_streak=0, last_success_at=stamp)
+        elif state == 'error':
+            category = _diagnostic_category(error)
+            op.update(last_error_at=stamp, last_error_category=category,
+                      failure_streak=op['failure_streak'] + 1, failure_count=op['failure_count'] + 1)
+            if retry_seconds is not None:
+                _scheduler_retry_at[operation] = tick + retry_seconds
+            _scheduler_errors.append({'operation': operation, 'at': stamp, 'category': category})
+
+
+def _scheduler_cycle_recovered(operation):
+    with _scheduler_diagnostics_lock:
+        op = _scheduler_diagnostics['operations'].get(operation)
+        if op and op['state'] == 'error':
+            stamp = now()
+            op.update(state='completed', at=stamp, failure_streak=0, last_success_at=stamp)
 
 
 def scheduler_diagnostics():
     with _scheduler_diagnostics_lock:
-        return {'last_loop_at': _scheduler_diagnostics['last_loop_at'],
-                'operations': {key: dict(value) for key, value in _scheduler_diagnostics['operations'].items()}}
+        tick = time.monotonic()
+        operations = {}
+        for key, value in _scheduler_diagnostics['operations'].items():
+            op = dict(value)
+            deadline = _scheduler_retry_at.get(key)
+            op['retry_wait_seconds'] = max(0, int(deadline - tick + 0.999)) if deadline is not None else None
+            started = _scheduler_started.get(key)
+            op['running_seconds'] = max(0, int(tick - started)) if started is not None else None
+            operations[key] = op
+        return {'last_loop_at': _scheduler_diagnostics['last_loop_at'], 'operations': operations,
+                'recent_errors': [dict(item) for item in reversed(_scheduler_errors)],
+                'error_history_limit': _scheduler_errors.maxlen}
 
 
 async def _scheduler_publication_cycle(recovery=None):
@@ -2820,9 +2881,10 @@ async def _scheduler_publication_cycle(recovery=None):
             _scheduler_observe(name, 'interrupted')
             raise
         except Exception as exc:
-            _scheduler_observe(name, 'error')
             failures = min(failures + 1, 4)
-            recovery[name] = (failures, loop.time() + min(60, 12 * 2 ** (failures - 1)))
+            delay = min(60, 12 * 2 ** (failures - 1))
+            recovery[name] = (failures, loop.time() + delay)
+            _scheduler_observe(name, 'error', error=exc, retry_seconds=delay)
             logger.warning('TimeSave Social scheduler %s: %s', name, type(exc).__name__)
         else:
             recovery.pop(name, None)
@@ -2863,7 +2925,7 @@ async def _scheduler_maintenance_cycle(next_run=None):
             _scheduler_observe(name, 'interrupted')
             raise
         except Exception as exc:
-            _scheduler_observe(name, 'error')
+            _scheduler_observe(name, 'error', error=exc, retry_seconds=300 if next_run is not None else None)
             logger.warning('TimeSave Social maintenance %s: %s', name, type(exc).__name__)
             if next_run is not None:
                 next_run[name] = loop.time() + 300
@@ -2882,13 +2944,17 @@ async def scheduler_loop():
         try:
             if not CLOUD_MODE or (not MIGRATION_ACTIVE and cloud_publishing_enabled()):
                 await _scheduler_publication_cycle(publication_recovery)
+                _scheduler_cycle_recovered('publication_cycle')
         except Exception as exc:
+            _scheduler_observe('publication_cycle', 'error', error=exc)
             logger.warning('TimeSave Social publication cycle: %s', type(exc).__name__)
         try:
             if not MIGRATION_ACTIVE:
                 await _scheduler_maintenance_cycle(maintenance_next)
+                _scheduler_cycle_recovered('maintenance_cycle')
         except Exception as exc:
             # No sensitive data in scheduler logs.
+            _scheduler_observe('maintenance_cycle', 'error', error=exc)
             logger.warning('TimeSave Social scheduler exception: %s', type(exc).__name__)
         try:
             await asyncio.wait_for(_PUBLISH_WAKE.wait(),timeout=12)
@@ -3065,17 +3131,36 @@ def cloud_import_archive(source: Path):
 
 
 
+@contextmanager
+def _startup_phase(name):
+    # Uvicorn's logger is configured during the actual container startup.
+    log = logging.getLogger('uvicorn.error')
+    started = time.monotonic()
+    log.info('TimeSave startup phase: %s started', name)
+    try:
+        yield
+    except Exception as exc:
+        log.error('TimeSave startup phase: %s failed (%s)', name, _diagnostic_category(exc))
+        raise
+    else:
+        log.info('TimeSave startup phase: %s completed (%d ms)', name, round((time.monotonic() - started) * 1000))
+
+
 @asynccontextmanager
 async def lifespan(app):
-    init_db()
-    _video_journal.initialize()
-    _cleanup_stale_files()
-    with dbconn() as db:
-        db.execute("UPDATE jobs SET status='needs_review',result='Neustart während der Veröffentlichung; Zielplattform vor erneutem Versuch prüfen' WHERE status='processing'")
-        db.execute("UPDATE jobs SET status='needs_review',result='LinkedIn bis zur Business-Version deaktiviert' WHERE platform='linkedin' AND status='scheduled'")
-        db.execute('DELETE FROM oauth_states WHERE expires_at < ?', (now(),))
-        db.execute('DELETE FROM user_sessions WHERE expires_at < ?', (now(),))
-        db.execute('DELETE FROM password_recovery WHERE expires_at <= ?', (now(),))
+    with _startup_phase('database_init'):
+        init_db()
+    with _startup_phase('video_journal'):
+        _video_journal.initialize()
+    with _startup_phase('temporary_file_cleanup'):
+        _cleanup_stale_files()
+    with _startup_phase('database_recovery'):
+        with dbconn() as db:
+            db.execute("UPDATE jobs SET status='needs_review',result='Neustart während der Veröffentlichung; Zielplattform vor erneutem Versuch prüfen' WHERE status='processing'")
+            db.execute("UPDATE jobs SET status='needs_review',result='LinkedIn bis zur Business-Version deaktiviert' WHERE platform='linkedin' AND status='scheduled'")
+            db.execute('DELETE FROM oauth_states WHERE expires_at < ?', (now(),))
+            db.execute('DELETE FROM user_sessions WHERE expires_at < ?', (now(),))
+            db.execute('DELETE FROM password_recovery WHERE expires_at <= ?', (now(),))
     task = asyncio.create_task(scheduler_loop())
     capacity_task = asyncio.create_task(capacity_loop(_capacity_monitor, DATA, logger))
     try:
@@ -3089,7 +3174,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.89',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.90',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -6360,8 +6445,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.89').strip()[:64],
-        'version': '22.89',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.90').strip()[:64],
+        'version': '22.90',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -7085,11 +7170,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.89">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.90">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.89" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.90" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 

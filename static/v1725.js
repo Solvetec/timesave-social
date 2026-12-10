@@ -32,6 +32,7 @@ function v1725TogglePassword() {
 function v1725Logout() {
   try { sessionStorage.removeItem(V1725_SESSION_KEY); } catch {}
   auth = '';
+  v1714ResetRuntime();
   tsCheckState=null;renderAccountChecks();
   if ($('admin')) $('admin').value = '';
   if ($('appShell')) $('appShell').hidden = true;

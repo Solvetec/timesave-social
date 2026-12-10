@@ -1,11 +1,20 @@
 /* TimeSave Social V17.14 + V17.18 · Render Cloud Runtime Status & Scheduler Toggle */
 'use strict';
 let v1714Runtime = null;
+let v1714RequestSequence = 0;
+
+function v1714ResetRuntime() {
+  ++v1714RequestSequence;
+  v1714Runtime = null;
+  if ($('v1714CloudStatus')) $('v1714CloudStatus').textContent = 'Status mit „Prüfen“ laden.';
+}
 
 async function v1714CloudRefresh() {
-  if (!auth) return;
+  if (!auth) { v1714ResetRuntime(); return; }
+  const session = auth, sequence = ++v1714RequestSequence;
   try {
     const rt = await api('/api/cloud/runtime');
+    if (session !== auth || sequence !== v1714RequestSequence) return;
     v1714Runtime = rt;
     const notice = $('v1714FreeNotice');
     if (notice) notice.hidden = !rt.free_preview;
@@ -32,13 +41,33 @@ async function v1714CloudRefresh() {
     }
     if (statusBox && rt.scheduler_diagnostics) {
       const diag = rt.scheduler_diagnostics;
-      const labels = {poll_tiktok_pending: 'TikTok-Prüfung', poll_facebook_video_pending: 'Facebook-Prüfung', process_due: 'Beitragsplanung'};
+      const labels = {
+        poll_tiktok_pending: 'TikTok-Prüfung', poll_facebook_video_pending: 'Facebook-Prüfung', process_due: 'Beitragsplanung',
+        refresh_meta: 'Meta-Tokenpflege', refresh_instagram: 'Instagram-Tokenpflege', refresh_threads: 'Threads-Tokenpflege',
+        cleanup_sessions: 'Sitzungsbereinigung', cleanup_files: 'Dateibereinigung', cleanup_studio_history: 'Studio-Verlauf',
+        publication_cycle: 'Veröffentlichungsdienst (übergeordnet)', maintenance_cycle: 'Wartungsdienst (übergeordnet)'
+      };
       const states = {running: 'Läuft', completed: 'Abgeschlossen', error: 'Fehler', interrupted: 'Unterbrochen'};
-      statusBox.innerHTML += `<br><strong>Letzter Scheduler-Durchlauf (Beginn):</strong> ${esc(diag.last_loop_at ? new Date(diag.last_loop_at).toLocaleString() : 'Noch nicht gestartet')}`;
+      const categories = {timeout: 'Zeitüberschreitung', network: 'Netzwerk', provider_http: 'Anbieter-HTTP-Fehler', database: 'Datenbank', permission: 'Berechtigung', filesystem_or_os: 'Dateisystem/System', internal: 'Interner Fehler'};
+      const stamp = value => value ? new Date(value).toLocaleString() : 'noch nicht erfolgt';
+      statusBox.innerHTML += `<br><strong>Letzter Scheduler-Durchlauf (Beginn):</strong> ${esc(stamp(diag.last_loop_at))}`;
       for (const [key, label] of Object.entries(labels)) {
         const op = diag.operations?.[key];
-        statusBox.innerHTML += `<br>${esc(label)}: ${esc(op ? (states[op.state] || 'Unbekannt') + ' · ' + new Date(op.at).toLocaleString() : 'Noch nicht ausgeführt')}`;
+        if (!op && key.endsWith('_cycle')) continue;
+        let line = op ? (states[op.state] || 'Unbekannt') + ' · ' + stamp(op.at) : 'Noch nicht ausgeführt';
+        if (op) {
+          if (Number.isFinite(op.running_seconds)) line += ` · läuft seit ${op.running_seconds} s`;
+          else if (Number.isFinite(op.last_duration_ms)) line += ` · Dauer ${(op.last_duration_ms / 1000).toFixed(2)} s`;
+          if (Number.isFinite(op.failure_count)) line += ` · Fehler seit Start: ${op.failure_count} (${op.failure_streak} in Folge)`;
+          if (op.last_success_at) line += ` · letzter Abschluss: ${stamp(op.last_success_at)}`;
+          if (op.last_error_at) line += ` · letzter Fehler: ${categories[op.last_error_category] || 'Unbekannt'} (${stamp(op.last_error_at)})`;
+          if (Number.isFinite(op.retry_wait_seconds)) line += op.retry_wait_seconds > 0 ? ` · frühestens in ${op.retry_wait_seconds} s erneut` : ' · Wartefrist abgelaufen';
+        }
+        statusBox.innerHTML += `<br>${esc(label)}: ${esc(line)}`;
       }
+      const recent = Array.isArray(diag.recent_errors) ? diag.recent_errors : [];
+      statusBox.innerHTML += `<details><summary>Fehlerverlauf (${esc(recent.length)}/${esc(diag.error_history_limit ?? 30)})</summary><small>Nur Fehler der Hintergrunddienste seit Prozessstart; keine Kundendaten. Ein abgeschlossener Durchlauf bestätigt keine einzelne Veröffentlichung.</small>` +
+        (recent.length ? recent.map(item => `<br>${esc(stamp(item.at))} · ${esc(labels[item.operation] || 'Unbekannter Dienst')} · ${esc(categories[item.category] || 'Unbekannt')}`).join('') : '<br>Keine protokollierten Durchlauffehler.') + '</details>';
       const resources = rt.resource_diagnostics;
       if (resources) {
         const mib = value => Number.isFinite(value) ? (value / 1048576).toFixed(1) + ' MiB' : 'nicht verfügbar';
@@ -75,6 +104,8 @@ async function v1714CloudRefresh() {
         : rt.publishing_enabled ? '⏸ Automatik pausieren' : '▶ Automatik aktivieren';
     }
   } catch (e) {
+    if (session !== auth || sequence !== v1714RequestSequence) return;
+    v1714Runtime = null;
     if ($('v1714CloudStatus')) $('v1714CloudStatus').textContent = '⚠ ' + e.message;
   }
 }

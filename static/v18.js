@@ -73,6 +73,7 @@ async function v2204Recover() {
 }
 
 async function v18FinishSession(token) {
+  if (auth !== token) v1714ResetRuntime();
   auth = token;
   try { sessionStorage.setItem(V1725_SESSION_KEY, auth); } catch {}
   await v18SyncCurrentUser();

@@ -1,3 +1,11 @@
+## V22.90 – Erweiterte Fehlerdiagnose
+
+- Inhaber-Systemstatus zeigt für die Veröffentlichungs- und Wartungsdienste die letzte Laufdauer, laufende Dauer, Fehleranzahl seit Prozessstart, aufeinanderfolgende Fehler, letzten Abschluss und letzte Fehlerkategorie. Die Wartefrist nach einem fehlgeschlagenen Durchlauf wird angezeigt, ohne die bestehende Wiederholungslogik zu ändern.
+- Bis zu 30 letzte Durchlauffehler im RAM, mit Dienst, Zeitpunkt und fester Kategorie; keine Ausnahmeinhalte, Kontodaten oder zusätzlichen Datenbankabfragen. Der Verlauf wird beim Prozessneustart zurückgesetzt. Ein abgeschlossener Durchlauf ist kein Nachweis einer Einzelveröffentlichung.
+- Uvicorn-Startprotokoll nennt vier Initialisierungsphasen, Laufzeit und bei Fehlern eine feste Kategorie; Ausnahmen werden unverändert weitergegeben. Bestehende Logs bleiben unverändert. Diagnose beginnt erst in der Lifespan-Initialisierung.
+- Veraltete Statusantworten werden beim Sitzungswechsel bzw. neueren Abruf verworfen; Status wird bei Abmeldung geleert.
+- Lokale Prüfungen mit FastAPI/SQLite, simulierten Anbieterfehlern, Node.js-Oberflächensimulation und Syntaxprüfung erfolgreich; kein Live-Neon-Test oder Docker-Build. Docker, PostgreSQL, TLS, Datenbankschema, Abhängigkeiten und Logo unverändert.
+
 ## V22.89 – Effizientere Medien- und Kalenderabfragen
 
 - Medienliste verwendet pro Datei nur einen Dateisystem-Stat-Aufruf statt zusätzlich `is_file()`; Dateityp und Größe stammen aus derselben Momentaufnahme. Fehlende, leere und nicht reguläre Dateien bleiben entsprechend gekennzeichnet.
