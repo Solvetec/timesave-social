@@ -1,3 +1,10 @@
+## V22.91 – Kundenverwaltung und Inhaberübersicht
+
+- Kundenübersicht mit Kontostatus, gültigen Prüfzugängen und Löschanfragen; aktiver Kontostatus ist ausdrücklich keine Aussage über ein bezahltes Abonnement. Suche nach Name/E-Mail, Statusfilter, Trefferanzahl, 25 Einträge pro Anzeigeschritt, Registrierung und letzte Anmeldung. Die vorhandene API liefert weiterhin die vollständige Benutzerliste.
+- Responsive Kundenkarten, mobile Aktionsflächen und Einladungsliste mit Kennzeichnung abgelaufener Links. Kunden-/Einladungswerte werden als DOM-Text und nicht als interpolierte JavaScript-Handler verarbeitet. Sperren verlangt Bestätigung. Neue Einladungen und Kundenaktionen nutzen vorhandene Schnittstellen.
+- Inhaberansicht verwirft veraltete Listenabrufe, löscht Kundendaten, Eingaben und Einladungsinformationen beim Abmelden und speichert keine neuen Kundendaten dauerhaft im Browser. Keine Änderung der serverseitigen Berechtigungen oder Zahlungslogik.
+- Isolierter Chromium-Test (61 Benutzer, simulierte API-Antworten): Statuszahlen, Suche, Filter, Nachladen, sichere Textdarstellung und Passwort-Button, Einladungsstatus, überholte Antworten, Abmeldung und Mitgliederzugriff; Layout bei 320 und 1440 Pixeln ohne Kartenüberlauf. Python-/JavaScript-Syntax einschließlich Inline-Skripten geprüft. Keine Live-API- oder Render-Prüfung.
+
 ## V22.90 – Erweiterte Fehlerdiagnose
 
 - Inhaber-Systemstatus zeigt für die Veröffentlichungs- und Wartungsdienste die letzte Laufdauer, laufende Dauer, Fehleranzahl seit Prozessstart, aufeinanderfolgende Fehler, letzten Abschluss und letzte Fehlerkategorie. Die Wartefrist nach einem fehlgeschlagenen Durchlauf wird angezeigt, ohne die bestehende Wiederholungslogik zu ändern.

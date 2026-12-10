@@ -3516,3 +3516,29 @@ html[data-theme="dark"] #storykit .v175-daybtn.selected{border-color:#d4b8ff!imp
 @container (max-width:680px) {#queue .ts-archive .v192-job-cards {grid-template-columns:minmax(0,1fr);} #queue .ts-archive-heading > button {width:100%;} #queue .ts-archive .v192-job-actions > button {flex:1 1 125px;} }
 @container (max-width:380px) {#queue .ts-archive .queue-filters {grid-template-columns:minmax(0,1fr)!important;} }
 @media(max-width:680px) {#queue .ts-archive .v192-job-cards {grid-template-columns:minmax(0,1fr);} }
+
+/* V22.91 – responsive owner customer management */
+#v18UsersCard [hidden]{display:none!important;}
+#v18UsersCard .v18-admin-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+#v18UsersCard .v18-subbox{min-width:0;overflow-wrap:anywhere;}
+#v18UsersCard .ts-customer-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:8px;margin:12px 0;}
+#v18UsersCard .ts-customer-stat{min-width:0;border:1px solid var(--ts-control-border);background:var(--v18-surface-2);border-radius:12px;padding:12px;display:grid;gap:4px;overflow-wrap:anywhere;}
+#v18UsersCard .ts-customer-stat strong{font-size:22px;line-height:1.2;color:var(--v18-ink);}
+#v18UsersCard .ts-customer-stat span{font-size:12px;color:var(--v18-muted);}
+#v18UsersCard .ts-customer-filters{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:10px;align-items:end;}
+#v18UsersCard .ts-customer-filters > div{min-width:0;}
+#v18UsersCard .ts-customer-filters input,#v18UsersCard .ts-customer-filters select{width:100%;min-width:0;min-height:44px;font-size:16px;box-sizing:border-box;}
+#v18UsersCard .ts-customer-card{display:flex;flex-direction:column;align-items:stretch;min-width:0;overflow-wrap:anywhere;}
+#v18UsersCard .ts-customer-info{display:grid;gap:5px;min-width:0;}
+#v18UsersCard .ts-customer-info strong{font-size:15px;}
+#v18UsersCard .ts-customer-badges{display:flex;flex-wrap:wrap;gap:5px;}
+#v18UsersCard .ts-customer-badges .pill{white-space:normal;max-width:100%;}
+#v18UsersCard .ts-customer-actions{justify-content:flex-start;gap:8px;min-width:0;}
+#v18UsersCard button{max-width:100%;white-space:normal;overflow-wrap:anywhere;}
+#v18UsersCard .ts-customer-actions button,#v18UsersCard .ts-customer-filters button,#v18UsersCard .ts-customer-more{min-height:44px!important;font-size:13px!important;}
+#v18UsersCard #v18UserList{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;}
+#v18UsersCard #v18UserList > .hint{grid-column:1/-1;}
+#v18UsersCard .ts-customer-more{display:block;margin:12px auto 0;}
+@media(max-width:900px){#v18UsersCard .v18-admin-grid,#v18UsersCard #v18UserList{grid-template-columns:minmax(0,1fr);}#v18UsersCard .ts-customer-filters{grid-template-columns:minmax(0,1fr);}#v18UsersCard .ts-customer-actions button{flex:1 1 124px;}}
+#v18UsersCard{container-type:inline-size;}
+@container (max-width:680px){#v18UsersCard .v18-admin-grid,#v18UsersCard #v18UserList{grid-template-columns:minmax(0,1fr);}#v18UsersCard .ts-customer-filters{grid-template-columns:minmax(0,1fr);}#v18UsersCard .ts-customer-actions button{flex:1 1 124px;}}

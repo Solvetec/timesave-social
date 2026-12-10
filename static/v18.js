@@ -148,6 +148,7 @@ async function v18SyncCurrentUser() {
   if (!auth) return null;
   const me = await api('/api/auth/me');
   v18CurrentUser = me;
+  if (me.id !== 'owner' || me.role !== 'admin' || (v2291UsersState && v2291UsersState.token !== auth)) v2291ResetCustomers();
   const isAdmin = me.role === 'admin';
   const isOwner = isAdmin && me.id === 'owner';
   if (!isOwner) $('v195DbStatusCard')?.remove();
@@ -224,13 +225,16 @@ login = async function() {
 
 const v18PrevLogout = v1725Logout;
 v1725Logout = async function() {
+  v2291AdminClosing = true;
+  v2291ResetCustomers();
   if (typeof v178Close === 'function') v178Close();
   if (auth) {
     try { await fetch('/api/auth/logout', { method: 'POST', headers: { 'X-Admin-Token': auth } }); } catch {}
   }
   v18CurrentUser = null;
   $('v195DbStatusCard')?.remove();
-  v18PrevLogout();
+  v2291ResetCustomers();
+  try { v18PrevLogout(); } finally { v2291AdminClosing = false; }
 };
 
 // Only call /api/config for admins on Settings page so regular members never get 403!
@@ -259,39 +263,150 @@ async function v18ChangePassword() {
 }
 
 // 4. Admin User & Invite Management
+// Owner-only customer view. Keep the existing protected API; never cache customer data on disk.
+let v2291UsersState = null, v2291UsersRequest = 0, v2291UsersLimit = 25, v2291AdminClosing = false;
+function v2291OwnerSession(token) {
+  return !v2291AdminClosing && !!token && auth === token && v18CurrentUser?.id === 'owner' && v18CurrentUser?.role === 'admin';
+}
+function v2291ResetCustomers() {
+  ++v2291UsersRequest;
+  v2291UsersState = null;
+  v2291UsersLimit = 25;
+  for (const id of ['v18UserList','v18InviteList','v18InviteResult','v2291CustomerSummary','v2291CustomerCount']) $(id)?.replaceChildren();
+  for (const id of ['v2291CustomerSearch','v18OwnerName','v18OwnerEmail','v18OwnerPass','v18NewUserName','v18NewUserEmail','v18NewUserPass','v18InviteNote']) if ($(id)) $(id).value = '';
+  if ($('v2291CustomerFilter')) $('v2291CustomerFilter').value = 'all';
+  if ($('v18InviteRole')) $('v18InviteRole').value = 'user';
+  if ($('v2291CustomerMore')) $('v2291CustomerMore').hidden = true;
+  if ($('v18OwnerClaimBox')) $('v18OwnerClaimBox').hidden = true;
+}
+function v2291Node(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+function v2291Date(value) {
+  if (!value) return '–';
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toLocaleString('de-DE') : '–';
+}
+function v2291ReviewActive(u, now) {
+  return u.id !== 'owner' && u.role === 'user' && !!u.active && !u.deletion_requested_at && !u.deletion_prepared_at && Date.parse(u.reviewer_until) > now;
+}
+function v2291CustomerMatches(u, query, filter, now) {
+  if (query && ![u.display_name,u.email].some(v => String(v ?? '').toLocaleLowerCase('de-DE').includes(query))) return false;
+  switch (filter) {
+    case 'active': return u.id !== 'owner' && !!u.active && !u.deletion_prepared_at;
+    case 'blocked': return u.id !== 'owner' && (!u.active || !!u.deletion_prepared_at);
+    case 'review': return v2291ReviewActive(u,now);
+    case 'deletion': return !!(u.deletion_requested_at || u.deletion_prepared_at);
+    default: return true;
+  }
+}
+function v2291Action(label, callback, token, danger=false) {
+  const button = v2291Node('button',label,(danger?'danger':'outline')+' tiny');
+  button.type = 'button';
+  button.addEventListener('click', async () => {
+    if (!v2291OwnerSession(token) || button.disabled) return;
+    button.disabled = true;
+    try { await callback(); }
+    catch(e) { if (v2291OwnerSession(token)) toast(e.message,true); }
+    finally { button.disabled = false; }
+  });
+  return button;
+}
+function v2291CustomerCard(u, token, now) {
+  const card = v2291Node('article',undefined,'v18-user-row ts-customer-card');
+  const info = v2291Node('div',undefined,'ts-customer-info');
+  const heading = v2291Node('strong',u.display_name || 'Ohne Namen');
+  const badges = v2291Node('div',undefined,'ts-customer-badges');
+  const protectedUser = u.id === 'owner';
+  const blocked = !u.active || !!u.deletion_prepared_at;
+  badges.append(v2291Node('span',protectedUser?'Inhaber':u.role==='admin'?'Admin':'Mitglied','pill'),
+    v2291Node('span',blocked?'Gesperrt':'Konto aktiv',blocked?'pill red':'pill green'));
+  if (v2291ReviewActive(u,now)) badges.append(v2291Node('span','Prüfzugang aktiv','pill amber'));
+  if (u.deletion_requested_at || u.deletion_prepared_at) badges.append(v2291Node('span',u.deletion_prepared_at?'Löschung vorbereitet':'Löschanfrage','pill red'));
+  info.append(heading,badges,v2291Node('small',u.email || 'Keine E-Mail'),
+    v2291Node('small','Registriert: '+v2291Date(u.created_at)+' · Letzte Anmeldung: '+v2291Date(u.last_login_at)),
+    v2291Node('small',`${u.media_count ?? 0} Medien · ${u.connection_count ?? 0} Konten · ${u.scheduled_count ?? 0} geplant`));
+  if (u.deletion_requested_at) info.append(v2291Node('small','Löschanfrage: '+v2291Date(u.deletion_requested_at)));
+  if (u.reviewer_until) info.append(v2291Node('small',(v2291ReviewActive(u,now)?'Prüfzugang bis: ':'Prüfzugang nicht aktiv · hinterlegtes Ende: ')+v2291Date(u.reviewer_until)));
+  const actions = v2291Node('div',undefined,'row ts-customer-actions');
+  const add = (label,fn,danger=false) => actions.append(v2291Action(label,fn,token,danger));
+  add('Passwort',()=>v18ResetUserPass(u.id,u.display_name || 'Benutzer'));
+  if (!protectedUser && u.active && u.role==='user') add('Einmalcode',()=>v2204IssueRecovery(u.id));
+  if (!protectedUser && u.deletion_requested_at) add(u.deletion_prepared_at?'Löschung vorbereitet':'Löschung prüfen',()=>v2220DeletionCheck(u.id));
+  if (!protectedUser && u.active && u.role==='user' && !u.deletion_requested_at && !u.deletion_prepared_at) add('Prüfzugang (14 Tage)',()=>v2225ReviewAccess(u.id,false));
+  if (!protectedUser && u.reviewer_until) add('Prüfzugang widerrufen',()=>v2225ReviewAccess(u.id,true),true);
+  if (!protectedUser && !u.deletion_prepared_at) add(u.active?'Sperren':'Freischalten',()=>{
+    if (u.active && !confirm('Konto '+(u.display_name || u.email)+' wirklich sperren? Bestehende Sitzungen werden beendet.')) return;
+    return v18ToggleUserActive(u.id,!u.active);
+  },!!u.active);
+  card.append(info,actions);
+  return card;
+}
+function v2291RenderCustomers() {
+  const state=v2291UsersState, list=$('v18UserList');
+  if (!state || !list || !v2291OwnerSession(state.token)) return;
+  const now=Date.now(), users=state.users, query=($('v2291CustomerSearch')?.value || '').trim().toLocaleLowerCase('de-DE');
+  const filter=$('v2291CustomerFilter')?.value || 'all';
+  const customers=users.filter(u=>u.id!=='owner');
+  const active=customers.filter(u=>u.active && !u.deletion_prepared_at).length;
+  const summary=$('v2291CustomerSummary');
+  if (summary) summary.replaceChildren(...[['Kundenkonten',customers.length],['Konten aktiv',active],['Gesperrt',customers.length-active],['Aktive Prüfzugänge',customers.filter(u=>v2291ReviewActive(u,now)).length],['Löschanfragen',customers.filter(u=>u.deletion_requested_at || u.deletion_prepared_at).length]].map(([label,count])=>{
+    const tile=v2291Node('div',undefined,'ts-customer-stat'); tile.append(v2291Node('strong',String(count)),v2291Node('span',label)); return tile;
+  }));
+  const matched=users.filter(u=>v2291CustomerMatches(u,query,filter,now));
+  const visible=matched.slice(0,v2291UsersLimit);
+  list.replaceChildren(...visible.map(u=>v2291CustomerCard(u,state.token,now)));
+  if (!visible.length) list.append(v2291Node('p',users.length?'Keine passenden Benutzer.':'Noch keine E-Mail-Benutzer angelegt.','hint'));
+  if ($('v2291CustomerCount')) $('v2291CustomerCount').textContent=`${visible.length} von ${matched.length} Treffern · ${users.length} Benutzer insgesamt`;
+  if ($('v2291CustomerMore')) $('v2291CustomerMore').hidden=visible.length>=matched.length;
+}
+function v2291FilterCustomers(reset=false) {
+  if (reset) {
+    $('v2291CustomerSearch').value=''; $('v2291CustomerFilter').value='all';
+  }
+  v2291UsersLimit=25; v2291RenderCustomers();
+}
+function v2291MoreCustomers() { v2291UsersLimit+=25; v2291RenderCustomers(); }
+function v2291RenderInvites(invites,token) {
+  const list=$('v18InviteList'); if (!list) return;
+  const now=Date.now();
+  const open=invites.filter(i=>!i.used_by);
+  list.replaceChildren(...open.map(inv=>{
+    const valid=Date.parse(inv.expires_at)>now;
+    const card=v2291Node('div',undefined,'v18-user-row ts-customer-card');
+    const info=v2291Node('div',undefined,'ts-customer-info');
+    info.append(v2291Node('strong',inv.note || 'Einladung'),v2291Node('code',inv.code),v2291Node('small',`Rolle: ${inv.role==='admin'?'Admin':'Mitglied'} · ${valid?'Gültig bis':'Abgelaufen / ungültig seit'} ${v2291Date(inv.expires_at)}`));
+    const actions=v2291Node('div',undefined,'row ts-customer-actions');
+    if (valid) actions.append(v2291Action('Link kopieren',()=>v18CopyText(location.origin+'/?invite='+encodeURIComponent(inv.code)),token));
+    actions.append(v2291Action('Widerrufen',()=>v18RevokeInvite(inv.code),token,true));
+    card.append(info,actions); return card;
+  }));
+  if (!open.length) list.append(v2291Node('p','Keine offenen Einladungen in der geladenen Liste.','hint'));
+}
 async function v18LoadUsers() {
-  if (v18CurrentUser?.role !== 'admin' || v18CurrentUser?.id !== 'owner') return;
+  const token=auth;
+  if (!v2291OwnerSession(token)) return;
+  const request=++v2291UsersRequest;
+  const current=()=>request===v2291UsersRequest && v2291OwnerSession(token);
+  v2291UsersState=null;
+  for (const id of ['v18InviteList','v2291CustomerSummary','v2291CustomerCount']) $(id)?.replaceChildren();
+  if ($('v18UserList')) $('v18UserList').textContent='Benutzerliste wird geladen …';
+  if ($('v2291CustomerMore')) $('v2291CustomerMore').hidden=true;
+  if ($('v18OwnerClaimBox')) $('v18OwnerClaimBox').hidden=true;
   try {
-    const data = await api('/api/admin/users');
-    if ($('v18OwnerClaimBox')) $('v18OwnerClaimBox').hidden = !!data.owner_claimed;
-    const uList = $('v18UserList');
-    if (uList) {
-      uList.innerHTML = (data.users || []).map(u => {
-        const isProtected = u.id === 'owner' || u.id === v18CurrentUser?.id;
-        return `<div class="v18-user-row"><div><strong>${esc(u.display_name)} <span class="pill ${u.role === 'admin' ? 'amber' : ''}">${u.role === 'admin' ? 'Admin' : 'Mitglied'}</span> ${u.active ? '<span class="pill green">Aktiv</span>' : '<span class="pill red">Gesperrt</span>'}</strong>` +
-          `<small>${u.deletion_requested_at ? "⚠ Löschanfrage vom " + esc(new Date(u.deletion_requested_at).toLocaleString("de-DE")) + " · " : ""}${esc(u.email)} · ${u.media_count} Medien · ${u.connection_count} Konten · ${u.scheduled_count} geplant</small></div>` +
-          `<div class="row"><button type="button" class="outline tiny" onclick="v18ResetUserPass('${esc(u.id)}','${esc(u.display_name)}')">🔑 Passwort</button>` +
-          (!isProtected && u.active && u.role==='user' && /^[a-zA-Z0-9_-]+$/.test(u.id) ? `<button type="button" class="outline tiny" onclick="v2204IssueRecovery('${u.id}')">Einmalcode</button>` : '') +
-          (!isProtected && u.deletion_requested_at && /^[a-zA-Z0-9_-]+$/.test(u.id) ? `<button type="button" class="outline tiny" onclick="v2220DeletionCheck('${u.id}')">${u.deletion_prepared_at ? 'Löschung vorbereitet' : 'Löschung prüfen'}</button>` : '') +
-          (!isProtected && u.active && u.role==='user' && !u.deletion_requested_at && /^[a-zA-Z0-9_-]+$/.test(u.id) ? `<button type="button" class="outline tiny" onclick="v2225ReviewAccess('${u.id}',false)">Prüfzugang (14 Tage)</button>` : '') +
-          (u.reviewer_until ? `<button type="button" class="danger tiny" onclick="v2225ReviewAccess('${u.id}',true)">Prüfzugang widerrufen</button><small>Prüfzugang bis ${esc(new Date(u.reviewer_until).toLocaleString('de-DE'))}</small>` : '') +
-          (isProtected || u.deletion_prepared_at ? '' : `<button type="button" class="${u.active ? 'danger' : 'outline'} tiny" onclick="v18ToggleUserActive('${esc(u.id)}',${u.active ? 'false' : 'true'})">${u.active ? 'Sperren' : 'Freischalten'}</button>`) +
-          `</div></div>`;
-      }).join('') || '<p class="hint">Noch keine E-Mail-Benutzer angelegt. Erstelle oben dein eigenes Admin-Login oder lade jemanden ein.</p>';
-    }
-    const iList = $('v18InviteList');
-    if (iList) {
-      const openInvites = (data.invites || []).filter(i => !i.used_by);
-      iList.innerHTML = openInvites.map(inv => {
-        const link = location.origin + '/?invite=' + encodeURIComponent(inv.code);
-        return `<div class="v18-user-row"><div><strong><code>${esc(inv.code)}</code> · ${esc(inv.note || 'Einladung')}</strong>` +
-          `<small>Rolle: ${inv.role === 'admin' ? 'Admin' : 'Mitglied'} · Gültig bis ${new Date(inv.expires_at).toLocaleDateString('de-DE')}</small></div>` +
-          `<div class="row"><button type="button" class="outline tiny" onclick="v18CopyText('${esc(link)}')">📋 Link kopieren</button>` +
-          `<button type="button" class="danger tiny" onclick="v18RevokeInvite('${esc(inv.code)}')">Widerrufen</button></div></div>`;
-      }).join('') || '<p class="hint">Keine offenen Einladungen.</p>';
-    }
-  } catch (e) {
-    if ($('v18UserList')) $('v18UserList').textContent = '⚠ ' + e.message;
+    const data=await api('/api/admin/users');
+    if (!current()) return;
+    v2291UsersState={token,users:Array.isArray(data.users)?data.users:[]};
+    if ($('v18OwnerClaimBox')) $('v18OwnerClaimBox').hidden=!!data.owner_claimed;
+    v2291RenderCustomers();
+    v2291RenderInvites(Array.isArray(data.invites)?data.invites:[],token);
+  } catch(e) {
+    if (!current()) return;
+    v2291UsersState=null;
+    if ($('v18UserList')) $('v18UserList').textContent='⚠ '+e.message;
   }
 }
 
@@ -321,20 +436,25 @@ async function v18CreateUserDirect() {
     if ($('v18NewUserEmail')) $('v18NewUserEmail').value = '';
     if ($('v18NewUserPass')) $('v18NewUserPass').value = '';
     await v18LoadUsers();
-    toast('Benutzerkonto angelegt und sofort einsatzbereit.');
+    toast('Benutzerkonto angelegt. Starter-Funktionen benötigen eine gültige Freischaltung.');
   } catch (e) {
     toast(e.message, true);
   }
 }
 
 async function v18CreateInvite() {
+  const token=auth;
+  if (!v2291OwnerSession(token)) return;
   const note = ($('v18InviteNote')?.value || '').trim();
   const role = $('v18InviteRole')?.value || 'user';
   try {
     const res = await json('/api/admin/invites', { note, role, days: 7 });
+    if (!v2291OwnerSession(token)) return;
     const fullUrl = res.invite_url.startsWith('http') ? res.invite_url : (location.origin + res.invite_url);
     if ($('v18InviteResult')) {
-      $('v18InviteResult').innerHTML = `<div class="v18-invite-link-box"><b>Einladungslink bereit:</b><br><code>${esc(fullUrl)}</code><br><button type="button" class="outline tiny" style="margin-top:6px" onclick="v18CopyText('${esc(fullUrl)}')">📋 Link kopieren</button></div>`;
+      const box=v2291Node('div',undefined,'v18-invite-link-box');
+      box.append(v2291Node('b','Einladungslink bereit:'),document.createElement('br'),v2291Node('code',fullUrl),document.createElement('br'),v2291Action('Link kopieren',()=>v18CopyText(fullUrl),token));
+      $('v18InviteResult').replaceChildren(box);
     }
     if ($('v18InviteNote')) $('v18InviteNote').value = '';
     await v18LoadUsers();
