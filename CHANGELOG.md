@@ -1,3 +1,8 @@
+## V22.68 – Fehlerresistenz im Veröffentlichungsdienst
+
+- Fehlgeschlagene Scheduler-Durchläufe erhalten pro Operation eine unabhängige Wartezeit von 12 bis 60 Sekunden. Erfolg setzt diese zurück; Abbruch wird weiterhin weitergereicht. Keine automatische Wiederholung einzelner unklarer Veröffentlichungen.
+- Docker, Datenbankverbindung und Abhängigkeiten unverändert.
+
 ## V22.67 – API-Anfragegrößen
 
 - Schreibende API-Anfragen (POST, PUT, PATCH, DELETE) außerhalb der drei Medienimport-Endpunkte sind auf 10 MiB begrenzt, auch bei fehlender Content-Length. Fehlerhafte Längenangaben werden abgewiesen.

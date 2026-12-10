@@ -2753,11 +2753,17 @@ def scheduler_diagnostics():
                 'operations': {key: dict(value) for key, value in _scheduler_diagnostics['operations'].items()}}
 
 
-async def _scheduler_publication_cycle():
+async def _scheduler_publication_cycle(recovery=None):
+    # Back off failed passes independently; never replay an individual upload.
+    recovery = {} if recovery is None else recovery
+    loop = asyncio.get_running_loop()
     # A failed queue pass must not prevent confirmation checks on other platforms.
     for name, operation in (('poll_tiktok_pending', poll_tiktok_pending), ('poll_facebook_video_pending', poll_facebook_video_pending), ('process_due', process_due)):
         if CLOUD_MODE and (MIGRATION_ACTIVE or not cloud_publishing_enabled()):
             break
+        failures, next_at = recovery.get(name, (0, 0))
+        if loop.time() < next_at:
+            continue
         _scheduler_observe(name, 'running')
         try:
             await operation()
@@ -2766,8 +2772,11 @@ async def _scheduler_publication_cycle():
             raise
         except Exception as exc:
             _scheduler_observe(name, 'error')
+            failures = min(failures + 1, 4)
+            recovery[name] = (failures, loop.time() + min(60, 12 * 2 ** (failures - 1)))
             logger.warning('TimeSave Social scheduler %s: %s', name, type(exc).__name__)
         else:
+            recovery.pop(name, None)
             _scheduler_observe(name, 'completed')
 
 
@@ -2817,12 +2826,13 @@ async def _scheduler_maintenance_cycle(next_run=None):
 
 async def scheduler_loop():
     maintenance_next = {}
+    publication_recovery = {}
     while True:
         _PUBLISH_WAKE.clear()
         _scheduler_observe(None, None)
         try:
             if not CLOUD_MODE or (not MIGRATION_ACTIVE and cloud_publishing_enabled()):
-                await _scheduler_publication_cycle()
+                await _scheduler_publication_cycle(publication_recovery)
         except Exception as exc:
             logger.warning('TimeSave Social publication cycle: %s', type(exc).__name__)
         try:
@@ -3027,7 +3037,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.67',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.68',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -6230,8 +6240,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.67').strip()[:64],
-        'version': '22.67',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.68').strip()[:64],
+        'version': '22.68',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6955,11 +6965,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.67">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.68">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.67" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.68" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 
