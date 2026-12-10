@@ -1,3 +1,7 @@
+## V22.81 – Ressourcenverwaltung für Medienvorschauen
+
+- Maximal zwei gleichzeitige Anfragen für nicht aktuelle Vorschauen im Cloud-Prozess (lokal vier). Bereits aktuelle Vorschauen benötigen keinen Platz. Bei Auslastung HTTP 503 mit Retry-After; Browser wiederholt höchstens zweimal mit 2 und 4 Sekunden Wartezeit. Keine Änderungen an Encoder, Docker oder Datenbank.
+
 ## V22.80 – Übersicht der API-Prüfungen
 
 - Fortschrittsbalken, Filter für vorübergehende und fehlgeschlagene Prüfungen, farblich und textlich gekennzeichnete Ergebnisse, mobile Darstellung. Filter verändert keine Prüfungen. Neue Prüfung setzt Filter zurück. Infrastruktur unverändert.

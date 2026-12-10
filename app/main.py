@@ -3070,11 +3070,11 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.80',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.81',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
-from app.resource_limits import ImportAdmission
+from app.resource_limits import ImportAdmission, PreviewAdmission
 
 
 def _authorize_upload(path, headers):
@@ -4539,6 +4539,14 @@ async def download_full_backup():
     )
 
 _thumbnail_locks = [threading.Lock() for _ in range(32)]
+_thumbnail_admission = PreviewAdmission(2 if CLOUD_MODE else 4)
+
+def _thumbnail_current(thumbnail, source):
+    try:
+        info = thumbnail.stat()
+        return info.st_size > 0 and info.st_mtime_ns >= source.stat().st_mtime_ns
+    except FileNotFoundError:
+        return False
 
 @app.get('/api/media/{ident}/thumbnail')
 def media_thumbnail(ident:str, user: dict = Depends(current_user)):
@@ -4550,37 +4558,39 @@ def media_thumbnail(ident:str, user: dict = Depends(current_user)):
     if not source_path.is_file():
         raise HTTPException(404,'Mediendatei fehlt auf dem Datenträger.')
     lock = _thumbnail_locks[hash(item['id']) % len(_thumbnail_locks)]
-    with lock:
-        if not thumbnail.is_file() or thumbnail.stat().st_size == 0 or thumbnail.stat().st_mtime_ns < source_path.stat().st_mtime_ns:
-            try:
-                if item['mime'] in ('image/png','image/jpeg'):
-                    with _IMAGE_SEM, Image.open(source_path) as picture:
-                        if picture.width * picture.height > 50_000_000:
-                            raise ValueError('Bildauflösung zu groß')
-                        # JPEG decoder can downsample before allocating the full raster.
-                        if picture.format == 'JPEG':
-                            picture.draft(None, (520, 700))
-                        picture.thumbnail((520,700), Image.Resampling.LANCZOS)
-                        frame=ImageOps.exif_transpose(picture)
-                        frame.thumbnail((260,350), Image.Resampling.LANCZOS)
-                        preview=frame.convert('RGB')
-                        _atomic_save_jpeg(preview, thumbnail, quality=74, optimize=True)
-                elif item['mime']=='video/mp4':
-                    ffmpeg=_find_ffmpeg('FFmpeg für Video-Vorschau fehlt.')
-                    output=_run_ffmpeg([
-                        ffmpeg,'-nostdin','-hide_banner','-loglevel','error',
-                        *_ffmpeg_thread_args(),'-i',str(source_path),'-frames:v','1',
-                        '-vf','scale=260:350:force_original_aspect_ratio=decrease',
-                        '-f','image2pipe','-vcodec','mjpeg','pipe:1'],
-                        capture_output=True,timeout=18,check=True)
-                    with Image.open(BytesIO(output.stdout)) as frame:
-                        _atomic_save_jpeg(frame.convert('RGB'), thumbnail, quality=75, optimize=True)
-                else:
-                    raise HTTPException(400,'Dateityp wird nicht unterstützt.')
-            except HTTPException:
-                raise
-            except Exception:
-                raise HTTPException(400,'Vorschaubild konnte nicht erstellt werden.')
+    if not _thumbnail_current(thumbnail, source_path):
+        with _thumbnail_admission.acquire():
+            with lock:
+                if not _thumbnail_current(thumbnail, source_path):
+                    try:
+                        if item['mime'] in ('image/png','image/jpeg'):
+                            with _IMAGE_SEM, Image.open(source_path) as picture:
+                                if picture.width * picture.height > 50_000_000:
+                                    raise ValueError('Bildauflösung zu groß')
+                                # JPEG decoder can downsample before allocating the full raster.
+                                if picture.format == 'JPEG':
+                                    picture.draft(None, (520, 700))
+                                picture.thumbnail((520,700), Image.Resampling.LANCZOS)
+                                frame=ImageOps.exif_transpose(picture)
+                                frame.thumbnail((260,350), Image.Resampling.LANCZOS)
+                                preview=frame.convert('RGB')
+                                _atomic_save_jpeg(preview, thumbnail, quality=74, optimize=True)
+                        elif item['mime']=='video/mp4':
+                            ffmpeg=_find_ffmpeg('FFmpeg für Video-Vorschau fehlt.')
+                            output=_run_ffmpeg([
+                                ffmpeg,'-nostdin','-hide_banner','-loglevel','error',
+                                *_ffmpeg_thread_args(),'-i',str(source_path),'-frames:v','1',
+                                '-vf','scale=260:350:force_original_aspect_ratio=decrease',
+                                '-f','image2pipe','-vcodec','mjpeg','pipe:1'],
+                                capture_output=True,timeout=18,check=True)
+                            with Image.open(BytesIO(output.stdout)) as frame:
+                                _atomic_save_jpeg(frame.convert('RGB'), thumbnail, quality=75, optimize=True)
+                        else:
+                            raise HTTPException(400,'Dateityp wird nicht unterstützt.')
+                    except HTTPException:
+                        raise
+                    except Exception:
+                        raise HTTPException(400,'Vorschaubild konnte nicht erstellt werden.')
     return FileResponse(thumbnail,media_type='image/jpeg',headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
 
 
@@ -6292,8 +6302,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.80').strip()[:64],
-        'version': '22.80',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.81').strip()[:64],
+        'version': '22.81',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -7017,11 +7027,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.80">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.81">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.80" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.81" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 

@@ -1,6 +1,6 @@
 """Process-local admission for expensive media imports (not a storage quota)."""
 from contextlib import contextmanager
-from threading import Lock
+from threading import Lock, BoundedSemaphore
 import errno
 import shutil
 from fastapi import HTTPException
@@ -42,3 +42,18 @@ def write_media_block(output, path, block):
         if exc.errno in (errno.ENOSPC, errno.EDQUOT):
             raise HTTPException(507, 'Nicht genügend freier Medienspeicher. Bitte später erneut versuchen.') from None
         raise
+
+
+class PreviewAdmission:
+    """Reject excess uncached preview work instead of blocking worker threads."""
+    def __init__(self, capacity):
+        self._slots = BoundedSemaphore(capacity)
+
+    @contextmanager
+    def acquire(self):
+        if not self._slots.acquire(blocking=False):
+            raise HTTPException(503, 'Vorschau momentan ausgelastet. Bitte erneut versuchen.', headers={'Retry-After': '2'})
+        try:
+            yield
+        finally:
+            self._slots.release()
