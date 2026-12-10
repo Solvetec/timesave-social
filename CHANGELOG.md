@@ -1,3 +1,8 @@
+## V22.59 – Regressionsprüfung
+
+- Versionsstand für die Regression der stabilen V22.58; keine funktionalen Änderungen.
+- Historische Tests: 117 bestanden, 13 fehlgeschlagen; 7 von 9 JavaScript-Testdateien erfolgreich. Offene Abweichungen werden separat untersucht; keine Produktionsfreigabe.
+
 ## V22.58 – Schrittweise Docker-Härtung
 
 - Start mit setpriv --no-new-privs verhindert zusätzliche Privilegien durch exec. UID, Gruppen, Datenträgerrechte, Uvicorn-Parameter und PostgreSQL-Verbindungslogik bleiben unverändert. Kein Wechsel auf Nicht-root in diesem Schritt.
