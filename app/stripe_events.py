@@ -69,7 +69,7 @@ def ended_subscription(session, subscription, owner):
             subscription.get('status') in ('canceled', 'incomplete_expired'))
 
 
-def install(app,current_user,dbconn):
+def install(app,current_user,dbconn, *, cloud_origin=None):
     @app.post('/api/billing/stripe/webhook')
     async def webhook(request:Request):
         secret=os.getenv('STRIPE_WEBHOOK_SECRET','')
@@ -219,7 +219,7 @@ def install(app,current_user,dbconn):
     @app.post('/api/billing/stripe/portal')
     def portal(user:dict=Depends(current_user)):
         if not pilot(user): raise HTTPException(403,'Stripe-Sandboxpilot ist deaktiviert.')
-        secret=os.getenv('STRIPE_SECRET_KEY',''); base=(os.getenv('STRIPE_RETURN_BASE') or os.getenv('PAYPAL_RETURN_BASE') or '').rstrip('/')
+        secret=os.getenv('STRIPE_SECRET_KEY',''); base=(cloud_origin or os.getenv('STRIPE_RETURN_BASE') or os.getenv('PAYPAL_RETURN_BASE') or '').rstrip('/')
         parsed=urlsplit(base)
         if not secret.startswith('sk_test_') or parsed.scheme!='https' or not parsed.hostname or parsed.path or parsed.query or parsed.fragment or parsed.username or parsed.password: raise HTTPException(503,'Sandbox-Konfiguration fehlt.')
         with dbconn() as db:

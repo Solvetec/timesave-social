@@ -23,7 +23,7 @@ class Checkout(BaseModel):
     plan_code: str
 
 
-def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", storage_persistent=False):
+def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", storage_persistent=False, cloud_origin=None):
     def setup_issues():
         issues = []
         if os.getenv('PAYPAL_MODE', 'sandbox') != 'sandbox':
@@ -31,6 +31,8 @@ def install(app, current_user, dbconn, plans, *, storage_backend="sqlite", stora
         if os.getenv('BILLING_ENABLED', '').lower() != 'true':
             issues.append('BILLING_ENABLED ist deaktiviert.')
         for key in ('PAYPAL_CLIENT_ID','PAYPAL_CLIENT_SECRET','PAYPAL_WEBHOOK_ID','PAYPAL_RETURN_BASE'):
+            if key == 'PAYPAL_RETURN_BASE' and cloud_origin:
+                continue
             if not os.getenv(key, '').strip():
                 issues.append(key + ' fehlt.')
         return issues

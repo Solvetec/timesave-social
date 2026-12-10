@@ -382,7 +382,7 @@ function v2291RenderInvites(invites,token) {
     const info=v2291Node('div',undefined,'ts-customer-info');
     info.append(v2291Node('strong',inv.note || 'Einladung'),v2291Node('code',inv.code),v2291Node('small',`Rolle: ${inv.role==='admin'?'Admin':'Mitglied'} · ${valid?'Gültig bis':'Abgelaufen / ungültig seit'} ${v2291Date(inv.expires_at)}`));
     const actions=v2291Node('div',undefined,'row ts-customer-actions');
-    if (valid) actions.append(v2291Action('Link kopieren',()=>v18CopyText(location.origin+'/?invite='+encodeURIComponent(inv.code)),token));
+    if (valid) actions.append(v2291Action('Link kopieren',()=>v18CopyText((window.timesavePublicOrigin||location.origin)+'/?invite='+encodeURIComponent(inv.code)),token));
     actions.append(v2291Action('Widerrufen',()=>v18RevokeInvite(inv.code),token,true));
     card.append(info,actions); return card;
   }));
@@ -523,6 +523,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     const r = await fetch('/api/branding');
     if (r.ok) {
       const b = await r.json();
+      window.timesavePublicOrigin = b.public_origin || '';
       v2203SignupMode(b.open_signup);
       if (!invite && !auth && !v2203AuthBusy && !v2203TabTouched && !$('v18LoginEmail')?.value && !$('v18LoginPass')?.value) v18AuthTab(b.has_users ? 'email' : 'token',true);
     }

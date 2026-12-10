@@ -573,7 +573,7 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
         return {'presets': filtered}
 
     setting = deps.get('setting')
-    public_base = deps.get('public_base')
+    public_base = deps.get('media_base') or deps.get('public_base')
     secure_media_url = deps.get('secure_media_url')
     tiktok_photo_readiness = deps.get('tiktok_photo_readiness')
 
@@ -587,6 +587,8 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
         base = public_base() if public_base else ''
         prefix = (setting('tiktok_verified_media_prefix') or '').strip() if setting else ''
         verify_name = (os.getenv('TIKTOK_VERIFY_FILENAME') or (setting('tiktok_verify_filename') if setting else '') or '').strip()
+        if verify_name and not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{3,120}', verify_name):
+            verify_name = ''
         verify_body = (os.getenv('TIKTOK_VERIFY_CONTENT') or (setting('tiktok_verify_content') if setting else '') or '').strip()
 
         checks.append({
@@ -602,12 +604,12 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
         if verify_name and verify_body:
             if base.startswith('https://'):
                 test_urls = [
-                    (f'{prefix}{verify_name}' if prefix.startswith('https://') and prefix.endswith('/') else f'{base.rstrip("/")}/public/media/{verify_name}'),
+                    (f'{prefix}{verify_name}' if readiness.get('configured') else f'{base.rstrip("/")}/public/media/{verify_name}'),
                     f'{base.rstrip("/")}/{verify_name}',
                 ]
                 verify_ok = False
                 details = []
-                async with httpx.AsyncClient(timeout=10, follow_redirects=True) as client:
+                async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
                     for u in dict.fromkeys(test_urls):
                         try:
                             resp = await client.get(u)
@@ -645,7 +647,7 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
         if jpg_row and base.startswith('https://') and secure_media_url:
             signed_url = secure_media_url(jpg_row['id'], minutes=15)
             try:
-                async with httpx.AsyncClient(timeout=10, follow_redirects=True) as client:
+                async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
                     resp = await client.get(signed_url)
                 ctype = (resp.headers.get('content-type') or '').lower()
                 img_ok = resp.status_code == 200 and 'image/jpeg' in ctype and len(resp.content) > 100

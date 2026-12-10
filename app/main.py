@@ -94,6 +94,30 @@ DB = DATA / 'timesave.db'
 APP_TZ = ZoneInfo(os.getenv('APP_TIMEZONE', 'Europe/Berlin'))
 ADMIN_TOKEN = os.getenv('ADMIN_TOKEN', '')
 CLOUD_MODE = _ts_env('CLOUD_MODE').lower() in ('1', 'true', 'yes')
+def _configured_cloud_origin():
+    """One explicit, validated deployment setting; never trust request headers."""
+    value = os.getenv('TIMESAVE_APP_URL', '').strip()
+    error = ('Cloud-Sicherheitsstopp: TIMESAVE_APP_URL muss eine eigene öffentliche '
+             'HTTPS-Domain ohne Pfad, Parameter oder Zugangsdaten sein.')
+    try:
+        if not value or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in value) or any(c in value for c in '\\?#'):
+            raise ValueError()
+        uri = urlsplit(value)
+        host = uri.hostname or ''
+        if (uri.scheme != 'https' or uri.path not in ('', '/') or uri.username is not None
+                or uri.password is not None or uri.port not in (None, 443)
+                or uri.netloc.lower() not in (host, host + ':443')
+                or len(host) > 253 or not re.fullmatch(
+                    r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?', host)
+                or host == 'onrender.com' or host.endswith(('.onrender.com', '.localhost', '.local', '.internal'))):
+            raise ValueError()
+    except ValueError:
+        raise RuntimeError(error) from None
+    return 'https://' + host
+
+
+# Cloud has one origin; local mode keeps its existing configurable URLs.
+CLOUD_PUBLIC_ORIGIN = _configured_cloud_origin() if CLOUD_MODE else ''
 # Free Render is a NON-PERSISTENT testing tier. It does not prohibit
 # scheduling or sending. Allow testing the real planner/scheduler while the
 # server is awake; make the limits clear in the UI. Never import a production
@@ -837,38 +861,27 @@ def _https_origin(value):
 
 
 def legacy_public_base():
-    if CLOUD_MODE:
-        return (_ts_env('PUBLIC_URL') or os.getenv('RENDER_EXTERNAL_URL') or setting('public_base_url') or '').rstrip('/')
-    return setting('public_base_url').rstrip('/')
+    return CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else setting('public_base_url').rstrip('/')
 
 
 def public_base():
-    return _https_origin(_ts_env('APP_URL')) or legacy_public_base() if CLOUD_MODE else legacy_public_base()
+    return legacy_public_base()
 
 
 def oauth_base():
-    # Keep registered callback addresses until the provider configuration is migrated.
-    return (_https_origin(_ts_env('OAUTH_BASE_URL')) or legacy_public_base()) if CLOUD_MODE else legacy_public_base()
+    return public_base()
 
 
 def media_base():
-    # TikTok URL-prefix verification is independent of the app's public address.
-    return (_https_origin(_ts_env('MEDIA_BASE_URL')) or legacy_public_base()) if CLOUD_MODE else legacy_public_base()
+    return public_base()
 
 
 def callback_url(provider):
-    # Migrate provider products independently after their exact URIs are registered.
-    if CLOUD_MODE and provider in ('meta', 'instagram_unified', 'threads', 'google'):
-        origin = _https_origin(_ts_env(provider.upper() + '_OAUTH_BASE_URL'))
-        if origin:
-            if urlsplit(origin).hostname in ('localhost', '127.0.0.1', '::1'):
-                raise RuntimeError('OAuth-Callback benötigt einen öffentlichen HTTPS-Host.')
-            return origin + '/oauth/' + provider + '/callback'
+    if CLOUD_MODE:
+        return CLOUD_PUBLIC_ORIGIN + '/oauth/' + provider + '/callback'
     if provider == 'tiktok':
         # Desktop registration explicitly permits localhost; web hosting requires HTTPS.
         saved=setting('tiktok_redirect_uri')
-        if CLOUD_MODE and (not saved or urlsplit(saved).hostname in ('localhost','127.0.0.1')):
-            return oauth_base() + '/oauth/tiktok/callback'
         return saved or 'http://localhost:8000/oauth/tiktok/callback'
     if provider == 'instagram':
         return (setting('instagram_redirect_uri') or
@@ -877,13 +890,9 @@ def callback_url(provider):
         return ((oauth_base() + '/oauth/instagram_unified/callback') if oauth_base() else '')
     if provider == 'threads':
         saved = setting('threads_redirect_uri')
-        if CLOUD_MODE and saved and urlsplit(saved).hostname in ('localhost', '127.0.0.1'):
-            saved = ''
         return saved or ((oauth_base() or 'http://localhost:8000') + '/oauth/threads/callback')
     if provider == 'linkedin':
         saved = setting('linkedin_redirect_uri')
-        if CLOUD_MODE and saved and urlsplit(saved).hostname in ('localhost', '127.0.0.1'):
-            saved = ''
         return saved or ((oauth_base() or 'http://localhost:8000') + '/oauth/linkedin/callback')
     return (oauth_base() or 'http://localhost:8000') + '/oauth/' + provider + '/callback'
 
@@ -3238,7 +3247,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.00',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.02',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -3300,12 +3309,33 @@ def public_contact():
 def legal_impressum():
     return _legal_shell('Impressum', '<h2>Angaben gemäß § 5 DDG</h2>' + provider_html(_ts_env))
 
+def _managed_domain_setting(key):
+    if not CLOUD_MODE:
+        return None
+    if key == 'public_base_url':
+        return public_base()
+    if key in ('tiktok_redirect_uri', 'instagram_redirect_uri', 'threads_redirect_uri', 'linkedin_redirect_uri'):
+        return callback_url(key.removesuffix('_redirect_uri'))
+    return None
+
+
 @app.get('/api/config', dependencies=[Depends(require_owner)])
 def get_config():
-    return {key:{'configured':bool(setting(key)),
-                 'value':'' if key in SECRET_FIELDS else setting(key),
-                 'source':setting_source(key)}
-            for key in sorted(SETTINGS_ALLOWED)}
+    result = {}
+    for key in sorted(SETTINGS_ALLOWED):
+        managed = _managed_domain_setting(key)
+        if managed is not None:
+            result[key] = {'configured': True, 'value': managed, 'source': 'canonical_domain'}
+            continue
+        value = setting(key)
+        source = setting_source(key)
+        if CLOUD_MODE and key == 'tiktok_verified_media_prefix' and value and not (
+                value in (CLOUD_PUBLIC_ORIGIN + '/', CLOUD_PUBLIC_ORIGIN + '/public/media/')):
+            # Never display a stale old address as a verified/current setting.
+            result[key] = {'configured': False, 'value': '', 'source': 'domain_mismatch'}
+            continue
+        result[key] = {'configured': bool(value), 'value': '' if key in SECRET_FIELDS else value, 'source': source}
+    return result
 
 class SaveConfig(BaseModel):
     values: dict[str,str]
@@ -3315,6 +3345,13 @@ def put_config(req:SaveConfig):
     for key,value in req.values.items():
         if key not in SETTINGS_ALLOWED:
             raise HTTPException(400,'Unbekanntes Feld')
+        managed = _managed_domain_setting(key)
+        if managed is not None and value != managed:
+            raise HTTPException(400,'Im Cloud-Betrieb wird diese URL zentral durch die eigene Domain festgelegt.')
+        if managed is not None:
+            continue
+        if CLOUD_MODE and key == 'tiktok_verified_media_prefix' and value and value not in (CLOUD_PUBLIC_ORIGIN + '/', CLOUD_PUBLIC_ORIGIN + '/public/media/'):
+            raise HTTPException(400,'TikTok benötigt das verifizierte Präfix der eigenen Domain (/public/media/ oder Domainwurzel).')
         if len(value)>1000:
             raise HTTPException(400,'Wert ist zu lang')
         if key=='gcs_bucket_name' and value and (not re.fullmatch(r'[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]',value) or value.startswith('gs://')):
@@ -6519,11 +6556,12 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.00'
+        subtitle = 'BY SOLVETEC · V23.02'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.00',
+        'version': '23.02',
+        'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -6785,12 +6823,12 @@ from app.billing_common import plans as billing_catalog, install as install_bill
 BILLING_PREVIEW_PLANS = billing_catalog()
 install_billing_common(app, current_user, dbconn)
 from app.stripe_checkout import install as install_stripe_checkout
-install_stripe_checkout(app, current_user, dbconn)
+install_stripe_checkout(app, current_user, dbconn, cloud_origin=CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else None)
 from app.stripe_events import install as install_stripe_events
-install_stripe_events(app, current_user, dbconn)
+install_stripe_events(app, current_user, dbconn, cloud_origin=CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else None)
 
 from app.paypal_billing import install as install_paypal_billing
-install_paypal_billing(app, current_user, dbconn, BILLING_PREVIEW_PLANS, storage_backend=DB_BACKEND, storage_persistent=(DB_BACKEND == 'postgres' or not CLOUD_MODE or (_ts_env('PERSISTENT_STORAGE') == '1' and not FREE_PREVIEW)))
+install_paypal_billing(app, current_user, dbconn, BILLING_PREVIEW_PLANS, cloud_origin=CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else None, storage_backend=DB_BACKEND, storage_persistent=(DB_BACKEND == 'postgres' or not CLOUD_MODE or (_ts_env('PERSISTENT_STORAGE') == '1' and not FREE_PREVIEW)))
 
 
 @app.post('/api/auth/logout')
@@ -7317,11 +7355,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.00">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.02">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.00" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.02" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 
@@ -7623,6 +7661,7 @@ app.include_router(_create_v19_router({
     'save_user_pref': save_user_pref,
     'setting': setting,
     'public_base': public_base,
+    'media_base': media_base,
     'secure_media_url': secure_media_url,
     'tiktok_photo_readiness': tiktok_photo_readiness,
     'DB_BACKEND': DB_BACKEND,

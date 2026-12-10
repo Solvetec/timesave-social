@@ -32,7 +32,7 @@ def checkout_fields(code, owner, base, price):
     }
 
 
-def install(app, current_user, dbconn):
+def install(app, current_user, dbconn, *, cloud_origin=None):
     @app.post('/api/billing/stripe/checkout')
     def checkout(req: CheckoutInput, user: dict = Depends(current_user)):
         if os.getenv('STRIPE_ENABLED','false').lower()!='true' or os.getenv('STRIPE_MODE')!='sandbox' or os.getenv('STRIPE_CHECKOUT_PILOT','false').lower()!='true':
@@ -45,7 +45,7 @@ def install(app, current_user, dbconn):
             raise HTTPException(400,'Zum Verkaufsstart ist ausschließlich Starter buchbar.')
         secret=os.getenv('STRIPE_SECRET_KEY','').strip()
         price=os.getenv('STRIPE_PRICE_'+PRICE_KEYS[code],'').strip()
-        base=(os.getenv('STRIPE_RETURN_BASE') or os.getenv('PAYPAL_RETURN_BASE') or '').strip().rstrip('/')
+        base=(cloud_origin or os.getenv('STRIPE_RETURN_BASE') or os.getenv('PAYPAL_RETURN_BASE') or '').strip().rstrip('/')
         parsed=urlsplit(base)
         if not (secret.startswith('sk_test_') and re.fullmatch(r'price_[A-Za-z0-9]+',price) and parsed.scheme=='https' and parsed.hostname and not parsed.username and not parsed.password and not parsed.query and not parsed.fragment and not parsed.path):
             raise HTTPException(503,'Stripe-Sandboxschlüssel, Preis-ID oder HTTPS-Rückleitungsadresse fehlen.')

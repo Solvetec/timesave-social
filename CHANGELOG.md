@@ -1,3 +1,11 @@
+## V23.02 – Validierte zentrale Domainkonfiguration
+
+- Ersetzt den nicht deployten Stand V23.01. Cloud-URLs stammen aus `TIMESAVE_APP_URL`, ohne hardcodierte Solvetec-Domain, Legacy- oder Host-Header-Fallback. Fehlende oder ungültige Origin stoppt den Cloud-Start; alte onrender.com-Adressen werden abgelehnt. TikTok-Präfix bleibt separat und muss zur Origin passen. Stripe-Rückleitungen verwenden dieselbe Origin; PayPal-Sandbox-Konfigurationsprüfung benötigt im Cloud-Modus keine separate Rückleitungsvariable. Lokal bleibt die bisherige URL-Konfiguration erhalten. Render-Vorlagen und PWA-Version aktualisiert. Externe Callback-, Webhook- und Domainverifizierung weiterhin manuell. V23.00 bleibt die bestätigte Rückfallversion.
+
+## V23.01 – Kanonische Solvetec-Domain
+
+- Cloud-App, OAuth und signierte Medien verwenden ausschließlich die eigene Domain; alte Render- und Provider-Overrides werden ignoriert. Inhaber-Konfiguration zeigt die effektiven verwalteten URLs. TikTok-Präfix muss neu bestätigt und ausdrücklich konfiguriert werden; der Erreichbarkeitstest folgt keinen Redirects. Stripe-Rückleitungen und kopierte Einladungs-/Tageslinks nutzen die eigene Domain. Lokale URLs bleiben konfigurierbar. Keine automatische externe Verifizierung oder Deaktivierung der Render-Subdomain; siehe SETUP.md.
+
 ## V23.00 – TikTok-Videoübertragung per PULL_FROM_URL
 
 - TikTok-Direct-Post und der bestehende (in der Starter-Oberfläche deaktivierte) Inbox-Pfad verwenden für serverseitige MP4-Dateien ausschließlich `PULL_FROM_URL`. Kein FILE_UPLOAD-Fallback, keine automatische Wiederholung bei unklarer Antwort. Ein gültiger `publish_id` startet den bestehenden Bestätigungsstatus; `PROCESSING_DOWNLOAD` ist noch keine Veröffentlichung. Einwilligung, Kontolimits, Sichtbarkeit und Interaktionsregeln bleiben aktiv. Video-Titel werden auf 2200 UTF-16-Einheiten begrenzt. Bestehende 100-MiB-Dateigrenze unverändert.

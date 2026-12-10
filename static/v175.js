@@ -137,7 +137,7 @@ function v175RenderSelectedDay() {
 }
 
 async function v175CopyDayLink() {
-  const url = location.origin + '/?storykit=' + encodeURIComponent(v175SelectedDay || v175IsoToday());
+  const url = (window.timesavePublicOrigin||location.origin) + '/?storykit=' + encodeURIComponent(v175SelectedDay || v175IsoToday());
   try { await navigator.clipboard.writeText(url); toast('Tageslink kopiert: ' + url); }
   catch { toast(url); }
 }
