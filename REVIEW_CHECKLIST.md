@@ -1,4 +1,4 @@
-# TimeSave Social V23.04 – Freigabe-Checkliste
+# TimeSave Social V23.05 – Freigabe-Checkliste
 
 Stand: 2026-12-11. Keine Freigabe garantiert. Vor Einreichung auf realem Deployment prüfen.
 
@@ -25,3 +25,9 @@ Quellen: https://developers.google.com/youtube/terms/developer-policies und http
 Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-mistakes
 - Nur tatsächlich verwendete Berechtigungen beantragen; pro Berechtigung Bildschirmaufnahme und reproduzierbare Prüfschritte. Facebook-/Instagram-Kontotypen, OAuth, Veröffentlichungen und Datenlöschung live prüfen.
 - Unternehmensverifizierung und ggf. Data Use Checkup / Data Protection Assessment kontrollieren.
+
+## V23.05 – zusätzliche Sicherheitsprüfung vor Einreichung
+- OAuth in einem angemeldeten Prüfkonto starten; Abbruch, abgelaufenen State, Abmeldung vor Rückkehr und erneuten Verbindungsaufbau testen. Nach Deployment begonnene alte OAuth-Vorgänge neu starten.
+- OAuth-Codes, Einladungsparameter und Medien-Tickets dürfen in Uvicorn-Zugriffsprotokollen nicht im Klartext erscheinen. Separat auch Render-/Proxy-Logs prüfen.
+- Private API-Antworten auf Cache-Control: no-store kontrollieren. Bestehende Konten und Medien nach Deployment überprüfen.
+- Lokale Regression: `python -m unittest discover -s tests -v`. PostgreSQL und reale Provider-Callbacks sind zusätzlich auf einem Testdeployment zu prüfen.

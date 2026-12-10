@@ -1,3 +1,9 @@
+# V23.05 – OAuth- und Datenschutz-Härtung
+- Neue OAuth-States sind an die ausstellende Anmeldung gebunden. Callback nach Abmeldung einer regulären Sitzung, Entzug des Zugangs oder Schlüsselrotation des direkten Inhaberzugangs wird abgelehnt. Alte noch offene States müssen neu gestartet werden. Automatische additive Migration `oauth_states.session_binding`.
+- Uvicorn-Zugriffslogs maskieren Querystrings; keine rohen Provider-Fehlertexte im OAuth-Callback. Private API-/OAuth-Antworten werden nicht gecacht.
+- Nicht erreichbare LinkedIn-OAuth-Zweige entfernt; die für spätere Business-Version vorgesehene Implementierung bleibt erhalten. Keine aktiv eingebundenen JS-Dateien entfernt.
+- Neun lokale SQLite-Regressionstests. Kein Live-Provider-, PostgreSQL- oder Browsertest. Keine Änderung an Tarifberechnung, Umgebungsvariablen oder Open Signup.
+
 ## V23.03 – Domainübersicht und transaktionssichere Konfiguration
 
 - Inhaber-Production-Check zeigt neun aus der konfigurierten HTTPS-Origin erzeugte, markierbare Registrierungsadressen (Website, Datenschutz, Bedingungen, Impressum, Datenlöschung, Kontakt, TikTok-Medienpräfix-Vorschlag und zwei Zahlungs-Webhooks). Bestehende OAuth-Prüfung bleibt erhalten. Keine externe Verifizierung oder Änderung bei Anbietern.

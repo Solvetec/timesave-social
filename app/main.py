@@ -62,17 +62,17 @@ logging.getLogger('httpx').setLevel(logging.WARNING)
 logger = logging.getLogger('timesave')
 
 
-class _SignedMediaAccessLogFilter(logging.Filter):
+class _SensitiveQueryAccessLogFilter(logging.Filter):
     def filter(self, record):
         args=record.args
         if isinstance(args,tuple) and len(args)==5 and isinstance(args[2],str):
             path=args[2]
-            if path.startswith('/public/media/') and '?' in path:
+            if '?' in path:
                 record.args=(*args[:2],path.split('?',1)[0]+'?[redacted]',*args[3:])
         return True
 
 
-logging.getLogger('uvicorn.access').addFilter(_SignedMediaAccessLogFilter())
+logging.getLogger('uvicorn.access').addFilter(_SensitiveQueryAccessLogFilter())
 _capacity_monitor = CapacityMonitor()
 
 def _ts_env(name: str, default: str = '') -> str:
@@ -433,6 +433,7 @@ def init_db():
         add_column(db,'jobs','retry_attempts', 'INTEGER NOT NULL DEFAULT 0')
         add_column(db,'oauth_states','pkce_verifier',"TEXT DEFAULT ''")
         add_column(db,'oauth_states','redirect_uri',"TEXT DEFAULT ''")
+        add_column(db,'oauth_states','session_binding',"TEXT DEFAULT ''")
         db.execute('CREATE INDEX IF NOT EXISTS idx_jobs_sequence ON jobs(series_id,platform,connection_id,position,due_at)')
         # V17.19: Meta can confirm a valid token without a fixed expiration.
         if DB_BACKEND == 'sqlite':
@@ -3247,7 +3248,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.04',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.05',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -3284,7 +3285,7 @@ async def security_headers_middleware(request, call_next):
     response.headers.setdefault('Referrer-Policy', 'no-referrer')
     response.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
     if path in ('', '/login', '/dashboard', '/contact', '/impressum') or path.startswith(('/api/', '/oauth/', '/legal/')):
-        response.headers.setdefault('Cache-Control', 'no-store')
+        response.headers['Cache-Control'] = 'no-store'
     return response
 app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')
 
@@ -4122,11 +4123,17 @@ async def connect_telegram_story(req:TelegramStoryConnect, user: dict = Depends(
     return {'ok':True,'id':ident,'label':display,'message':'Telegram-Profil-Story automatisch bereit. Als ersten Test ein Bild wählen.'}
 
 
-def new_oauth_state(provider, verifier='', redirect_uri='', owner_id='owner'):
+def new_oauth_state(provider, verifier='', redirect_uri='', *, user):
+    owner_id = user['id']
+    binding = user.get('token_hash') or ''
+    if not binding:
+        if owner_id != 'owner' or user.get('auth_type') != 'admin_token' or not ADMIN_TOKEN:
+            raise HTTPException(401, 'Bitte erneut anmelden.')
+        binding = _admin_session_owner()
     state=secrets.token_urlsafe(35)
     with dbconn() as db:
-        db.execute('INSERT INTO oauth_states (state,provider,expires_at,pkce_verifier,redirect_uri,owner_id) VALUES(?,?,?,?,?,?)',
-                   (state,provider,(datetime.now(timezone.utc)+timedelta(minutes=10)).isoformat(),verifier,redirect_uri,owner_id))
+        db.execute('INSERT INTO oauth_states (state,provider,expires_at,pkce_verifier,redirect_uri,owner_id,session_binding) VALUES(?,?,?,?,?,?,?)',
+                   (state,provider,(datetime.now(timezone.utc)+timedelta(minutes=10)).isoformat(),verifier,redirect_uri,owner_id,binding))
     return state
 
 
@@ -4134,7 +4141,19 @@ def consume_state(provider,state):
     with dbconn() as db:
         # Atomically claim the one-time state, including across PostgreSQL workers.
         r=db.execute('DELETE FROM oauth_states WHERE state=? AND provider=? RETURNING *',(state,provider)).fetchone()
-    return dict(r) if r and r['expires_at']>now() else None
+    expiry = _parse_utc(r['expires_at']) if r else None
+    return dict(r) if expiry and expiry > datetime.now(timezone.utc) else None
+
+
+def validate_oauth_session(oauth_session):
+    owner_id = oauth_session.get('owner_id')
+    binding = oauth_session.get('session_binding')
+    if not owner_id or not binding:
+        raise HTTPException(401, 'Bitte Kontoverbindung neu starten.')
+    direct_owner = owner_id == 'owner' and bool(ADMIN_TOKEN) and secrets.compare_digest(binding, _admin_session_owner())
+    require_queued_access({'id': owner_id, 'auth_type': 'admin_token' if owner_id == 'owner' else 'session',
+                           'token_hash': '' if direct_owner else binding}, 'core')
+    return owner_id
 
 @app.post('/api/oauth/{provider}/start')
 def oauth_start(provider:str, user: dict = Depends(require_core)):
@@ -4156,7 +4175,7 @@ def oauth_start(provider:str, user: dict = Depends(require_core)):
         parsed=urlsplit(redirect)
         if parsed.scheme!='https' or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.path!='/oauth/instagram_unified/callback':
             raise HTTPException(400,'Die öffentliche HTTPS-Adresse für /oauth/instagram_unified/callback fehlt oder ist ungültig.')
-        state=new_oauth_state('instagram_unified', redirect_uri=redirect, owner_id=owner_id)
+        state=new_oauth_state('instagram_unified', redirect_uri=redirect, user=user)
         url='https://www.facebook.com/v26.0/dialog/oauth?'+urlencode({
             'client_id':setting('meta_app_id'),
             'config_id':setting('instagram_unified_config_id'),
@@ -4169,7 +4188,7 @@ def oauth_start(provider:str, user: dict = Depends(require_core)):
         if not setting('meta_app_id') or not setting('meta_app_secret'):
             raise HTTPException(400,'Bitte zuerst Meta-App-ID und App Secret speichern.')
         scopes='pages_show_list,pages_read_engagement,pages_manage_posts,instagram_basic,instagram_content_publish,business_management'
-        state=new_oauth_state(provider, redirect_uri=redirect, owner_id=owner_id)
+        state=new_oauth_state(provider, redirect_uri=redirect, user=user)
         url='https://www.facebook.com/v26.0/dialog/oauth?'+urlencode({
             'client_id':setting('meta_app_id'),'redirect_uri':redirect,
             'scope':scopes,'state':state,'response_type':'code','auth_type':'rerequest'})
@@ -4181,7 +4200,7 @@ def oauth_start(provider:str, user: dict = Depends(require_core)):
             if (parsed.scheme != 'https' or not parsed.hostname or parsed.hostname in ('localhost','127.0.0.1','::1')
                     or parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.path != '/oauth/google/callback'):
                 raise HTTPException(400,'Google OAuth benötigt eine registrierte öffentliche HTTPS-Rückrufadresse.')
-        state=new_oauth_state(provider, redirect_uri=redirect, owner_id=owner_id)
+        state=new_oauth_state(provider, redirect_uri=redirect, user=user)
         url='https://accounts.google.com/o/oauth2/v2/auth?'+urlencode({
             'client_id':setting('google_client_id'),'redirect_uri':redirect,
             'response_type':'code','scope':'https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.upload',
@@ -4194,7 +4213,7 @@ def oauth_start(provider:str, user: dict = Depends(require_core)):
         except RuntimeError as ex:
             raise HTTPException(400,str(ex)) from None
         verifier=secrets.token_urlsafe(48) if desktop else ''
-        state=new_oauth_state('tiktok',verifier,redirect,owner_id=owner_id)
+        state=new_oauth_state('tiktok',verifier,redirect,user=user)
         values={'client_key':setting('tiktok_client_key'),'redirect_uri':redirect,
             'response_type':'code','scope':'user.info.basic,video.publish,video.upload','state':state}
         if desktop:
@@ -4205,26 +4224,13 @@ def oauth_start(provider:str, user: dict = Depends(require_core)):
         app_id, app_secret = _threads_app_credentials()
         if not app_id or not app_secret:
             raise HTTPException(400,'Threads App-ID und App Secret fehlen. Bitte in Render (THREADS_APP_ID / THREADS_APP_SECRET) oder unter Einstellungen speichern.')
-        state=new_oauth_state(provider, redirect_uri=redirect, owner_id=owner_id)
+        state=new_oauth_state(provider, redirect_uri=redirect, user=user)
         url = 'https://threads.net/oauth/authorize?' + urlencode({
             'client_id': app_id,
             'redirect_uri': redirect,
             'scope': 'threads_basic,threads_content_publish',
             'response_type': 'code',
             'state': state,
-        })
-    elif provider=='linkedin':
-        li_id = setting('linkedin_client_id')
-        li_secret = setting('linkedin_client_secret')
-        if not li_id or not li_secret:
-            raise HTTPException(400,'LinkedIn Client ID und Client Secret fehlen. Bitte in Render (LINKEDIN_CLIENT_ID / LINKEDIN_CLIENT_SECRET) oder unter Einstellungen speichern.')
-        redirect = callback_url('linkedin')
-        url = 'https://www.linkedin.com/oauth/v2/authorization?' + urlencode({
-            'response_type': 'code',
-            'client_id': li_id,
-            'redirect_uri': redirect,
-            'state': state,
-            'scope': 'openid profile email w_member_social',
         })
     else:
         raise HTTPException(400,'OAuth-Anbieter unbekannt')
@@ -4247,16 +4253,10 @@ async def oauth_callback(provider:str,state:str='',code:str='',error:str=''):
         return callback_page(False,'Die Sicherheitsprüfung ist fehlgeschlagen oder abgelaufen.')
     if error or not code:
         return callback_page(False,'Die Anmeldung wurde abgebrochen oder nicht erlaubt.')
-    owner_id = oauth_session.get('owner_id') or 'owner'
     try:
-        if owner_id != 'owner':
-            with dbconn() as db:
-                member = db.execute('SELECT active FROM users WHERE id=?', (owner_id,)).fetchone()
-            if not member or not member['active']:
-                return callback_page(False, 'Benutzerkonto nicht aktiv.')
-        require_tariff(dbconn, {'id': owner_id, 'auth_type': 'admin_token' if owner_id == 'owner' else 'session'}, 'core')
+        owner_id = validate_oauth_session(oauth_session)
     except HTTPException:
-        return callback_page(False, 'Kein aktives Abo. Bitte erneut verbinden, sobald das Abo aktiv ist.')
+        return callback_page(False, 'Anmeldung oder Berechtigung nicht mehr gültig. Bitte Kontoverbindung neu starten.')
     try:
         if provider=='instagram':
             return callback_page(False, 'Der alte Instagram-Direktlogin wurde eingestellt. Bitte Meta Unified Login verwenden.')
@@ -4336,43 +4336,8 @@ async def oauth_callback(provider:str,state:str='',code:str='',error:str=''):
                 owner_id=owner_id,
             )
             return callback_page(True, f'Threads-Konto ({label}) erfolgreich mit 60-Tage-Token verbunden. Du kannst jetzt Beiträge und 9:16-Videos direkt veröffentlichen.')
-        if provider=='linkedin':
-            redirect = oauth_session.get('redirect_uri') or callback_url('linkedin')
-            async with httpx.AsyncClient(timeout=30) as client:
-                tok_resp = await client.post(
-                    'https://www.linkedin.com/oauth/v2/accessToken',
-                    data={
-                        'grant_type': 'authorization_code',
-                        'code': code,
-                        'redirect_uri': redirect,
-                        'client_id': setting('linkedin_client_id'),
-                        'client_secret': setting('linkedin_client_secret'),
-                    },
-                    headers={'Content-Type': 'application/x-www-form-urlencoded'},
-                )
-                tok = require_ok(tok_resp)
-                access_token = tok.get('access_token')
-                if not access_token:
-                    raise RuntimeError('LinkedIn hat keinen Access-Token geliefert.')
-                u_resp = await client.get(
-                    'https://api.linkedin.com/v2/userinfo',
-                    headers={'Authorization': 'Bearer ' + access_token},
-                )
-                u_info = require_ok(u_resp)
-            sub = str(u_info.get('sub') or '').strip()
-            if not sub:
-                return callback_page(False, 'LinkedIn-Anmeldung erfolgreich, aber keine OpenID-Sub-Kennung erhalten.')
-            exp = (datetime.now(timezone.utc) + timedelta(seconds=int(tok.get('expires_in', 5184000)))).isoformat()
-            display_name = u_info.get('name') or u_info.get('email') or sub
-            label = f'LinkedIn · {display_name}'
-            upsert_account(
-                'linkedin', label, sub, access_token, tok.get('refresh_token', ''), exp,
-                metadata={'email': u_info.get('email', ''), 'author_urn': f'urn:li:person:{sub}'},
-                owner_id=owner_id,
-            )
-            return callback_page(True, f'{label} erfolgreich verbunden. Du kannst jetzt 9:16-Videos und Bildbeiträge direkt auf LinkedIn posten.')
     except Exception as exc:
-        return callback_page(False,'API-Verbindung fehlgeschlagen: '+(str(exc)[:220] if isinstance(exc,RuntimeError) else type(exc).__name__))
+        return callback_page(False,'API-Verbindung fehlgeschlagen. Bitte Anbieter-Konfiguration prüfen und erneut verbinden. ('+type(exc).__name__+')')
     return callback_page(False,'Anbieter nicht unterstützt')
 
 @app.get('/api/media')
@@ -6563,11 +6528,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.04'
+        subtitle = 'BY SOLVETEC · V23.05'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.04',
+        'version': '23.05',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7374,11 +7339,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.04">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.05">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.04" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.05" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 

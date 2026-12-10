@@ -1,0 +1,94 @@
+"""Local SQLite regression tests; never use deployment credentials or database."""
+import os
+import tempfile
+import unittest
+import logging
+from datetime import datetime, timedelta, timezone
+
+# Isolate before importing the application.
+_tmp = tempfile.TemporaryDirectory()
+os.environ.update(DATABASE_URL='', TIMESAVE_DATA_DIR=_tmp.name,
+                  ADMIN_TOKEN='local-test-only-secret', TIMESAVE_CLOUD_MODE='false',
+                  BILLING_ENABLED='false')
+from app import main as m
+from fastapi import HTTPException
+
+class OAuthSecurityTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        m.init_db()
+        m.init_db()
+
+    def setUp(self):
+        self.uid = 'test-' + m.uuid.uuid4().hex
+        end = (datetime.now(timezone.utc)+timedelta(hours=1)).isoformat()
+        with m.dbconn() as db:
+            db.execute('INSERT INTO users(id,email,display_name,password_hash,role,active,created_at) VALUES(?,?,?,?,?,?,?)', (self.uid,self.uid+'@example.invalid','Tester','unused','user',1,m.now()))
+            db.execute('INSERT INTO reviewer_access(user_id,expires_at) VALUES(?,?)',(self.uid,end))
+            raw = m._create_user_session(db,self.uid)
+        self.user = m.current_user(None,'Bearer '+raw)
+
+    def state(self):
+        return m.new_oauth_state('google',user=self.user)
+
+    def test_valid_and_one_time(self):
+        s = self.state()
+        self.assertIsNone(m.consume_state('tiktok',s))
+        self.assertEqual(m.validate_oauth_session(m.consume_state('google',s)), self.uid)
+        self.assertIsNone(m.consume_state('google',s))
+
+    def test_logout_invalidates_pending_callback(self):
+        s = self.state()
+        with m.dbconn() as db:
+            db.execute('DELETE FROM user_sessions WHERE token_hash=?',(self.user['token_hash'],))
+        with self.assertRaises(HTTPException):
+            m.validate_oauth_session(m.consume_state('google',s))
+
+    def test_revoked_review_access(self):
+        s = self.state()
+        with m.dbconn() as db:
+            db.execute('DELETE FROM reviewer_access WHERE user_id=?',(self.uid,))
+        with self.assertRaises(HTTPException):
+            m.validate_oauth_session(m.consume_state('google',s))
+
+    def test_disabled_user(self):
+        s = self.state()
+        with m.dbconn() as db:
+            db.execute('UPDATE users SET active=0 WHERE id=?',(self.uid,))
+        with self.assertRaises(HTTPException):
+            m.validate_oauth_session(m.consume_state('google',s))
+
+    def test_expired_state(self):
+        s = self.state()
+        with m.dbconn() as db:
+            db.execute('UPDATE oauth_states SET expires_at=? WHERE state=?',('2000-01-01T00:00:00+00:00',s))
+        self.assertIsNone(m.consume_state('google',s))
+
+    def test_legacy_state_fails_closed(self):
+        with self.assertRaises(HTTPException):
+            m.validate_oauth_session({'owner_id':self.uid,'session_binding':''})
+
+    def test_direct_owner(self):
+        u=m.current_user(m.ADMIN_TOKEN,None)
+        s=m.new_oauth_state('tiktok',user=u)
+        self.assertEqual(m.validate_oauth_session(m.consume_state('tiktok',s)),'owner')
+
+    def test_owner_key_rotation(self):
+        u=m.current_user(m.ADMIN_TOKEN,None)
+        s=m.new_oauth_state('google',user=u)
+        old=m.ADMIN_TOKEN
+        try:
+            m.ADMIN_TOKEN='changed-local-test-key'
+            with self.assertRaises(HTTPException):
+                m.validate_oauth_session(m.consume_state('google',s))
+        finally:
+            m.ADMIN_TOKEN=old
+
+    def test_query_secrets_not_logged(self):
+        for path in ('/oauth/google/callback?code=secret','/api/media/a/preview-stream?ticket=secret','/?invite=secret','/public/media/a?sig=secret'):
+            record=logging.LogRecord('uvicorn.access',20,'',0,'%s %s %s %s %s',('client','GET',path,'1.1',200),None)
+            self.assertTrue(m._SensitiveQueryAccessLogFilter().filter(record))
+            self.assertNotIn('secret',record.getMessage())
+
+if __name__ == '__main__':
+    unittest.main()
