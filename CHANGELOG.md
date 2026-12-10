@@ -1,3 +1,7 @@
+## V22.85 – Abonnement- und Kontosicherheit
+
+- Zentrale Tarifprüfung verlangt für Kunden eine gültige interne Sitzungsidentität und ein vorhandenes aktives Konto ohne vorbereitete Löschung. Veraltete Zahlungsnachweise können gesperrte oder entfernte Konten nicht freischalten. Inhaber-Ausnahme und bestehende Sandbox-Zahlungsregeln bleiben unverändert. Eine noch nicht vorbereitete Löschanfrage beendet den bezahlten Zugang nicht; Prüfzugänge bleiben wie bisher bei jeder Löschanfrage gesperrt. Keine Änderungen an Datenbankschema, Docker, TLS oder Tarifen.
+
 ## V22.84 – Veröffentlichungssicherheit
 
 - TikTok- und Facebook-Statusabfragen aktualisieren nur den unveränderten Auftragsstand (Kunde, Anbieter-ID, Verbindung, letzter Abfragezeitpunkt). Veraltete Antworten werden verworfen. Manuelle Wiederholung setzt alte Anbieter-ID, Abfragezeit und Veröffentlichungszeit zurück. Keine automatische Wiederholung unklarer Veröffentlichungen. WhatsApp Desktop bleibt offen.

@@ -27,10 +27,27 @@ def _date(value):
     except (ValueError, TypeError, AttributeError):
         return None
 
+def _result(code):
+    return {'enforced':enabled(), 'plan_code':code, 'label':LABELS[code], 'features':sorted(FEATURES.get(code,set())), 'sandbox_only':True}
+
+
 def access(dbconn, user):
-    owner = user.get('id') == 'owner' and user.get('auth_type') in ('admin_token', 'session')
-    code = 'owner' if owner else 'none'
-    if not owner and user.get('id') != 'owner' and os.getenv('PAYPAL_MODE','sandbox') == 'sandbox' and os.getenv('BILLING_ENABLED','').lower() == 'true':
+    # The caller authenticates the session (or a trusted background job).
+    # Billing snapshots alone must never reactivate a disabled/deleted account.
+    uid = user.get('id')
+    auth_type = user.get('auth_type')
+    if uid == 'owner':
+        return _result('owner' if auth_type in ('admin_token', 'session') else 'none')
+    if not isinstance(uid, str) or not uid.strip() or auth_type != 'session':
+        return _result('none')
+    with dbconn() as db:
+        member = db.execute('''SELECT u.id FROM users u WHERE u.id=? AND u.active=1
+            AND NOT EXISTS (SELECT 1 FROM account_deletion_requests d
+                WHERE d.user_id=u.id AND d.prepared_at IS NOT NULL)''', (uid,)).fetchone()
+    if not member:
+        return _result('none')
+    code = 'none'
+    if os.getenv('PAYPAL_MODE','sandbox') == 'sandbox' and os.getenv('BILLING_ENABLED','').lower() == 'true':
         with dbconn() as db:
             rows = db.execute("SELECT plan_code,current_period_end,updated_at,status FROM billing_subscriptions WHERE owner_id=? AND provider=? AND (status='ACTIVE' OR (status IN ('CANCELLED_PAID','DOWNGRADE_PAID','DOWNGRADE_CANCELLED') AND ?=1))",(user['id'],'paypal_sandbox',1 if customer_billing_enabled() else 0)).fetchall()
         if len(rows) == 1:
@@ -51,15 +68,15 @@ def access(dbconn, user):
                         grant=grants[0]; until=_date(grant['effective_at']); verified=_date(grant['checked_at'])
                         if grant['new_code'] in ('pro','team') and until and until==end and verified and now-timedelta(hours=24)<=verified<=now+timedelta(minutes=5):
                             code=grant['new_code']
-    if code == 'none' and user.get('id') != 'owner':
+    if code == 'none':
         from app.stripe_access import access_code
         code = access_code(dbconn,user['id'])
-    if code == 'none' and user.get('auth_type') == 'session' and user.get('id') != 'owner':
+    if code == 'none':
         with dbconn() as db:
             row = db.execute("SELECT r.expires_at FROM reviewer_access r JOIN users u ON u.id=r.user_id WHERE u.id=? AND u.active=1 AND u.role='user' AND NOT EXISTS (SELECT 1 FROM account_deletion_requests d WHERE d.user_id=u.id)", (user['id'],)).fetchone()
         if row and (end := _date(row['expires_at'])) and end > datetime.now(timezone.utc):
             code = 'reviewer'
-    return {'enforced':enabled(), 'plan_code':code, 'label':LABELS[code], 'features':sorted(FEATURES.get(code,set())), 'sandbox_only':True}
+    return _result(code)
 
 def require(dbconn, user, feature):
     if feature not in access(dbconn,user)['features']:
