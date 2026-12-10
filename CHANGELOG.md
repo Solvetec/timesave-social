@@ -1,3 +1,10 @@
+## V22.89 – Effizientere Medien- und Kalenderabfragen
+
+- Medienliste verwendet pro Datei nur einen Dateisystem-Stat-Aufruf statt zusätzlich `is_file()`; Dateityp und Größe stammen aus derselben Momentaufnahme. Fehlende, leere und nicht reguläre Dateien bleiben entsprechend gekennzeichnet.
+- Serien-Vorgänger in der Kalender-/Archiv-API werden per binärer Suche statt linearer Wiederholung ermittelt. Die bisherige erste passende Zeile (auch bei identischen Zeitstempeln) bleibt maßgeblich; die Datenbankverbindung wird vor der Berechnung der Anzeigezustände freigegeben. Keine Änderung der Scheduler- oder Veröffentlichungslogik, Abfragegrenzen oder Kundenfilter.
+- Lokale Prüfung mit 2.753 Aufträgen zweier Kunden: vollständige Ausgabe wie V22.88, 42.000 Vergleiche der Suchlogik, sechs HTTP-Prüfungen mit echter FastAPI-Anwendung; SQLite, keine externen Veröffentlichungen.
+- Docker, PostgreSQL-Verbindungslogik, TLS, Datenbankschema, Abhängigkeiten und Logo unverändert.
+
 ## V22.88 – Automatische Kapazitätsüberwachung
 
 - Unabhängige Hintergrundmessung alle 60 Sekunden (zuzüglich Messdauer), maximal 60 Messungen pro Prozess im RAM; keine zusätzlichen Datenbankabfragen oder dauerhaften Dateien. Inhaberstatus zeigt Spitzenwerte, niedrigsten freien Speicher und letzte Messzeit. Fehlende Werte bleiben unbekannt.
