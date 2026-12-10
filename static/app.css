@@ -3582,3 +3582,8 @@ html[data-theme="dark"] #storykit .v175-daybtn.selected{border-color:#d4b8ff!imp
   #storykit .v175-card-actions,#storykit .v175-datecontrols {grid-template-columns:minmax(0,1fr);}
   #storykit .v175-card {padding:10px;gap:10px;}
 }
+
+/* V23.04: long captions must remain readable in the final review. */
+.v23-review-caption{white-space:pre-wrap;overflow-wrap:anywhere;margin:.35rem 0;font-size:.88rem;}
+#v23YoutubeReviewNotice{font-size:.88rem;overflow-wrap:anywhere;}
+#v23YoutubeReviewNotice[hidden]{display:none!important;}

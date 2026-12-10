@@ -79,7 +79,12 @@ async function v9ChooseVideoSource(){
 }
 function v9PreviewVideoUpdate(){
   const frame=$('v9PreviewFrame');
-  frame.classList.toggle('square',$('v9VideoFormat').value==='square');
+  const format=$('v9VideoFormat').value;
+  const ratio=String(({story:9/16,square:1,portrait:4/5,landscape:16/9})[format] || 9/16);
+  for(const name of ['square','portrait','landscape']) frame.classList.toggle(name,format===name);
+  frame.style.aspectRatio=ratio;
+  frame.style.setProperty('--preview-ratio',ratio);
+  frame.closest('.v2137-stage')?.style.setProperty('--preview-ratio',ratio);
   frame.dataset.position=$('v9VideoPosition').value;
   const title=$('v9VideoTitle').value.trim(),subtitle=$('v9VideoSubtitle').value.trim(),badge=$('v9VideoBadge').value.trim();
   $('v9PreviewTitle').textContent=title;

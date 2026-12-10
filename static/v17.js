@@ -512,6 +512,10 @@ async function v17QueryTikTok() {
   if (!accId) { toast('Bitte zuerst ein verbundenes TikTok-Konto auswählen.', true); return; }
   const btn = $('v17TikTokQuery');
   if (btn) btn.disabled = true;
+  v17State.tiktokLoadedAccount = '';
+  v17State.tiktokCreator = null;
+  if ($('v17TikTokPrivacy')) $('v17TikTokPrivacy').disabled = true;
+  if ($('v17TikTokConsent')) $('v17TikTokConsent').checked = false;
   try {
     const data = await api('/api/tiktok/creator/' + encodeURIComponent(accId));
     if (v17State.targets.find(t => t.provider === 'tiktok')?.connectionId !== accId) return;
@@ -643,8 +647,10 @@ function v17Review() {
       list.innerHTML = built.payload.targets.map(t => {
         const file = media.find(m => m.id === t.media_id);
         const acc = accounts.find(a => a.id === t.connection_id);
+        const caption = t.caption ?? built.payload.caption;
+        const visibility = t.provider === 'youtube' ? built.payload.youtube_privacy : t.provider === 'tiktok' ? (built.payload.tiktok_post_mode === 'inbox' ? 'TikTok-Inbox' : built.payload.tiktok_privacy) : '';
         return `<div class="v17-review-row"><div><strong>${icon[t.provider] || ''} ${esc(providers[t.provider]?.name || t.provider)} · ${esc(fmtNames[t.format] || t.format)}</strong><br>` +
-          `<small>${esc(file?.original_name || t.media_id)}${acc ? ' · ' + esc(acc.label) : ''}</small></div>` +
+          `<small>${esc(file?.original_name || t.media_id)}${acc ? ' · ' + esc(acc.label) : ''}</small>${visibility ? '<br><small>Sichtbarkeit: ' + esc(visibility) + '</small>' : ''}<p class="v23-review-caption">${esc(caption || 'Kein Begleittext')}</p>${t.media_ids?.length > 1 ? '<small>' + esc(t.media_ids.length) + ' Bilder · ' + esc(t.media_ids.map(id => media.find(m => m.id === id)?.original_name || id).join(', ')) + '</small>' : ''}</div>` +
           `<span class="pill green">${file?.mime === 'video/mp4' ? 'MP4' : 'Bild'}</span></div>`;
       }).join('');
     }
@@ -653,6 +659,7 @@ function v17Review() {
         ? '🚀 Möglichst sofort (nächster Scheduler-Durchlauf)'
         : '🗓 Geplant für: ' + new Date(built.payload.due_at).toLocaleString('de-DE', { dateStyle: 'full', timeStyle: 'short' });
     }
+    if ($('v23YoutubeReviewNotice')) $('v23YoutubeReviewNotice').hidden = !built.payload.targets.some(t => t.provider === 'youtube');
     if ($('v17FinalConsent')) $('v17FinalConsent').checked = false;
     if ($('v17FinalPublish')) $('v17FinalPublish').disabled = true;
     $('v17ReviewDialog')?.showModal();
@@ -901,3 +908,21 @@ refresh = async function() {
   v17RenderWeek();
   return res;
 };
+
+// V23.04: consent belongs to the current content, not a previous edit.
+function v2304InvalidateTikTokConsent(event) {
+  const el = event.target;
+  if (!el || el.id === 'v17TikTokConsent') return;
+  if (el.closest('#v17TikTokBox, #v17SelectedTargets') || el.id === 'v17Caption') {
+    const consent = $('v17TikTokConsent');
+    if (consent) consent.checked = false;
+  }
+}
+document.addEventListener('input', v2304InvalidateTikTokConsent, true);
+document.addEventListener('change', v2304InvalidateTikTokConsent, true);
+document.addEventListener('click', event => {
+  if (event.target.closest?.('[data-tt-del], [data-tt-move], [data-tt-prep-png]')) {
+    const consent = $('v17TikTokConsent');
+    if (consent) consent.checked = false;
+  }
+}, true);

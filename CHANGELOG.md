@@ -1230,3 +1230,8 @@ Signaturprüfung, dedupliziertes Ereignisjournal, Inhaber-Testschaltflächen und
 
 ## 22.24
 Zentrale Anbieterinformationen, Impressum und Links, Anbieterfooter für System-E-Mails.
+
+## V23.04
+- Finaler Veröffentlichungscheck zeigt Begleittext und Sichtbarkeit; zusätzlicher YouTube-Hinweis. TikTok-Zustimmung bei Inhaltsänderungen zurücksetzen.
+- Grundfunktion der Videovorschau aktualisiert alle vier Seitenverhältnisse.
+- Docker-Build-Kontext bereinigt; alle geladenen historischen JS-Module erhalten. Review-Checkliste ergänzt.

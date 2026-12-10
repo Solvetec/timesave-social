@@ -1,0 +1,27 @@
+# TimeSave Social V23.04 – Freigabe-Checkliste
+
+Stand: 2026-12-11. Keine Freigabe garantiert. Vor Einreichung auf realem Deployment prüfen.
+
+## Gemeinsam
+- Öffentliche Produktseite, Impressum, Datenschutz, AGB, Kontakt und Datenlöschung ohne Anmeldung aufrufen. Betreiberangaben vollständig prüfen. OAuth-Redirects exakt mit Developer-Portalen abgleichen.
+- Eigenes, zeitlich begrenztes Prüfkonto mit funktionsfähigen Berechtigungen bereitstellen; keine privaten Inhaberzugänge. Einladung / Zugang testen, obwohl Open Signup deaktiviert bleibt.
+- Bildschirmaufnahmen mit tatsächlicher Domain, Logo und App-Namen erstellen. Für jede beantragte Berechtigung den realen Ablauf zeigen (Anmeldung, Autorisierung, Auswahl, Veröffentlichung, Ergebnis, Trennung). Englische Erklärungen und soweit verfügbar englische UI.
+- Datenlöschung tatsächlich durchführen und Fristen, Aufbewahrung, Rechtsgrundlagen und Dienstleister in Datenschutzerklärung juristisch überprüfen. Kein bloßer Löschantrag als Nachweis abgeschlossener Löschung.
+
+## TikTok
+Quelle: https://developers.tiktok.com/docs/en/content-sharing-guidelines
+- Produkt für externe Creator, nicht ausschließlich interne Konten. Testerzugang auch bei geschlossener Registrierung ermöglichen.
+- Creator-Info aktuell abrufen; Kontoname, zulässige Sichtbarkeiten ohne Vorauswahl, Interaktionen ohne Vorauswahl und maximale Videodauer prüfen. Änderungen müssen erneute Zustimmung auslösen.
+- Vorschau des tatsächlichen Mediums, editierbare Texte, kommerzielle Kennzeichnung, Music Usage Confirmation / Branded Content Policy inklusive offizieller Links, explizite Zustimmung vor Versand. Veröffentlichungsstatus prüfen. Kein App-Wasserzeichen.
+- Verifizierten Medien-URL-Präfix, HTTPS-Abruf und tatsächlichen Direct Post testen. Audit-Beschränkungen nicht umgehen. Inbox-Modus nur falls tatsächlich beantragt und demonstriert.
+
+## Google / YouTube
+Quellen: https://developers.google.com/youtube/terms/developer-policies und https://developers.google.com/youtube/terms/api-services-terms-of-service-emea
+- Nur youtube.upload und youtube.readonly, soweit für tatsächliche Funktionen erforderlich. Testnutzer, Domain und OAuth-Client prüfen.
+- Upload-Warnhinweis in allen unterstützten Sprachen gemäß der für das Konto geltenden offiziellen Fassung wortgetreu prüfen; V23.04 ergänzt einen deutschen Hinweis, kein Nachweis vollständiger Konformität.
+- Kanal, Titel/Beschreibung, Sichtbarkeit und bewusste Upload-Bestätigung demonstrieren. Widerruf, Datenlöschung und Google-Datenschutzhinweise prüfen. Testmodus erst nach vollständiger Vorbereitung verlassen.
+
+## Meta
+Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-mistakes
+- Nur tatsächlich verwendete Berechtigungen beantragen; pro Berechtigung Bildschirmaufnahme und reproduzierbare Prüfschritte. Facebook-/Instagram-Kontotypen, OAuth, Veröffentlichungen und Datenlöschung live prüfen.
+- Unternehmensverifizierung und ggf. Data Use Checkup / Data Protection Assessment kontrollieren.
