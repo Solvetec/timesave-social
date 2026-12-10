@@ -3247,7 +3247,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.02',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.03',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -3342,6 +3342,7 @@ class SaveConfig(BaseModel):
 
 @app.post('/api/config',dependencies=[Depends(require_owner)])
 def put_config(req:SaveConfig):
+    pending = {}
     for key,value in req.values.items():
         if key not in SETTINGS_ALLOWED:
             raise HTTPException(400,'Unbekanntes Feld')
@@ -3380,7 +3381,13 @@ def put_config(req:SaveConfig):
             raise HTTPException(400,'Öffentliche URL muss HTTPS sein; für lokale Meta-Tests leer lassen.')
         if key in SECRET_FIELDS and not value:
             continue  # Don't accidentally delete existing secrets from a blank masked input
-        save_setting(key,value)
+        pending[key] = value
+    # Validate the entire request before any write; commit the batch together.
+    if pending:
+        with dbconn() as db:
+            for key, value in pending.items():
+                db.execute('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+                           (key, encrypt(value.strip())))
     return {'ok':True}
 
 @app.post('/api/cloud/check',dependencies=[Depends(require_owner)])
@@ -6556,11 +6563,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.02'
+        subtitle = 'BY SOLVETEC · V23.03'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.02',
+        'version': '23.03',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7210,7 +7217,19 @@ def production_review_status():
                 active += 1
         except (ValueError, TypeError, AttributeError):
             continue
+    registration_urls = [
+        {'label': label, 'url': origin + path}
+        for label, path in (
+            ('Startseite', '/'), ('Datenschutz', '/legal/privacy'),
+            ('Nutzungsbedingungen', '/legal/terms'), ('Impressum', '/impressum'),
+            ('Datenlöschung', '/legal/data-deletion'), ('Kontakt', '/contact'),
+            ('TikTok Medienpräfix (Vorschlag)', '/public/media/'),
+            ('Stripe Webhook', '/api/billing/stripe/webhook'),
+            ('PayPal Webhook (Sandbox)', '/api/billing/paypal/webhook'),
+        )
+    ] if origin else []
     return {'checked_at': checked_at.isoformat(), 'website_origin': origin,
+            'registration_urls': registration_urls,
             'missing_operator_fields': missing, 'active_reviewer_grants': active,
             'providers': providers, 'tiktok_video_media_configured': tiktok_video_media_configured,
             'external_review': 'not_checked'}
@@ -7355,11 +7374,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.02">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.03">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.02" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.03" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 

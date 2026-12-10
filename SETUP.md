@@ -1,3 +1,7 @@
+## V23.03 – Domainübersicht und sicheres Speichern
+
+Die Domainkonfiguration von V23.02 bleibt unverändert. Keine neuen Environment-Variablen nötig. Unter Einstellungen → Kunden & Einladungen → Production-Vorbereitung → Konfiguration prüfen erscheinen die neuen Registrierungsadressen zum Markieren und Kopieren. Das TikTok-Medienpräfix ist nur ein Vorschlag, kein Nachweis der Freigabe. Zahlungs-Webhooks nur für tatsächlich verwendete Anbieter registrieren. Die Anzeige prüft keine externe Erreichbarkeit. Vor Deployment offene Veröffentlichungen berücksichtigen und bestehende Datenbank-, Schlüssel- und DNS-Konfiguration beibehalten. Nach Deployment Versionsanzeige, Konfigurationscheck, OAuth und Testveröffentlichungen prüfen. Google bleibt wie bisher im Testmodus; keine automatische Production-Einreichung.
+
 ## V23.02 – Konfigurierbare eigene Domain (ersetzt den unveröffentlichten Stand V23.01)
 
 **Diese Anleitung hat Vorrang vor allen historischen Einträgen unten.** Die Cloud-Anwendung verwendet ausschließlich die validierte Environment-Variable `TIMESAVE_APP_URL` (für diese Installation: `https://app.rm-solvetec.de`)  für App, OAuth, signierte Medien, Einladungen und Stripe-Rückleitungen. Alte Basis- und einzelne OAuth-Overrides werden im Cloud-Modus ignoriert; lokale Nutzung bleibt unverändert. Keine Änderung an DNS, Datenbank, TLS, Abos oder Secrets durch den Code.

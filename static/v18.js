@@ -685,6 +685,20 @@ async function v2294LoadReview() {
     add('Website: ' + (data.website_origin || 'Keine gültige HTTPS-Basis konfiguriert'));
     add('Anbieterangaben: ' + (data.missing_operator_fields.length ? 'Fehlt: ' + data.missing_operator_fields.join(', ') : 'Pflichtfelder ausgefüllt (Inhalt nicht geprüft)'));
     add('Gültige befristete Prüfzugänge: ' + data.active_reviewer_grants);
+    if (Array.isArray(data.registration_urls) && data.registration_urls.length) {
+      const urls = v2291Node('div', undefined, 'v18-subbox');
+      urls.append(v2291Node('strong', 'Adressen für Developer-Portale'));
+      urls.append(v2291Node('p', 'Aus der konfigurierten Domain erzeugt. Webhooks nur beim tatsächlich verwendeten Zahlungsanbieter eintragen. Medienpräfix separat bei TikTok bestätigen. Keine externe Prüfung.', 'hint'));
+      for (const item of data.registration_urls) {
+        const label = document.createElement('label');
+        label.textContent = item.label;
+        const field = document.createElement('input');
+        field.type = 'text'; field.readOnly = true; field.value = item.url;
+        field.style.width = '100%'; field.addEventListener('focus', () => field.select());
+        label.append(field); urls.append(label);
+      }
+      out.append(urls);
+    }
     add(data.tiktok_video_media_configured ? 'TikTok-Video: HTTPS-Medienpräfix passt (externe Verifizierung und Videoabruf nicht geprüft).' : 'TikTok-Video: HTTPS-Medienbasis oder verifiziertes Medienpräfix fehlt bzw. passt nicht.');
     for (const p of data.providers) {
       const row = v2291Node('div', undefined, 'v18-subbox');
