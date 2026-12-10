@@ -1,3 +1,22 @@
+## V22.94 – Production-Vorbereitung (keine Einreichung oder Freigabe)
+
+### Lokaler Konfigurationscheck
+Unter Einstellungen → Kunden & Einladungen → Production-Vorbereitung → Konfiguration prüfen zeigt der Inhaber-Check die hinterlegte öffentliche HTTPS-Origin, fehlende Anbieterangaben, Anzahl gültiger befristeter Prüferfreigaben und fünf OAuth-Konfigurationen (TikTok, Meta/Facebook, Instagram Unified, Threads, Google/YouTube). Nur Vorhandensein der Zugangsdaten, keine Werte; Rückrufadressen nur bei gültiger HTTPS-Domain und exaktem Pfad ohne Parameter, Fragment oder Benutzerinfo. Abweichende Origin ist ein Hinweis, kein Beweis einer fehlerhaften Registrierung. Keine externen Anfragen und keine Schreiboperationen; kein Nachweis der Freigabe oder Erreichbarkeit. Keine neuen Environment-Variablen.
+
+### Vor dem nächsten Review
+- Öffentliche Website `https://app.rm-solvetec.de/`, Datenschutz `/legal/privacy`, Bedingungen `/legal/terms`, Datenlöschung `/legal/data-deletion`, Kontakt `/contact` und Impressum `/impressum` ohne Anmeldung aufrufen. Anbieterangaben und Datenschutzhinweise sachlich und rechtlich überprüfen. Website beschreibt die laufende Testphase weiterhin ehrlich. Das bestehende Logo im Anbieterportal mit dem App-Logo abgleichen.
+- Eigenes reguläres Prüferkonto in der Kundenverwaltung erstellen, zeitlich begrenzt freischalten, separat anmelden, Kernfunktionen und Kontotrennung testen. Keine Inhaberrechte, keinen Master-Token, keine persönlichen Produktionskonten oder Zugangsdaten in Demo-Videos übermitteln. Prüferzugang bei Bedarf für die tatsächliche Review-Dauer verlängern bzw. anschließend widerrufen.
+- TikTok: Website und Video müssen dieselbe eingereichte Domain zeigen. Für Erstprüfung ohne vorherige Freigabe Sandbox verwenden. Tatsächlich gewählte Produkte und Scopes vollständig demonstrieren. Aktuell fordert der OAuth-Code `user.info.basic,video.publish,video.upload` an; Inbox-Entwurf und Foto-Direct-Post sind in der Starter-Oberfläche deaktiviert bzw. pausiert. Prüfen, ob video.upload tatsächlich für das beantragte Produkt notwendig ist und welche Konfiguration das Portal zulässt. Direct Post muss ausdrücklich bestätigt werden, Sichtbarkeit und Interaktionen dürfen nicht vorausgewählt sein. Aktueller Video-Publisher nutzt serverseitigen FILE_UPLOAD; die aktuellen TikTok-Richtlinien verlangen für serverseitig gespeicherte Medien PULL_FROM_URL. Dies separat mit verifiziertem Medienpräfix, signierten Medienlinks, Laufzeit und Statusabfrage umsetzen und testen; in V22.94 bewusst nicht geändert. Keine Freigabe vor Abschluss der offenen Tests.
+- Meta: exakte Callback-URIs und im Dashboard tatsächlich beantragte Berechtigungen abgleichen. Für jede Berechtigung und Funktion einen nachvollziehbaren Screencast und Testanleitung bereitstellen. Unified-Login-Berechtigungen anhand der tatsächlichen Konfiguration prüfen. Keine ungenutzten Rechte behaupten oder beantragen.
+- Google/YouTube: Branding, autorisierte Domain und exakte Redirect-URI prüfen; youtube.readonly und youtube.upload anhand Kanalauswahl und beauftragtem Video-Upload demonstrieren. OAuth-Verifizierung und YouTube-API-Compliance/Audit getrennt prüfen. Kontotrennung, externer Widerruf sowie Löschung und Aufbewahrungsdauer gespeicherter API-Daten praktisch und rechtlich prüfen. Eine funktionierende Kontoverbindung ist kein Audit-Nachweis.
+- Historische Regressionstests, echte PostgreSQL-Tests und vollständige Provider-Workflows bleiben offene Freigabekriterien. Keine Echtgeldzahlung aktivieren; OPEN_SIGNUP nicht automatisch ändern. WhatsApp und native Apps bleiben separate Themen.
+
+Offizielle Referenzen (abgerufen 10.12.2026):
+- https://developers.tiktok.com/docs/en/app-review-guidelines
+- https://developers.tiktok.com/docs/en/content-sharing-guidelines
+- https://developers.facebook.com/docs/app-review/submission-guide/screen-recordings
+- https://developers.google.com/youtube/terms/developer-policies
+
 ## V22.28 – Google / YouTube Production-Vorbereitung
 
 - Google Auth Platform: Branding mit Homepage `https://app.rm-solvetec.de`, Datenschutz `/legal/privacy`, Bedingungen `/legal/terms` (absolute HTTPS-URLs) und autorisierter Domain `rm-solvetec.de`; Domaininhaberschaft in Search Console bestätigen.

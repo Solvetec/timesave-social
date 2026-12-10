@@ -3181,7 +3181,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.93',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.94',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -6452,8 +6452,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.93').strip()[:64],
-        'version': '22.93',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.94').strip()[:64],
+        'version': '22.94',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -7038,6 +7038,70 @@ def admin_prepare_deletion(uid: str, req: DeletionPreparation, admin: dict = Dep
     return {'ok':True,'cancelled':cancelled,'message':'Konto gesperrt und geplante Beiträge storniert. Abrechnung, externe Berechtigungen und Dateien separat prüfen.'}
 
 
+def _review_https_url(value, expected_path):
+    """Return only a syntactically valid HTTPS URL with the exact expected path.
+    No request to the URL is made and no query string or credentials are exposed.
+    """
+    try:
+        parsed = urlsplit(value or '')
+        if (parsed.scheme != 'https' or not parsed.hostname or '.' not in parsed.hostname
+                or parsed.hostname.endswith(('.local', '.localhost'))
+                or not re.fullmatch(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?', parsed.hostname, re.ASCII)
+                or parsed.username is not None
+                or parsed.password is not None or parsed.path != expected_path
+                or parsed.query or parsed.fragment or '?' in value or '#' in value
+                or any(c.isspace() or ord(c) < 32 for c in value) or '\\' in value):
+            return ''
+        _ = parsed.port
+        return value
+    except (ValueError, TypeError):
+        return ''
+
+
+@app.get('/api/admin/production-review', dependencies=[Depends(require_owner)])
+def production_review_status():
+    """Read-only configuration checks, not provider approvals or network probes."""
+    try:
+        origin = _review_https_url(public_base().rstrip('/'), '')
+    except (RuntimeError, ValueError):
+        origin = ''
+    fields = ('OPERATOR_OWNER', 'OPERATOR_ADDRESS', 'CONTACT_EMAIL')
+    missing = [key for key in fields if not _ts_env(key).strip()]
+    providers = []
+    for key, label, credential_keys in (
+        ('tiktok', 'TikTok', ('tiktok_client_key', 'tiktok_client_secret')),
+        ('meta', 'Facebook / Meta', ('meta_app_id', 'meta_app_secret')),
+        ('instagram_unified', 'Instagram Unified Login', ('meta_app_id', 'meta_app_secret', 'instagram_unified_config_id')),
+        ('threads', 'Threads', ()),
+        ('google', 'Google / YouTube', ('google_client_id', 'google_client_secret')),
+    ):
+        try:
+            credentials = all(_threads_app_credentials()) if key == 'threads' else all(setting(k) for k in credential_keys)
+            redirect = _review_https_url(callback_url(key), '/oauth/' + key + '/callback')
+        except (RuntimeError, ValueError):
+            credentials, redirect = False, ''
+        providers.append({'name': label, 'credentials_configured': bool(credentials),
+                          'callback': redirect, 'callback_valid': bool(redirect),
+                          'same_origin': bool(origin and redirect and redirect.rsplit('/oauth/', 1)[0] == origin),
+                          'external_review': 'not_checked'})
+    active = 0
+    checked_at = datetime.now(timezone.utc)
+    with dbconn() as db:
+        rows = db.execute("""SELECT r.expires_at FROM reviewer_access r JOIN users u ON u.id=r.user_id
+            WHERE u.active=1 AND u.role='user' AND u.id<>'owner'
+            AND NOT EXISTS (SELECT 1 FROM account_deletion_requests d WHERE d.user_id=u.id)""").fetchall()
+    for row in rows:
+        try:
+            end = datetime.fromisoformat(row['expires_at'].replace('Z', '+00:00'))
+            if end.tzinfo is not None and end > checked_at:
+                active += 1
+        except (ValueError, TypeError, AttributeError):
+            continue
+    return {'checked_at': checked_at.isoformat(), 'website_origin': origin,
+            'missing_operator_fields': missing, 'active_reviewer_grants': active,
+            'providers': providers, 'external_review': 'not_checked'}
+
+
 @app.get('/api/admin/users')
 def admin_list_users(user: dict = Depends(require_admin)):
     if user.get('id') != 'owner':
@@ -7177,11 +7241,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.93">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.94">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.93" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.94" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 
@@ -7197,10 +7261,10 @@ def legal_privacy():
         <h2>2. Gespeicherte Daten</h2>
         <p>Gespeichert werden dein Benutzerkonto (Name, E-Mail, gesalzener Passwort-Hash), hochgeladene Medien, Entwürfe, geplante Beiträge sowie verschlüsselte OAuth-Zugriffstokens. Jeder Benutzer sieht ausschließlich seinen eigenen Arbeitsbereich.</p>
         <h2>3. Google- und YouTube-Daten</h2>
-        <p>Bei einer YouTube-Verbindung verwendet TimeSave Social die YouTube API Services. Der Lesezugriff dient der Ermittlung und Prüfung deines verbundenen Kanals; der Upload-Zugriff dient der von dir beauftragten Videoveröffentlichung. Dazu werden Kanalinformationen, Zugriffstokens, Videodaten, Beschreibung und Sichtbarkeit verarbeitet. Medien und Veröffentlichungsdaten werden für deine Planung an die gewählte Plattform übertragen. Google-Daten werden nicht für Werbezwecke verwendet oder verkauft.</p>
+        <p>Bei einer YouTube-Verbindung verwendet TimeSave Social die YouTube API Services. Der Lesezugriff dient der Ermittlung und Prüfung deines verbundenen Kanals; der Upload-Zugriff dient der von dir beauftragten Videoveröffentlichung. Dazu werden Kanalinformationen, Zugriffstokens, Videodaten, Beschreibung und Sichtbarkeit verarbeitet. Medien und Veröffentlichungsdaten werden für deine Planung an die gewählte Plattform übertragen. Google-Daten werden nicht für Werbezwecke verwendet oder verkauft. Die Verbindung kann unter „Konten &amp; Plattformen“ getrennt werden; dort wird auch angezeigt, ob ein externer Widerruf bestätigt werden konnte. Bei mehreren verbundenen YouTube-Kanälen kann eine gemeinsame Google-Autorisierung bestehen bleiben. Du kannst diese auch direkt im Google-Konto widerrufen. Fragen zur Verarbeitung oder Löschung kannst du über unsere <a href="/contact">Kontaktseite</a> stellen.</p>
         <p>Weitere Informationen: <a href="https://policies.google.com/privacy">Google-Datenschutzerklärung</a>, <a href="https://myaccount.google.com/permissions">Google-Kontoberechtigungen verwalten</a>.</p>
         <h2>4. Technische Dienstleister und System-E-Mails</h2>
-        <p>Je nach Einrichtung wird Render für den Betrieb der App, Google Cloud Storage für Mediendateien und Resend für System-E-Mails eingesetzt. Bei aktiviertem E-Mail-Versand werden Empfängeradresse und notwendige Nachrichteninhalte, beispielsweise Bestätigungscodes, an Resend übermittelt. Bei Nutzung der Zahlungsfunktionen werden die für die Zahlungsabwicklung notwendigen Daten an den jeweiligen Zahlungsanbieter übermittelt. Daten können dabei auch außerhalb der EU verarbeitet werden.</p>
+        <p>Je nach Einrichtung wird Render für den Betrieb der App und die persistente Medienspeicherung, Neon als gehostete PostgreSQL-Datenbank, Google Cloud Storage für Mediendateien und Resend für System-E-Mails eingesetzt. Bei aktiviertem E-Mail-Versand werden Empfängeradresse und notwendige Nachrichteninhalte, beispielsweise Bestätigungscodes, an Resend übermittelt. Bei Nutzung der Zahlungsfunktionen werden die für die Zahlungsabwicklung notwendigen Daten an den jeweiligen Zahlungsanbieter übermittelt. Daten können dabei auch außerhalb der EU verarbeitet werden.</p>
         <h2>5. Widerruf &amp; Löschung</h2>
         <p>Verbundene Social-Media-Konten können jederzeit in der App unter „Konten &amp; Plattformen“ getrennt werden. Informationen zur vollständigen Kontolöschung findest du unter <a href="/legal/data-deletion">Datenlöschung</a>.</p>
     ''')

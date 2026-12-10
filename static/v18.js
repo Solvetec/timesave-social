@@ -148,6 +148,7 @@ async function v18SyncCurrentUser() {
   if (!auth) return null;
   const me = await api('/api/auth/me');
   v18CurrentUser = me;
+  if (v2294ReviewSession && v2294ReviewSession !== auth) v2294ResetReview();
   if (me.id !== 'owner' || me.role !== 'admin' || (v2291UsersState && v2291UsersState.token !== auth)) v2291ResetCustomers();
   const isAdmin = me.role === 'admin';
   const isOwner = isAdmin && me.id === 'owner';
@@ -270,6 +271,7 @@ function v2291OwnerSession(token) {
 }
 function v2291ResetCustomers() {
   ++v2291UsersRequest;
+  v2294ResetReview();
   v2291UsersState = null;
   v2291UsersLimit = 25;
   for (const id of ['v18UserList','v18InviteList','v18InviteResult','v2291CustomerSummary','v2291CustomerCount']) $(id)?.replaceChildren();
@@ -655,4 +657,45 @@ async function v2225ReviewAccess(uid,revoke) {
     if(revoke) await api(path,{method:'DELETE'}); else await json(path,{days:14});
     await v18LoadUsers(); toast(revoke?'Prüfzugang widerrufen.':'Prüfzugang aktiviert.');
   } catch(e) { toast(e.message,true); }
+}
+
+// Production review: manual, owner-only configuration snapshot. No provider calls.
+let v2294ReviewGeneration = 0, v2294ReviewSession = null;
+function v2294ResetReview() {
+  ++v2294ReviewGeneration;
+  v2294ReviewSession = null;
+  $('v2294ReviewResult')?.replaceChildren();
+  if ($('v2294ReviewButton')) $('v2294ReviewButton').disabled = false;
+  if ($('v2294ReviewBox')) $('v2294ReviewBox').open = false;
+}
+async function v2294LoadReview() {
+  const session = auth, button = $('v2294ReviewButton'), out = $('v2294ReviewResult');
+  if (!button || !out || button.disabled || !v2291OwnerSession(session)) return;
+  const generation = ++v2294ReviewGeneration;
+  v2294ReviewSession = session;
+  const current = () => generation === v2294ReviewGeneration && v2291OwnerSession(session);
+  button.disabled = true;
+  out.textContent = 'Konfiguration wird geprüft …';
+  try {
+    const data = await api('/api/admin/production-review');
+    if (!current()) return;
+    out.replaceChildren();
+    const add = text => out.append(v2291Node('p', text, 'hint'));
+    add('Website: ' + (data.website_origin || 'Keine gültige HTTPS-Basis konfiguriert'));
+    add('Anbieterangaben: ' + (data.missing_operator_fields.length ? 'Fehlt: ' + data.missing_operator_fields.join(', ') : 'Pflichtfelder ausgefüllt (Inhalt nicht geprüft)'));
+    add('Gültige befristete Prüfzugänge: ' + data.active_reviewer_grants);
+    for (const p of data.providers) {
+      const row = v2291Node('div', undefined, 'v18-subbox');
+      row.append(v2291Node('strong', p.name));
+      row.append(v2291Node('p', p.credentials_configured ? 'Zugangsdaten hinterlegt (Gültigkeit nicht geprüft)' : 'Zugangsdaten fehlen oder sind nicht prüfbar', 'hint'));
+      row.append(v2291Node('p', p.callback_valid ? 'Callback: ' + p.callback : 'HTTPS-Callback fehlt oder ist ungültig', 'hint'));
+      if (p.callback_valid && !p.same_origin) row.append(v2291Node('p', 'Andere Origin als die Website: Registrierung beim Anbieter separat prüfen.', 'hint'));
+      row.append(v2291Node('p', 'Externe Freigabe: nicht geprüft', 'hint'));
+      out.append(row);
+    }
+  } catch (e) {
+    if (current()) out.textContent = 'Konfiguration konnte nicht geprüft werden. Bitte erneut versuchen.';
+  } finally {
+    if (current()) button.disabled = false;
+  }
 }

@@ -1,3 +1,10 @@
+## V22.94 – Production-Vorbereitung
+
+- Neuer manueller Inhaber-Konfigurationscheck in Kunden & Einladungen für fünf OAuth-Anbieter, öffentliche HTTPS-Origin, fehlende Anbieterfelder und Anzahl gültiger Prüferfreigaben. Keine Anbieteranfragen, keine Freigabebehauptung, keine Ausgabe von Zugangsdaten, keine Datenbankänderungen. Veraltete Browserantworten bei Sitzungswechsel werden verworfen.
+- Öffentliche Produktwebsite zeigt Datenschutz, Nutzungsbedingungen und Datenlöschung zusätzlich im Einstiegsbereich; neuer Workflow-Abschnitt erklärt Kontoverbindung, Bestätigung und Kontrolle. Testphase bleibt sichtbar. Datenschutzhinweise ergänzen mögliche Neon-Speicherung und Google-Widerruf.
+- SETUP.md enthält konkrete Review-Schritte, offizielle Referenzen und offene Punkte (insbesondere TikTok-Videoübertragung aus serverseitigem Speicher, Scope-Bedarf, echte Review-Workflows, Datenlöschung). Keine automatische Einreichung, keine Änderung der OAuth- oder Veröffentlichungslogik, keine Live-Zahlungen.
+- Lokale Tests: echte FastAPI-Endpunkte mit SQLite (Inhaber, Mitglied, weiterer Admin, nicht authentifiziert; sechs Prüferdatensätze; URL-Validierung, keine Geheimnisse in Ausgabe, öffentliche Seiten, Versionsstatus), Chromium-Website bei 320/375/1440 Pixeln und isolierter neuer Inhaber-Dialog mit simulierten Antworten (einschließlich Sitzungswechsel), Python-/JS-Syntax inkl. Inline-Skripten. Kein Live-Provider-, Neon-, Docker- oder vollständiger Regressionstest.
+
 ## V22.93 – Datenbankeffizienz bei Statusabfragen und Medienreferenzen
 
 - TikTok- und Facebook-Bestätigungsabfragen nutzen den vorhandenen Ausdrucksindex mit einer direkt begrenzten Zeitspanne. Nie abgefragte Aufträge (NULL oder leer) bleiben enthalten; Zeitgrenzen, Sortierung, Limits, Statuszuordnungen und Wiederholungslogik bleiben erhalten.
