@@ -1,3 +1,9 @@
+## V22.75 – Plattformübergreifende Kontenprüfung
+
+- API-Einzel- und Sammelprüfung bestätigt bei Facebook, Instagram (Meta), YouTube, TikTok und Threads die gespeicherte Konto-ID anhand der Antwort; leere oder fremde Konten werden nicht als erfolgreich gewertet.
+- Statusaktualisierung zusätzlich auf die Kundenkennung begrenzt. Telegram-Prüfung, Infrastruktur und Veröffentlichung unverändert.
+- Keine Live-Veröffentlichung oder Prüfung von Produktionsberechtigungen.
+
 ## V22.74 – Medienvorschau-Performance
 
 - Maximal drei parallele Vorschauabrufe im Browser; identische laufende Anfragen derselben Sitzung werden gebündelt.
