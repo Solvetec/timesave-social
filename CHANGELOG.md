@@ -1,3 +1,11 @@
+## V22.96 – Stabilität der Videoaufträge bei langsamen Datenbankzugriffen und Abbrüchen
+
+- Zwei reproduzierte Fehler in V22.95: Die Registrierung hielt die gemeinsame Status-/Fortschrittssperre während des Journal-Schreibens; ein verzögertes Datenbank-Update auf `running` konnte nach einem Abbruch den bereits gespeicherten Endstatus `error` überschreiben.
+- Neue getrennte Registrierungssperre: Zulassungen bleiben serialisiert, während bestehende Aufträge ihren Fortschritt aktualisieren und den In-Memory-Status abrufen können. Kein neuer Auftrag wird vor erfolgreicher Journal-Registrierung in den In-Memory-Bestand aufgenommen. Kapazität und Kundenlimit bleiben unverändert.
+- Schreibvorgänge für `running` und den Endstatus werden bei einem Task-Abbruch vollständig abgewartet; die vorhandene Schutzfunktion für Encoder-Threads wird wiederverwendet. Der Encoder startet nicht, wenn der Auftrag während des `running`-Schreibens abgebrochen wird. Keine automatische Wiederholung; bereits erfolgreich abgeschlossene Arbeit bleibt als `done` gespeichert.
+- Lokale Prüfungen: Zwei neue Tests reproduzierten die Fehler auf V22.95. Nach Korrektur fünf gezielte Tests erfolgreich, einschließlich acht gleichzeitiger Registrierungen, Journal-Schreibfehler und doppelter Abbruch während der Endstatusspeicherung. Aktualisierte Regressionstests aus V22.95: insgesamt 137 Python-Tests und 47 Subtests erfolgreich, zwei Pillow-Deprecation-Warnungen; 9/9 Node-Testdateien erfolgreich. Lokaler FastAPI-Start und -Shutdown erfolgreich.
+- Kein PostgreSQL-Live-Test, kein Docker-Build, keine realen Provider- oder Geräteprüfungen. Die Journal-Schreibvorgänge können bei Datenbankproblemen weiterhin warten oder fehlschlagen. Keine neue Datenbankverbindungstechnik, Schemaänderung, Tarifänderung oder Medienverarbeitungsänderung. Tests bleiben außerhalb des Deployment-ZIP.
+
 ## V22.95 – Regressionstests und sichere Videoauftragsregistrierung
 
 - Reproduzierter Fehler: Wird die annehmende Anfrage während der in einem Thread laufenden Videoauftragsregistrierung abgebrochen, kann die Registrierung trotzdem abgeschlossen werden, ohne dass ein Video-Worker gestartet wird. Der Auftrag bleibt in `queued`, blockiert weitere Aufträge desselben Kunden und belegt einen Warteschlangenplatz.
