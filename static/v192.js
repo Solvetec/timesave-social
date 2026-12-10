@@ -47,11 +47,19 @@
 
   let selectedDayKey = '';
   let onlyBusyDays = false;
+  const pageSize = 30;
+  let visibleLimit = pageSize;
+  let filterKey = '';
+  function resetFilters() {
+    for (const id of ['jobFilterPlatform','jobFilterState','jobSearch']) { const el=byId(id); if(el) el.value=''; }
+    if(byId('v1725JobSort')) byId('v1725JobSort').value='due_desc';
+    selectedDayKey=''; visibleLimit=pageSize; enhanceWeekCalendar(); renderJobCardsV192();
+  }
 
   function formatCompactDate(iso) {
     const d = new Date(iso);
     if (!Number.isFinite(d.getTime())) return iso || '';
-    const datePart = d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
+    const datePart = d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
     const timePart = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
     return datePart + ' · ' + timePart;
   }
@@ -80,6 +88,8 @@
     const query = (byId('jobSearch')?.value || '').toLowerCase().trim();
     const sortBy = byId('v1725JobSort')?.value || 'due_desc';
 
+    const key = JSON.stringify([platform,state,query,sortBy,selectedDayKey]);
+    if (key !== filterKey) { visibleLimit=pageSize; filterKey=key; }
     const filtered = allJobs.filter((j) => {
       if (platform && j.platform !== platform) return false;
       if (state) {
@@ -99,6 +109,8 @@
           j.caption,
           j.result,
           j.platform,
+          getProviders()[j.platform]?.name,
+          j.published_at ? new Date(j.published_at).toLocaleDateString('de-DE') : '',
           new Date(j.due_at).toLocaleDateString('de-DE'),
         ]
           .join(' ')
@@ -121,8 +133,14 @@
       filtered.sort((a, b) => (b.due_at || '').localeCompare(a.due_at || ''));
     }
 
+    const count = byId('tsArchiveCount');
+    if(count) count.textContent = `${filtered.length} von ${allJobs.length} Einträgen · ${Math.min(visibleLimit,filtered.length)} angezeigt`;
+    const reset = byId('tsArchiveReset');
+    if(reset) reset.hidden = !(platform || state || query || selectedDayKey || sortBy !== 'due_desc');
+    const more = byId('tsArchiveMore');
+    if(more) { more.hidden = filtered.length <= visibleLimit; more.textContent = `Weitere ${Math.min(pageSize,Math.max(0,filtered.length-visibleLimit))} anzeigen`; }
     const dayBanner = selectedDayKey
-      ? `<div class="v19-row" style="margin-bottom:4px;justify-content:space-between;padding:5px 9px;border-radius:9px;background:#f3ecff;font-size:12px;">` +
+      ? `<div class="ts-archive-day">` +
         `<span>📅 Tag: <b>${escHtml(new Date(selectedDayKey + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }))}</b></span>` +
         `<button type="button" class="outline tiny" id="v192ClearDayFilter" style="min-height:26px!important;padding:2px 8px!important;">Alle Tage ✕</button></div>`
       : '';
@@ -142,7 +160,7 @@
 
     cardsRoot.innerHTML =
       dayBanner +
-      filtered
+      filtered.slice(0,visibleLimit)
         .map((j) => {
           const st = stateMap[j.status] || [j.status, 'gray'];
           let buttons = '';
@@ -183,10 +201,10 @@
             : '';
 
           const detailParts = [];
-          if (j.result) detailParts.push(`<span class="v192-job-result">${escHtml(j.result)}</span>`);
-          if (j.caption) detailParts.push(escHtml(j.caption));
+          if (j.result) detailParts.push(`<div class="v192-job-result"><strong>Ergebnis</strong><span>${escHtml(j.result)}</span></div>`);
+          if (j.caption) detailParts.push(`<div><strong>Beitragstext</strong><span>${escHtml(j.caption)}</span></div>`);
           const extraHtml = detailParts.length
-            ? `<div class="v192-job-extra" data-v192-expand title="Tippen zum Aufklappen">${detailParts.join(' · ')}</div>`
+            ? `<details class="ts-archive-details"><summary>Details &amp; Beitragstext</summary><div class="v192-job-extra">${detailParts.join('')}</div></details>`
             : '';
 
           const platName = provMap[j.platform]?.name || j.platform;
@@ -196,14 +214,15 @@
             `<article class="v192-job-card st-${escHtml(j.status)}">` +
             `<div class="v192-job-main">` +
             `<div class="v192-job-top">` +
-            `<span class="v192-job-time">${escHtml(formatCompactDate(j.due_at))}</span>` +
+            `<span class="v192-job-time">Termin: ${escHtml(formatCompactDate(j.due_at))}</span>` +
+            (j.published_at && ['published','published_manual'].includes(j.status) ? `<span class="ts-archive-published">Online: ${escHtml(formatCompactDate(j.published_at))}</span>` : '') +
             `<span class="v192-job-plat">${iconMap[j.platform] || ''} ${escHtml(platName)}</span>` +
             `<span class="v192-job-fmt">${escHtml(fmtLabel)}</span>` +
             seriesHtml +
             `<span class="pill ${escHtml(st[1])}">${escHtml(st[0])}</span>` +
             waitingHtml +
             `</div>` +
-            `<div class="v192-job-title" data-v192-expand title="${escHtml(j.original_name)}">${escHtml(j.original_name)}</div>` +
+            `<div class="v192-job-title">${escHtml(j.original_name)}</div>` +
             progressHtml +
             extraHtml +
             `</div>` +
@@ -213,11 +232,6 @@
         })
         .join('');
 
-    cardsRoot.querySelectorAll('[data-v192-expand]').forEach((el) => {
-      el.addEventListener('click', () => {
-        el.closest('.v192-job-card')?.classList.toggle('is-expanded');
-      });
-    });
     byId('v192ClearDayFilter')?.addEventListener('click', clearDayFilter);
   }
 
@@ -277,6 +291,8 @@
   };
 
   function hookV192() {
+    byId('tsArchiveReset')?.addEventListener('click', resetFilters);
+    byId('tsArchiveMore')?.addEventListener('click', () => { visibleLimit += pageSize; renderJobCardsV192(); });
     // Open filter drawer by default on desktop (> 900px), keep collapsed on mobile for minimal height
     const drawer = byId('v192FilterDrawer');
     if (drawer && window.innerWidth > 900) {

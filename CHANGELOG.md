@@ -1,3 +1,7 @@
+## V22.82 – Planung und Veröffentlichungsarchiv
+
+- Responsive Archivkarten, echte Veröffentlichungszeit sofern vorhanden, aufklappbare Details, Trefferzahl, Filterreset und 30 Einträge pro Anzeigeschritt. Keine Änderungen an Veröffentlichung oder Infrastruktur.
+
 ## V22.81 – Ressourcenverwaltung für Medienvorschauen
 
 - Maximal zwei gleichzeitige Anfragen für nicht aktuelle Vorschauen im Cloud-Prozess (lokal vier). Bereits aktuelle Vorschauen benötigen keinen Platz. Bei Auslastung HTTP 503 mit Retry-After; Browser wiederholt höchstens zweimal mit 2 und 4 Sekunden Wartezeit. Keine Änderungen an Encoder, Docker oder Datenbank.
