@@ -60,6 +60,19 @@ load_dotenv(ROOT / '.env')
 # Do not log OAuth exchange URLs: some Meta endpoints carry app secrets in parameters.
 logging.getLogger('httpx').setLevel(logging.WARNING)
 logger = logging.getLogger('timesave')
+
+
+class _SignedMediaAccessLogFilter(logging.Filter):
+    def filter(self, record):
+        args=record.args
+        if isinstance(args,tuple) and len(args)==5 and isinstance(args[2],str):
+            path=args[2]
+            if path.startswith('/public/media/') and '?' in path:
+                record.args=(*args[:2],path.split('?',1)[0]+'?[redacted]',*args[3:])
+        return True
+
+
+logging.getLogger('uvicorn.access').addFilter(_SignedMediaAccessLogFilter())
 _capacity_monitor = CapacityMonitor()
 
 def _ts_env(name: str, default: str = '') -> str:
@@ -2181,12 +2194,44 @@ def tiktok_photo_url(media):
     return result
 
 
-def checked_tiktok_upload_url(url):
-    # Upload URL includes a secret upload token in query params; do not log it.
-    parsed=urlsplit(url)
-    if parsed.scheme!='https' or not parsed.hostname or not (parsed.hostname.endswith('.tiktokapis.com') or parsed.hostname=='tiktokapis.com'):
-        raise RuntimeError('TikTok hat eine ungültige Upload-Adresse geliefert.')
-    return url
+def _tiktok_video_media_prefix():
+    """Require an explicitly configured verified URL prefix; never infer verification."""
+    prefix=setting('tiktok_verified_media_prefix').strip()
+    try:
+        base=_https_origin(media_base())
+        uri=urlsplit(prefix)
+        host=urlsplit(base).hostname or ''
+        if (not base or not host or '.' not in host or host.endswith('.localhost')
+                or uri.scheme!='https' or not uri.hostname or uri.username or uri.password
+                or uri.query or uri.fragment or not prefix.endswith('/')
+                or any(c.isspace() for c in prefix) or '\\' in prefix
+                or not (base+'/public/media/').startswith(prefix)):
+            raise ValueError()
+        import ipaddress
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            pass
+        else:
+            raise ValueError()
+    except (ValueError, RuntimeError):
+        raise RuntimeError('MANUAL: TikTok-Videos benötigen eine öffentliche HTTPS-Medienbasis und ein dazu passendes, bei TikTok verifiziertes URL-Präfix. Bitte Einstellungen prüfen.') from None
+    return prefix
+
+
+def tiktok_video_url(media):
+    prefix=_tiktok_video_media_prefix()
+    if media['mime']!='video/mp4':
+        raise RuntimeError('MANUAL: TikTok-Video braucht eine MP4-Datei.')
+    path=MEDIA/media['filename']
+    if not path.is_file() or not 0<path.stat().st_size<=100*1024*1024:
+        raise RuntimeError('MANUAL: TikTok-Videodatei fehlt oder muss zwischen 1 Byte und 100 MB groß sein.')
+    # Fresh at execution time (not when a future post is scheduled). TikTok
+    # allows up to one hour for downloading; use a two-hour signed link.
+    result=secure_media_url(media['id'],minutes=120)
+    if not result.startswith(prefix):
+        raise RuntimeError('MANUAL: TikTok-Medienadresse passt nicht zum verifizierten URL-Präfix.')
+    return result
 
 
 async def tiktok_publish_status(acc,publish_id):
@@ -2249,6 +2294,7 @@ async def publish_tiktok(job,media,acc):
         raise RuntimeError('MANUAL: TikTok-Fotobeitrag braucht JPG/PNG.')
     if job['format']=='video' and media['mime']!='video/mp4':
         raise RuntimeError('MANUAL: TikTok-Video braucht eine MP4-Datei.')
+    video_url=tiktok_video_url(media) if job['format']=='video' else None
     is_inbox = (job.get('tiktok_post_mode') or 'direct') == 'inbox'
     creator=await tiktok_creator_info(acc)
     privacy=job.get('tiktok_privacy') or ''
@@ -2282,55 +2328,33 @@ async def publish_tiktok(job,media,acc):
                 headers=heads,json=request))
         pid=data.get('data',{}).get('publish_id')
     else:
-        path=MEDIA/media['filename']
-        size=path.stat().st_size
-        if size<1 or size>100*1024*1024:
-            raise RuntimeError('MANUAL: TikTok-Videodatei muss zwischen 1 Byte und 100 MB groß sein.')
-        chunk=size if size<=64*1024*1024 else size//2
-        chunk_count=size//chunk
+        source_info={'source':'PULL_FROM_URL','video_url':video_url}
         if is_inbox:
-            request={'source_info':{'source':'FILE_UPLOAD',
-                'video_size':size,'chunk_size':chunk,'total_chunk_count':chunk_count}}
+            request={'source_info':source_info}
             init_url='https://open.tiktokapis.com/v2/post/publish/inbox/video/init/'
         else:
             post_info.update(
-                title=title,
+                title=truncate_utf16(title,2200),
                 disable_duet=bool(creator['duet_disabled'] or job.get('tiktok_disable_duet')),
                 disable_stitch=bool(creator['stitch_disabled'] or job.get('tiktok_disable_stitch')),
                 brand_organic_toggle=bool(job.get('tiktok_brand_organic')),
                 brand_content_toggle=bool(job.get('tiktok_brand_content')),
                 is_aigc=bool(job.get('tiktok_aigc')),
             )
-            request={'post_info':post_info,'source_info':{'source':'FILE_UPLOAD',
-                'video_size':size,'chunk_size':chunk,'total_chunk_count':chunk_count}}
+            request={'post_info':post_info,'source_info':source_info}
             init_url='https://open.tiktokapis.com/v2/post/publish/video/init/'
+        # TikTok downloads the file itself. No PUT, no replay on ambiguous
+        # errors, no fallback to FILE_UPLOAD for server-side media.
         async with httpx.AsyncClient(timeout=40) as client:
             data=tiktok_response(await client.post(init_url,headers=heads,json=request))
         info=data.get('data',{})
-        pid=info.get('publish_id')
-        if not pid or not info.get('upload_url'):
-            raise RuntimeError('TikTok: Video-Upload nicht initialisiert, bitte prüfen.')
-        upload_url=checked_tiktok_upload_url(info['upload_url'])
-        for index in range(chunk_count):
-            start=index*chunk
-            length=chunk if index<chunk_count-1 else size-start
-            try:
-                r=await asyncio.to_thread(
-                    _stream_binary_request, 'PUT', upload_url,
-                    {'Content-Type':'video/mp4',
-                     'Content-Range':f'bytes {start}-{start+length-1}/{size}'},
-                    path, start, length, 150.0)
-            except (httpx.HTTPError, OSError):
-                # Upload URLs contain one-time secret query parameters: never log exceptions.
-                raise RuntimeError('TikTok-Video-Upload: Netzwerkfehler. Status prüfen, bevor erneut gesendet wird.') from None
-            if r.status_code not in (201,206):
-                raise RuntimeError(f'TikTok Video-Upload HTTP {r.status_code}. Vor erneutem Senden erst TikTok-Status prüfen.')
-    if not pid:
+        pid=info.get('publish_id') if isinstance(info,dict) else None
+    if not isinstance(pid,str) or not pid.strip():
         raise RuntimeError('TikTok: Keine publish_id in der API-Antwort, bitte Veröffentlichung prüfen.')
     done_msg = (
-        'Als Entwurf an deine TikTok-Inbox gesendet (in der TikTok-App Trend-Sound & Feinschliff ergänzen).'
+        'TikTok-Entwurf eingereicht; Bestätigung der Inbox-Übergabe steht noch aus.'
         if is_inbox else
-        'TikTok-Upload eingereicht; Bestätigung der Veröffentlichung steht noch aus.'
+        'TikTok-Veröffentlichung eingereicht; Medienabruf und Bestätigung stehen noch aus.'
     )
     return {'status':'awaiting_confirmation','publish_id':pid,'message':done_msg}
 
@@ -3214,7 +3238,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.99',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.00',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -5911,6 +5935,11 @@ def _plan_for_owner(req:Plan, owner_id: str = 'owner', *, immediate: bool = Fals
                     raise HTTPException(400,'TikTok-Fotos: '+ ' '.join(readiness['problems']))
         if not req.tiktok_consent:
             raise HTTPException(400,'TikTok: Bitte nach Prüfung von Konto, Inhalt und Sichtbarkeit die Veröffentlichung ausdrücklich bestätigen.')
+        if any(t.provider=='tiktok' and t.format=='video' for t in req.targets):
+            try:
+                _tiktok_video_media_prefix()
+            except RuntimeError as exc:
+                raise HTTPException(400,str(exc).removeprefix('MANUAL: ')) from None
         if req.tiktok_post_mode=='direct' and req.tiktok_privacy not in {'PUBLIC_TO_EVERYONE','MUTUAL_FOLLOW_FRIENDS','FOLLOWER_OF_CREATOR','SELF_ONLY'}:
             raise HTTPException(400,'Ungültige TikTok-Privatsphäre.')
         if req.tiktok_post_mode not in {'direct','inbox'}:
@@ -6490,11 +6519,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V22.99'
+        subtitle = 'BY SOLVETEC · V23.00'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '22.99',
+        'version': '23.00',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -7125,6 +7154,11 @@ def production_review_status():
                           'callback': redirect, 'callback_valid': bool(redirect),
                           'same_origin': bool(origin and redirect and redirect.rsplit('/oauth/', 1)[0] == origin),
                           'external_review': 'not_checked'})
+    try:
+        _tiktok_video_media_prefix()
+        tiktok_video_media_configured = True
+    except RuntimeError:
+        tiktok_video_media_configured = False
     active = 0
     checked_at = datetime.now(timezone.utc)
     with dbconn() as db:
@@ -7140,7 +7174,8 @@ def production_review_status():
             continue
     return {'checked_at': checked_at.isoformat(), 'website_origin': origin,
             'missing_operator_fields': missing, 'active_reviewer_grants': active,
-            'providers': providers, 'external_review': 'not_checked'}
+            'providers': providers, 'tiktok_video_media_configured': tiktok_video_media_configured,
+            'external_review': 'not_checked'}
 
 
 @app.get('/api/admin/users')
@@ -7282,11 +7317,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.99">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.00">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.99" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.00" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 

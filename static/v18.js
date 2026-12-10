@@ -684,6 +684,7 @@ async function v2294LoadReview() {
     add('Website: ' + (data.website_origin || 'Keine gültige HTTPS-Basis konfiguriert'));
     add('Anbieterangaben: ' + (data.missing_operator_fields.length ? 'Fehlt: ' + data.missing_operator_fields.join(', ') : 'Pflichtfelder ausgefüllt (Inhalt nicht geprüft)'));
     add('Gültige befristete Prüfzugänge: ' + data.active_reviewer_grants);
+    add(data.tiktok_video_media_configured ? 'TikTok-Video: HTTPS-Medienpräfix passt (externe Verifizierung und Videoabruf nicht geprüft).' : 'TikTok-Video: HTTPS-Medienbasis oder verifiziertes Medienpräfix fehlt bzw. passt nicht.');
     for (const p of data.providers) {
       const row = v2291Node('div', undefined, 'v18-subbox');
       row.append(v2291Node('strong', p.name));
