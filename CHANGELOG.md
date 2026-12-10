@@ -1,3 +1,9 @@
+## V22.54 – Sitzungsprüfung für wartende Videoaufträge
+
+- Basis: erfolgreich deployte V22.53. Nur erneute Sitzungs- und Tarifprüfung vor Videoverarbeitung aus V22.46 übernommen.
+- Dockerfile, PostgreSQL-Code und Abhängigkeiten unverändert.
+- Keine neue Environment-Variable.
+
 ## V22.53 – Deployment-Basistest
 
 - Basis: V22.45 (Rollback laut Betreiber erfolgreich).
