@@ -1,3 +1,8 @@
+## V22.76 – Kundentrennung bei Kontotrennung
+
+- Beide Statusänderungen beim Trennen eines Plattformkontos verlangen eine explizite Kundenkennung und filtern nach owner_id. Auch abhängige Telegram-Story-Konten werden so behandelt.
+- Keine Änderung an Datenbankverbindung, Schema oder Docker.
+
 ## V22.75 – Plattformübergreifende Kontenprüfung
 
 - API-Einzel- und Sammelprüfung bestätigt bei Facebook, Instagram (Meta), YouTube, TikTok und Threads die gespeicherte Konto-ID anhand der Antwort; leere oder fremde Konten werden nicht als erfolgreich gewertet.

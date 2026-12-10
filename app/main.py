@@ -3066,7 +3066,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.75',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.76',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -3265,14 +3265,16 @@ async def remote_revoke_account(account, shared_youtube=False):
         return 'failed', 'Lokal getrennt. Der externe Widerruf konnte nicht bestätigt werden. Bitte die App-Berechtigungen bei '+('TikTok' if provider=='tiktok' else 'Google')+' kontrollieren.'
 
 
-def mark_jobs_for_disconnection(db, ids):
+def mark_jobs_for_disconnection(db, ids, owner_id):
+    if not owner_id:
+        raise ValueError("owner_id required")
     for ident in ids:
         db.execute("""UPDATE jobs SET status='cancelled',
             result='Konto getrennt: geplanter Versand wurde storniert.'
-            WHERE connection_id=? AND status='scheduled'""",(ident,))
+            WHERE connection_id=? AND owner_id=? AND status='scheduled'""",(ident, owner_id))
         db.execute("""UPDATE jobs SET status='needs_review',
             result='Konto während Versand/Verarbeitung getrennt. Direkt beim Anbieter prüfen, ob der Beitrag bereits veröffentlicht wurde.'
-            WHERE connection_id=? AND status IN ('processing','awaiting_confirmation')""",(ident,))
+            WHERE connection_id=? AND owner_id=? AND status IN ('processing','awaiting_confirmation')""",(ident, owner_id))
 
 
 @app.delete('/api/connections/{ident}')
@@ -3291,11 +3293,11 @@ async def disconnect(ident:str, user: dict = Depends(current_user)):
                 except (ValueError,TypeError): pass
         other_google=db.execute("SELECT * FROM connections WHERE owner_id=? AND provider='youtube' AND id!=?",(owner_id, ident)).fetchall()
         shared_youtube=bool(other_google)
-        mark_jobs_for_disconnection(db,[ident]+dependent)
+        mark_jobs_for_disconnection(db,[ident]+dependent,owner_id)
     remote,notice=await remote_revoke_account(account,shared_youtube=bool(shared_youtube))
     removed_ids=[ident]+dependent
     with dbconn() as db:
-        mark_jobs_for_disconnection(db,removed_ids)
+        mark_jobs_for_disconnection(db,removed_ids,owner_id)
         if account['provider'] in ('facebook','instagram'):
             if not db.execute('SELECT 1 FROM meta_detached WHERE owner_id=? AND provider=? AND external_id=?',
                               (owner_id, account['provider'], account['external_id'])).fetchone():
@@ -6284,8 +6286,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.75').strip()[:64],
-        'version': '22.75',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.76').strip()[:64],
+        'version': '22.76',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -7009,11 +7011,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.75">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.76">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.75" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.76" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 
