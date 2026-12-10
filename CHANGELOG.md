@@ -1,3 +1,10 @@
+## V22.92 – Mobile Tagesmappen und Schnellnavigation
+
+- Lange Dateinamen und Plattformbezeichnungen in den Tagesmappen umbrechen innerhalb ihrer Beitragskarte; keine horizontale Verbreiterung der Seite durch diese Inhalte. Mobile Datums-/Zeitraumfelder und Aktionsflächen sind responsiv angeordnet; Erledigt-Kontrollfelder und Schnellwechsel-Buttons mindestens 44 CSS-Pixel hoch. Vorschauen zeigen das vollständige Bild statt eines beschnittenen Ausschnitts.
+- Der ausgewählte Tag wird innerhalb der horizontalen Tagesleiste sichtbar gemacht. Beim Wechsel bleiben die Tagesbuttons erhalten; Tastaturfokus bleibt beim Neuaufbau der Liste auf dem bisherigen Tag, soweit verfügbar. Der Veröffentlichungs-Schnellwechsel erhält kürzere Beschriftung und Zeilenumbruch. Keine Änderung der eigentlichen Freigabe- oder Veröffentlichungslogik.
+- Chromium-Layoutprüfung mit 14 simulierten Tagen und einem langen ungetrennten Dateinamen bei 320, 375, 430, 768, 1024 und 1440 CSS-Pixeln: Tagesmappen ohne Seitenüberlauf; Schnellnavigation auf Veröffentlichungs-/Archivseite ohne gemessenen Buttonüberlauf. Tagesauswahl, Tastaturfokus, Refresh, Dunkelmodus (320 Pixel) und Übergabe an simulierte WhatsApp-/TikTok-Handler geprüft. Python-/JavaScript-Syntax einschließlich Inline-Skripten geprüft. Keine Live-API-, Geräte- oder Render-Prüfung.
+- Docker, PostgreSQL, TLS, Datenbankschema, Abhängigkeiten und Logo unverändert. WhatsApp-Status-Integration bleibt ein offener Punkt.
+
 ## V22.91 – Kundenverwaltung und Inhaberübersicht
 
 - Kundenübersicht mit Kontostatus, gültigen Prüfzugängen und Löschanfragen; aktiver Kontostatus ist ausdrücklich keine Aussage über ein bezahltes Abonnement. Suche nach Name/E-Mail, Statusfilter, Trefferanzahl, 25 Einträge pro Anzeigeschritt, Registrierung und letzte Anmeldung. Die vorhandene API liefert weiterhin die vollständige Benutzerliste.

@@ -46,6 +46,8 @@ async function v175Load() {
 function v175RenderDays() {
   const bar = $('v175Daybar');
   if (!bar || !v175Data) return;
+  const scrollLeft = bar.scrollLeft;
+  const focusedDay = bar.contains(document.activeElement) ? document.activeElement.dataset.day : null;
   bar.innerHTML = v175Data.days.map(d => {
     const dt = new Date(d.date + 'T12:00:00');
     const open = d.whatsapp_open + d.tiktok_open;
@@ -53,9 +55,29 @@ function v175RenderDays() {
       `<strong>${dt.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}</strong>` +
       `<small>${d.total} ${d.total === 1 ? 'Datei' : 'Dateien'}${open ? ' · ' + open + ' offen' : ''}</small></button>`;
   }).join('');
-  bar.querySelectorAll('[data-day]').forEach(b => b.addEventListener('click', () => {
+  const buttons = [...bar.querySelectorAll('[data-day]')];
+  const selected = buttons.find(b => b.dataset.day === v175SelectedDay);
+  bar.scrollLeft = scrollLeft;
+  const restore = focusedDay ? buttons.find(b => b.dataset.day === focusedDay) || selected : null;
+  if (restore) restore.focus({preventScroll:true});
+  // Only scroll the day strip, never the surrounding page.
+  const reveal = button => {
+    if (!button || !bar.clientWidth) return;
+    const outer = bar.getBoundingClientRect(), inner = button.getBoundingClientRect();
+    const inset = 5;
+    if (inner.left < outer.left + inset) bar.scrollLeft += inner.left - outer.left - inset;
+    else if (inner.right > outer.right - inset) bar.scrollLeft += inner.right - outer.right + inset;
+  };
+  reveal(restore || selected);
+  buttons.forEach(b => b.addEventListener('click', () => {
     v175SelectedDay = b.dataset.day;
-    v175RenderDays();
+    // Keep the existing buttons, focus and horizontal scroll position.
+    buttons.forEach(candidate => {
+      const active = candidate === b;
+      candidate.classList.toggle('selected', active);
+      candidate.setAttribute('aria-pressed', String(active));
+    });
+    reveal(b);
     v175RenderSelectedDay();
   }));
 }
