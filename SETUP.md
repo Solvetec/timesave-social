@@ -1,3 +1,7 @@
+## V22.99 – Systemprüfung
+
+Keine neuen Umgebungsvariablen oder Änderungen an Docker, TLS, Neon, Datenbankschema oder Abhängigkeiten. Der standardmäßige Markenuntertitel `BY SOLVETEC · Vxx.xx` wird bei der Anzeige auf die aktuelle App-Version gebracht; individuelle Untertitel bleiben unverändert. Nach Deployment Versionsanzeige, Health-Check, Inhaber- und Prüferzugang sowie einen ausdrücklich freigegebenen Testbeitrag überprüfen. Die lokalen Tests verwenden SQLite und künstliche Testdaten, ersetzen keinen Live-Test auf Render oder Neon. WhatsApp-Status und native Apps bleiben separate Themen. V22.98 ist die bestätigte Code-Rückfallversion.
+
 ## V22.98 – Automatisierung und Sofortplanung
 
 Keine neuen Umgebungsvariablen oder Änderungen an Docker, TLS, Neon, Datenbankschema oder Abhängigkeiten. Sofortaufträge werden direkt mit gemeinsamem fälligem Termin gespeichert; nach Commit wird der vorhandene Scheduler geweckt. Auch ausdrücklich ausgelöste Wiederholungen, manuelle Bestätigungen und das Aktivieren der Cloud-Automatik lösen eine Weckanforderung aus. Der reguläre 12-Sekunden-Takt bleibt erhalten; laufende Veröffentlichungen, Pausen, Berechtigungen und Backoff gelten weiterhin. Kein automatischer Neuversand unklarer Beiträge. Nach Deployment mit einem ausdrücklich freigegebenen Testbeitrag den Status prüfen. Bei unklarer API-Antwort zunächst die Planung und Zielplattform prüfen, statt denselben Beitrag erneut anzulegen. V22.97 ist die bestätigte Code-Rückfallversion.

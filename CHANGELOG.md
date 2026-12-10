@@ -1,3 +1,9 @@
+## V22.99 – Systemprüfung und konsistente Versionsanzeige
+
+- Standard-Markenuntertitel mit alter Versionsnummer aus der Render-Umgebung wird beim API-Abruf auf die aktuelle Version aktualisiert; ausdrücklich abweichender Untertitel bleibt erhalten. Keine Änderung der Render-Variablen oder der Blueprint-Dateien erforderlich. App- und PWA-Version auf 22.99 aktualisiert.
+- Lokale Regression auf dem finalen Stand: 159 Python-Tests und 47 Subtests erfolgreich, zwei bekannte Pillow-Deprecation-Warnungen; 9/9 Node-Testdateien erfolgreich. Zusätzlich 46 bestandene integrierte Prüfbedingungen mit FastAPI TestClient, zwei real angelegten Testkonten, SQLite und echten PNG-Dateien: Anmeldung, geschlossene Registrierung, verpflichtender Tarifzugang, befristete und widerrufene Prüferzugänge, Kundenisolation, Inhaberdiagnostik, signierte Medienlinks, Planung, Abmeldung und erneuter ASGI-Lifespan mit denselben Dateien und derselben Datenbank. Unterbrochener Auftrag wird auf needs_review gesetzt, keine automatische Wiederholung im Test, pausierte Cloud-Automatik bleibt aus. Externe Veröffentlichung und Wartungsaufrufe wurden im Integrationstest ersetzt; kein Live-Provider-Aufruf.
+- Docker, TLS, Datenbankverbindung, Schema, Tarife und Medienverarbeitung unverändert. Kein echter Container-Build, Neon-Test, Render-Lasttest oder Production-Review. V22.98 ist bestätigte Code-Rückfallversion. Testdateien bleiben außerhalb des Deployment-ZIP.
+
 ## V22.98 – Transaktionssichere Sofortplanung und reaktionsfähiger Scheduler
 
 - Reproduzierter Fehler: „Jetzt veröffentlichen“ legte zuerst Aufträge mit einem provisorischen Termin an und änderte diesen in einer zweiten Transaktion. Bei einem Fehler in der zweiten Transaktion blieben bereits gespeicherte Aufträge mit dem provisorischen Termin zurück. Jetzt werden alle Zielaufträge direkt mit einem gemeinsamen aktuellen UTC-Termin in derselben Transaktion gespeichert; reguläre Terminplanung und Validierungen bleiben erhalten.
