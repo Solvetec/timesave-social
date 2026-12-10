@@ -1,3 +1,9 @@
+## V22.62 – Kundentrennung
+
+- Medien- und Kontozugriffe verlangen explizite Kundenkennung; leere Kennungen werden abgelehnt.
+- Signierte öffentliche Medienlinks behalten einen separaten Zugriff nach Signaturprüfung.
+- Docker, TLS, Datenbanktreiber und Schema unverändert.
+
 ## V22.61 – Non-Root HOME und TLS
 
 - Eigenes Home-Verzeichnis und explizite HOME/USER/LOGNAME-Umgebung beim Start. Keine Aenderung der PostgreSQL-Parameter oder TLS-Einstellungen.
