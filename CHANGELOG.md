@@ -1,3 +1,8 @@
+## V23.07 – Videoimport und Ressourcen
+- Gemeinsamer FFmpeg-Skalierungsfilter für Hoch-, Quer- und Quadratformat. WebM/MOV-Konvertierung auf maximal 1080p (lange Kante 1920) und 30 fps begrenzt; automatische MP4-Kompression nutzt passende Orientierung und höchstens 30 fps ohne erzwungenes Hochrechnen niedriger Bildraten. Studioformat-Pfad unverändert.
+- Konvertierung wählt erste Video- und optional erste Audiospur. Timeout liefert verständlichen HTTP-408-Fehler. Redundanten Import entfernt; keine aktiven Dateien gelöscht.
+- Fünf echte FFmpeg-Testfälle, neun bestehende OAuth-Tests und drei Node-Tests bestanden. Keine Tarif-, Schema- oder ENV-Änderungen. Render- und Geräteprüfung ausstehend.
+
 ## V23.06 – Medienvorschau und Kamera
 - Vorschau-Tickets für Composer an aktuelle Sitzung gebunden; alte Antworten nach Konto-/Medienwechsel ignoriert.
 - Sitzungswechsel beendet Medienanfragen, Video-/Bildvorschauen, Musik, Analyse, Seek-Aufträge und Kamera; lokale Vorschau-URLs werden freigegeben.

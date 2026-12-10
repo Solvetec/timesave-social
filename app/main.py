@@ -3248,7 +3248,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.06',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.07',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -4831,17 +4831,15 @@ def _compress_import_video(source: Path, destination: Path, limit: int = MAX_VID
     bitrate = min(kbps, 14_000)
     for attempt in range(3):
         destination.unlink(missing_ok=True)
-        width_cap = 720 if bitrate < 3000 else 1080
-        height_cap = 1280 if bitrate < 3000 else 1920
-        vf = (f"scale=w='min(iw,{width_cap})':h='min(ih,{height_cap})':"
-              'force_original_aspect_ratio=decrease:force_divisible_by=2,'
-              'fps=30,setsar=1')
+        vf = import_scale_filter(720, 1280) if bitrate < 3000 else import_scale_filter()
+        vf += ',setsar=1'
         if preserve_studio_format:
             vf = 'setsar=1'  # retain studio canvas and original frame rate
         cmd = [ffmpeg, '-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
                *_ffmpeg_filter_args(), *_ffmpeg_thread_args(),
                '-i', str(source), '-map', '0:v:0', '-map', '0:a:0?',
-               '-vf', vf, '-c:v', 'libx264', *_ffmpeg_thread_args(), '-preset', 'veryfast',
+               '-vf', vf, *([] if preserve_studio_format else ['-fpsmax', '30']),
+               '-c:v', 'libx264', *_ffmpeg_thread_args(), '-preset', 'veryfast',
                '-b:v', f'{bitrate}k', '-maxrate', f'{int(bitrate * 1.2)}k',
                '-bufsize', f'{bitrate * 2}k', '-pix_fmt', 'yuv420p',
                '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart',
@@ -4900,7 +4898,8 @@ def _prepare_import_image(staged: Path, mime: str) -> Path:
         raise HTTPException(400, 'Beschädigte oder ungültige Bilddatei') from None
 
 
-from app.resource_limits import ImportAdmission, require_media_disk_space, write_media_block
+from app.resource_limits import require_media_disk_space, write_media_block
+from app.video_format import import_scale_filter
 _import_admission = ImportAdmission(2 if CLOUD_MODE else 4)
 
 async def require_import_slot(user: dict = Depends(require_core)):
@@ -4963,12 +4962,16 @@ async def upload_media(file: UploadFile = File(...),
             cmd = [
                 exe, '-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
                 *_ffmpeg_filter_args(), *_ffmpeg_thread_args(), '-i', str(staged),
-                '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p',
+                '-map', '0:v:0', '-map', '0:a:0?',
+                '-vf', import_scale_filter() + ',format=yuv420p', '-fpsmax', '30',
                 '-c:v', 'libx264', *_ffmpeg_thread_args(), '-preset', 'veryfast', '-crf', '23',
                 '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart',
                 str(mp4_path)
             ]
-            res = await asyncio.to_thread(_run_ffmpeg, cmd, timeout=240, capture_output=True, text=True)
+            try:
+                res = await asyncio.to_thread(_run_ffmpeg, cmd, timeout=240, capture_output=True, text=True)
+            except subprocess.TimeoutExpired:
+                raise HTTPException(408, 'Video-Umwandlung dauerte zu lange. Bitte Aufnahme kürzen.') from None
             if res.returncode != 0 or not mp4_path.is_file() or mp4_path.stat().st_size == 0:
                 raise HTTPException(400, 'Kamera-Video konnte nicht in MP4 umgewandelt werden.')
             staged = mp4_path
@@ -6528,11 +6531,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.06'
+        subtitle = 'BY SOLVETEC · V23.07'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.06',
+        'version': '23.07',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7339,11 +7342,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.06">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.07">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.06" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.07" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 

@@ -37,3 +37,8 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - Auf Android, iOS und Desktop: Aufnahme starten, App in den Hintergrund legen, zurückkehren, Vorschau prüfen und speichern. Kamera-/Mikrofonfreigabe nach Abmeldung und Unterbrechung kontrollieren. Hardware-Trennung während Aufnahme testen.
 - Videoeditor und Composer: Medium wechseln, schnell vorspulen, abmelden und erneut anmelden; Hintergrundmusik, Bild-/Videoformat und Export prüfen. Keine neuen Provider-Berechtigungen.
 - Lokale Tests: `node --test tests/test_media_preview.cjs` zusätzlich zur Python-Suite. Reale Geräte und Plattformprüfungen stehen aus.
+
+## V23.07 – Importformate und Ressourcen
+- Hoch-, Quer- und Quadratformat beim WebM/MOV-Import und bei automatischer MP4-Kompression prüfen; keine erzwungene Hochskalierung und maximal 30 fps in diesen Pfaden. Studio-Exporte mit explizitem Format behalten ihre bisherige Behandlung.
+- Kurze und lange Clips inklusive Audio auf tatsächlichen Geräten prüfen; Ergebnis vor Veröffentlichung mit Vorschau vergleichen. Timeout bei Konvertierung führt zu HTTP 408, nicht zu einem allgemeinen Serverfehler.
+- Lokale echte FFmpeg-Testencodes: `python -m unittest discover -s tests -v`. Render-RAM und echte Provider-Uploads separat prüfen.
