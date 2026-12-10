@@ -11,6 +11,7 @@ import os
 import queue
 import re
 import sqlite3
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -24,6 +25,7 @@ if DATABASE_URL and not DATABASE_URL.startswith('postgresql://'):
 
 DB_BACKEND = 'postgres' if DATABASE_URL.startswith('postgresql://') else 'sqlite'
 
+_PG_IDLE_MAX_SECONDS = 120
 _PG_POOL: queue.LifoQueue | None = queue.LifoQueue(maxsize=8) if DB_BACKEND == 'postgres' else None
 
 
@@ -223,11 +225,14 @@ def _borrow_pg_conn():
     if _PG_POOL is not None:
         while True:
             try:
-                conn = _PG_POOL.get_nowait()
+                conn, returned_at = _PG_POOL.get_nowait()
             except queue.Empty:
                 break
             try:
                 if getattr(conn, 'closed', False):
+                    continue
+                if time.monotonic() - returned_at >= _PG_IDLE_MAX_SECONDS or getattr(conn, 'broken', False):
+                    conn.close()
                     continue
                 with conn.cursor() as cur:
                     cur.execute('SELECT 1')
@@ -242,9 +247,9 @@ def _borrow_pg_conn():
 
 
 def _return_pg_conn(conn):
-    if _PG_POOL is not None and not getattr(conn, 'closed', False):
+    if _PG_POOL is not None and not getattr(conn, 'closed', False) and not getattr(conn, 'broken', False):
         try:
-            _PG_POOL.put_nowait(conn)
+            _PG_POOL.put_nowait((conn, time.monotonic()))
             return
         except queue.Full:
             pass

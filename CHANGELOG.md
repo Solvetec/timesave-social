@@ -1,3 +1,8 @@
+## V22.57 – Vorsichtige Datenbankoptimierung
+
+- PostgreSQL-Pool verwirft bei erneuter Ausleihe seit mindestens 120 Sekunden ungenutzte oder als defekt markierte Verbindungen. Defekte Verbindungen werden nicht erneut eingelagert.
+- Verbindungsadresse, psycopg-Verbindungsparameter, Dockerfile, Abhängigkeiten, Datenbankschema und Startlogik bleiben unverändert. Keine neuen Environment-Variablen.
+
 ## V22.56 – Ressourcen und Mehrbenutzerbetrieb
 
 - Videoarbeitsplatz bleibt bei Abbruch des wartenden Tasks bis zum Ende der laufenden Operation reserviert. Wiederholte Abbrüche geben den Platz nicht vorzeitig frei. Bereits abgeschlossene Ergebnisse bleiben erhalten.
