@@ -1,3 +1,10 @@
+## V22.93 – Datenbankeffizienz bei Statusabfragen und Medienreferenzen
+
+- TikTok- und Facebook-Bestätigungsabfragen nutzen den vorhandenen Ausdrucksindex mit einer direkt begrenzten Zeitspanne. Nie abgefragte Aufträge (NULL oder leer) bleiben enthalten; Zeitgrenzen, Sortierung, Limits, Statuszuordnungen und Wiederholungslogik bleiben erhalten.
+- Drei zusätzliche nicht eindeutige Indizes: kundenbezogene Auftragsabfrage beim Trennen einer Kontoverbindung, partielle Suche nach vorhandenen TikTok-Fotoreferenzen und Suche nach gemeinsam genutzten physischen Mediendateien. Keine bestehenden Indizes entfernt, keine Datenmigration oder Löschung.
+- Lokaler SQLite-Test mit 60.000 Aufträgen und 12.000 Medien: neun Abfragevergleiche vor/nach Änderung mit gleichen Ergebnissen, Nutzung der drei neuen Indizes und der Zeitgrenze im vorhandenen Bestätigungsindex nachgewiesen. Wiederholte Initialisierung und fünf Grenzwerte geprüft; Kontotrennung änderte genau die sechs erwarteten Aufträge. PostgreSQL-SQL-Übersetzung der Statusabfrage geprüft, keine echte Neon-Verbindung.
+- Docker, PostgreSQL-Verbindungslogik, TLS, Abhängigkeiten und Logo unverändert. Zusätzliche Indizes benötigen Speicher und können die erste Initialisierung verlängern. WhatsApp-Status bleibt offen.
+
 ## V22.92 – Mobile Tagesmappen und Schnellnavigation
 
 - Lange Dateinamen und Plattformbezeichnungen in den Tagesmappen umbrechen innerhalb ihrer Beitragskarte; keine horizontale Verbreiterung der Seite durch diese Inhalte. Mobile Datums-/Zeitraumfelder und Aktionsflächen sind responsiv angeordnet; Erledigt-Kontrollfelder und Schnellwechsel-Buttons mindestens 44 CSS-Pixel hoch. Vorschauen zeigen das vollständige Bild statt eines beschnittenen Ausschnitts.

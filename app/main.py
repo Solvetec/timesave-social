@@ -553,6 +553,11 @@ def init_db():
         db.execute("CREATE INDEX IF NOT EXISTS idx_jobs_confirmation_poll ON jobs(platform,COALESCE(last_poll_at,''),due_at,id) WHERE status='awaiting_confirmation'")
         db.execute('CREATE INDEX IF NOT EXISTS idx_jobs_owner_status ON jobs(owner_id,status)')
         db.execute('CREATE INDEX IF NOT EXISTS idx_jobs_media ON jobs(media_id)')
+        # Tenant-scoped disconnection and legacy photo-reference checks.
+        db.execute('CREATE INDEX IF NOT EXISTS idx_jobs_owner_connection_status ON jobs(owner_id,connection_id,status)')
+        db.execute("CREATE INDEX IF NOT EXISTS idx_jobs_owner_photo_refs ON jobs(owner_id) WHERE tiktok_photo_ids != '[]'")
+        # Shared physical files may be referenced by records in multiple workspaces.
+        db.execute('CREATE INDEX IF NOT EXISTS idx_media_filename ON media(filename)')
         db.execute('CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON user_sessions(expires_at)')
         db.execute('CREATE INDEX IF NOT EXISTS idx_oauth_expiry ON oauth_states(expires_at)')
         db.execute('CREATE INDEX IF NOT EXISTS idx_recovery_expiry ON password_recovery(expires_at)')
@@ -2303,8 +2308,10 @@ async def publish_tiktok(job,media,acc):
 
 async def poll_tiktok_pending():
     threshold=(datetime.now(timezone.utc)-timedelta(seconds=12)).isoformat()
+    # The cutoff is a nonempty ISO timestamp; COALESCE includes never-polled
+    # jobs and lets the existing confirmation index bound the date range.
     with dbconn() as db:
-        pending=[dict(r) for r in db.execute("SELECT * FROM jobs WHERE platform='tiktok' AND status='awaiting_confirmation' AND (COALESCE(last_poll_at,'')='' OR last_poll_at<?) ORDER BY COALESCE(last_poll_at,''),due_at,id LIMIT 40",(threshold,))]
+        pending=[dict(r) for r in db.execute("SELECT * FROM jobs WHERE platform='tiktok' AND status='awaiting_confirmation' AND COALESCE(last_poll_at,'')<? ORDER BY COALESCE(last_poll_at,''),due_at,id LIMIT 40",(threshold,))]
     for job in pending:
         try:
             if not job['publish_id'] or not job['connection_id']:
@@ -2339,7 +2346,7 @@ async def poll_facebook_video_pending():
     threshold=(datetime.now(timezone.utc)-timedelta(seconds=90)).isoformat()
     with dbconn() as db:
         pending=[dict(r) for r in db.execute(
-            "SELECT * FROM jobs WHERE platform='facebook' AND status='awaiting_confirmation' AND (COALESCE(last_poll_at,'')='' OR last_poll_at<?) ORDER BY COALESCE(last_poll_at,''),due_at,id LIMIT 30",(threshold,))]
+            "SELECT * FROM jobs WHERE platform='facebook' AND status='awaiting_confirmation' AND COALESCE(last_poll_at,'')<? ORDER BY COALESCE(last_poll_at,''),due_at,id LIMIT 30",(threshold,))]
     for job in pending:
         status='awaiting_confirmation'
         message='Meta verarbeitet das Video.'
@@ -3174,7 +3181,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V22.92',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V22.93',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -6445,8 +6452,8 @@ def branding():
         has_users = db.execute('SELECT COUNT(*) FROM users').fetchone()[0] > 0
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
-        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.92').strip()[:64],
-        'version': '22.92',
+        'brand_subtitle': (_ts_env('BRAND_SUBTITLE') or 'BY SOLVETEC · V22.93').strip()[:64],
+        'version': '22.93',
         'db_backend': DB_BACKEND,
         'multi_user': True,
         'has_users': has_users,
@@ -7170,11 +7177,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.92">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=22.93">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.92" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=22.93" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 
