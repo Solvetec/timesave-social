@@ -1,3 +1,8 @@
+## V22.77 – Datenbankeffizienz
+
+- Drei additive, nicht eindeutige Indizes für kundenbezogene Auftragslisten, Plattformkonten und Serienabfragen.
+- Bestehende Indizes, Abfragen, Datenbankverbindung und Docker unverändert. Indexaufbau erfolgt beim Start; bei großen Tabellen kann dies länger dauern.
+
 ## V22.76 – Kundentrennung bei Kontotrennung
 
 - Beide Statusänderungen beim Trennen eines Plattformkontos verlangen eine explizite Kundenkennung und filtern nach owner_id. Auch abhängige Telegram-Story-Konten werden so behandelt.
