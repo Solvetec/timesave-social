@@ -80,7 +80,7 @@ function v175RenderSelectedDay() {
     `<div class="v17-flex"><strong>${esc(item.time)} · ${esc(item.filename)}</strong><span class="pill">${esc(item.platforms.join(', '))}</span></div>` +
     (item.caption ? `<p class="v175-card-caption">${esc(item.caption)}</p>` : '') +
     `<div class="v175-card-actions">` +
-    `<button type="button" data-sk-share="whatsapp" data-sk-media="${esc(item.media_id)}" data-sk-cap="${esc(item.caption)}">💚 Teilen-Dialog</button>` +
+    `<button type="button" data-sk-share="whatsapp" data-sk-media="${esc(item.media_id)}" data-sk-cap="${esc(item.caption)}">💚 Status vorbereiten</button>` +
     `<button type="button" class="outline" data-sk-share="tiktok" data-sk-media="${esc(item.media_id)}" data-sk-cap="${esc(item.caption)}">🎵 TikTok-Story teilen</button>` +
     (item.caption ? `<button type="button" class="outline" data-sk-copy="${esc(item.caption)}">📋 Text kopieren</button>` : '') +
     `</div>` +

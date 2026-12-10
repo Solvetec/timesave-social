@@ -223,6 +223,7 @@ login = async function() {
 
 const v18PrevLogout = v1725Logout;
 v1725Logout = async function() {
+  if (typeof v178Close === 'function') v178Close();
   if (auth) {
     try { await fetch('/api/auth/logout', { method: 'POST', headers: { 'X-Admin-Token': auth } }); } catch {}
   }

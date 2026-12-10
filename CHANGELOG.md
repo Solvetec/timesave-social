@@ -1,3 +1,7 @@
+## V22.83 – WhatsApp-Status
+
+- Einheitlicher Datei-Teilen-Dialog für Tagesmappen, Status-Erinnerungen und optimierte Clips. Kein Text-only-Fallback. Datei vor dem Teilen laden; WhatsApp öffnen und Datei speichern als alternative Schritte. Status-Ziel bleibt manuell in WhatsApp auszuwählen.
+
 ## V22.82 – Planung und Veröffentlichungsarchiv
 
 - Responsive Archivkarten, echte Veröffentlichungszeit sofern vorhanden, aufklappbare Details, Trefferzahl, Filterreset und 30 Einträge pro Anzeigeschritt. Keine Änderungen an Veröffentlichung oder Infrastruktur.

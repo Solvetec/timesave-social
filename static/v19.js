@@ -477,7 +477,7 @@
         <div class="v19-row">
           <a class="button outline" href="${downloadUrl}" download>⬇ Herunterladen</a>
           <button type="button" class="outline v19-qr-btn">📱 QR fürs Handy</button>
-          <button type="button" class="outline v19-share-btn">↗ Direkt teilen</button>
+          <button type="button" class="outline v19-share-btn">💚 Status vorbereiten</button>
         </div>
         <div class="v19-qr-box" hidden></div>
       `;
@@ -493,26 +493,8 @@
       });
 
       const shareBtn = el.querySelector('.v19-share-btn');
-      shareBtn.addEventListener('click', async () => {
-        if (!navigator.share) {
-          v19Notify('Direkt-Teilen ist vor allem am Smartphone-Browser verfügbar – nutze am PC den QR-Code oder Download.');
-          return;
-        }
-        try {
-          const resp = await fetch(downloadUrl);
-          const blob = await resp.blob();
-          const file = new File([blob], c.name, { type: 'video/mp4' });
-          const text = (byId('v19WaCaption')?.value || '').trim();
-          if (navigator.canShare && navigator.canShare({ files: [file] })) {
-            await navigator.share({ files: [file], title: c.name, text });
-          } else {
-            await navigator.share({ title: c.name, text });
-          }
-        } catch (e) {
-          if (e && e.name !== 'AbortError') {
-            v19Notify('Teilen abgebrochen oder nicht unterstützt – bitte Datei herunterladen.');
-          }
-        }
+      shareBtn.addEventListener('click', () => {
+        v178OpenShare(c.id, 'whatsapp', (byId('v19WaCaption')?.value || '').trim());
       });
 
       box.appendChild(el);

@@ -33,9 +33,11 @@ function v13RenderWaQueue() {
     const done = j.status === 'published_manual';
     return `<div class="v13-wa-row"><div><strong>${esc(j.original_name)}</strong><br><small>${new Date(j.due_at).toLocaleString('de-DE')} · ${esc(j.platform === 'whatsapp' ? 'WhatsApp-Status' : 'WhatsApp-Kanal')}</small></div>` +
       `<div class="row"><button type="button" class="outline tiny" onclick="downloadMedia('${esc(j.media_id)}')">⬇ Datei</button>` +
+      (j.platform === 'whatsapp' && !done ? `<button type="button" class="tiny" data-wa-status="${esc(j.media_id)}" data-wa-caption="${esc(j.caption || '')}">💚 Status vorbereiten</button>` : '') +
       (done ? '<span class="pill green">Erledigt ✓</span>' : `<button type="button" class="tiny" onclick="jobAction('${esc(j.id)}','mark-published')">Als erledigt abhaken ✓</button>`) +
       `</div></div>`;
   }).join('');
+  list.querySelectorAll('[data-wa-status]').forEach(b=>b.addEventListener('click',()=>v178OpenShare(b.dataset.waStatus,'whatsapp',b.dataset.waCaption)));
 }
 
 $('v13WaSave')?.addEventListener('click', v13SaveWaPrefs);

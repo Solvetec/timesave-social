@@ -1,8 +1,8 @@
 /* Native story sharing: one cancellable preparation and a local media preview. */
 'use strict';
-let v178PreparedFile=null,v178PreparedCaption='',v178PreparedMediaId='',v178ThumbUrl='',v178Request=null;
+let v178PreparedFile=null,v178PreparedCaption='',v178PreparedMediaId='',v178ThumbUrl='',v178Request=null,v178DestinationMode='',v178Session='';
 function v178Clear(){
-  v178Request?.abort();v178Request=null;v178PreparedFile=null;v178PreparedMediaId='';v178PreparedCaption='';
+  v178Request?.abort();v178Request=null;v178PreparedFile=null;v178PreparedMediaId='';v178PreparedCaption='';v178DestinationMode='';v178Session='';
   const video=$('v178Video'),image=$('v178Preview');video.pause();video.removeAttribute('src');video.load();video.hidden=true;image.removeAttribute('src');image.hidden=true;
   if(v178ThumbUrl)URL.revokeObjectURL(v178ThumbUrl);v178ThumbUrl='';
 }
@@ -10,7 +10,10 @@ function v178Close(){if($('v178Dialog')?.open)$('v178Dialog').close();v178Clear(
 async function v178OpenShare(mediaId,destination,caption=''){
   const dialog=$('v178Dialog');if(!dialog)return;v178Clear();
   const item=media.find(m=>m.id===mediaId),request=new AbortController();v178Request=request;
-  v178PreparedMediaId=mediaId;v178PreparedCaption=caption||'';
+  v178PreparedMediaId=mediaId;v178PreparedCaption=caption||'';v178DestinationMode=destination;v178Session=auth;
+  const wa=destination!=='tiktok';
+  $('v178WaOpen').hidden=!wa;
+  $('v178Help').textContent=wa?'Im Systemmenü WhatsApp auswählen, danach Mein Status (nicht einen Kontakt). Falls Mein Status fehlt: Datei speichern, WhatsApp öffnen und unter Aktuelles → Mein Status auswählen.':'Im Systemmenü TikTok auswählen und dort als Story veröffentlichen.';
   $('v178Destination').textContent=destination==='tiktok'?'TikTok-Story teilen':'WhatsApp-Status teilen';
   $('v178Name').textContent=item?.original_name||mediaId;
   $('v178Status').textContent='Datei wird vorbereitet …';
@@ -20,24 +23,26 @@ async function v178OpenShare(mediaId,destination,caption=''){
   try{
     const resp=await fetch('/api/media/'+encodeURIComponent(mediaId),{headers:{'X-Admin-Token':auth},signal:request.signal});
     if(!resp.ok)throw Error('Mediendatei konnte nicht geladen werden.');
-    const blob=await resp.blob();if(request.signal.aborted||v178Request!==request)return;
+    const blob=await resp.blob();if(request.signal.aborted||v178Request!==request||auth!==v178Session)return;
     const mime=item?.mime||blob.type;
     const file=new File([blob],item?.original_name||('story.'+(mime==='video/mp4'?'mp4':'jpg')),{type:mime});
     v178PreparedFile=file;v178ThumbUrl=URL.createObjectURL(file);
     const preview=$(mime.startsWith('video/')?'v178Video':'v178Preview');preview.src=v178ThumbUrl;preview.hidden=false;
     let supported=false;try{supported=!!(navigator.share&&navigator.canShare?.({files:[file]}));}catch{}
-    share.disabled=!supported;share.textContent=supported?'Jetzt teilen':'Direktes Teilen nicht verfügbar';$('v178Save').disabled=false;
-    $('v178Status').textContent=supported?'Datei bereit. Wähle im Teilen-Menü die gewünschte App.':'Datei bereit. Speichere sie und öffne sie in der gewünschten App.';
+    share.disabled=!supported;share.textContent=supported?(wa?'💚 Status-Datei teilen':'Jetzt teilen'):'Datei-Teilen nicht verfügbar';$('v178Save').disabled=false;
+    $('v178Status').textContent=supported?(wa?'Datei bereit. WhatsApp → Mein Status auswählen.':'Datei bereit. Wähle TikTok im Teilen-Menü.'):(wa?'Datei bereit. Speichern und in WhatsApp unter Aktuelles → Mein Status auswählen.':'Datei bereit. Speichere sie und öffne TikTok.');
   }catch(e){if(!request.signal.aborted){$('v178Status').textContent='Datei konnte nicht vorbereitet werden: '+e.message;$('v178Save').disabled=false;}}
 }
 $('v178Dialog')?.addEventListener('close',()=>{if(!$('v178Dialog').open)v178Clear();});
 $('v178Close')?.addEventListener('click',v178Close);
-$('v178Save')?.addEventListener('click',()=>{if(v178PreparedFile&&v178ThumbUrl){const a=document.createElement('a');a.href=v178ThumbUrl;a.download=v178PreparedFile.name;a.click();}else if(v178PreparedMediaId)downloadMedia(v178PreparedMediaId);});
-$('v178Copy')?.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(v178PreparedCaption);toast('Begleittext kopiert.');}catch{toast('Begleittext konnte nicht kopiert werden.',true);}});
+$('v178Save')?.addEventListener('click',()=>{if(auth!==v178Session)return;if(v178PreparedFile&&v178ThumbUrl){const a=document.createElement('a');a.href=v178ThumbUrl;a.download=v178PreparedFile.name;a.click();}else if(v178PreparedMediaId)downloadMedia(v178PreparedMediaId);});
+$('v178Copy')?.addEventListener('click',async()=>{if(auth!==v178Session)return;try{await navigator.clipboard.writeText(v178PreparedCaption);toast('Begleittext kopiert.');}catch{toast('Begleittext konnte nicht kopiert werden.',true);}});
 $('v178ShareNow')?.addEventListener('click',async()=>{
-  if(!v178PreparedFile||!navigator.share)return;
+  if(!v178PreparedFile||!navigator.share||auth!==v178Session)return;
   const request=v178Request,button=$('v178ShareNow');button.disabled=true;$('v178Video').pause();
-  try{await navigator.share({files:[v178PreparedFile]});toast('Datei an das Teilen-Menü übergeben.');}
-  catch(e){if(e.name!=='AbortError')toast('Teilen fehlgeschlagen: '+e.message,true);}
+  try{await navigator.share({files:[v178PreparedFile]});if(request===v178Request&&auth===v178Session){$('v178Status').textContent='Datei übergeben. Erst nach Veröffentlichung in der Ziel-App als erledigt markieren.';toast('Datei übergeben – Veröffentlichung noch nicht bestätigt.');}}
+  catch(e){if(request===v178Request&&auth===v178Session){$('v178Status').textContent=e.name==='AbortError'?'Teilen abgebrochen. Du kannst es erneut versuchen.':'Datei-Teilen fehlgeschlagen. Bitte Datei speichern und in der Ziel-App auswählen.';}}
   finally{if(request===v178Request)button.disabled=false;}
 });
+
+$('v178WaOpen')?.addEventListener('click',()=>{if(auth!==v178Session)return;const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);if(mobile)location.href='whatsapp://';else window.open('https://web.whatsapp.com/','_blank','noopener,noreferrer');});
