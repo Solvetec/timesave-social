@@ -13,7 +13,7 @@ UPLOAD_PATHS = {'/api/media', '/api/tiktok/photos/import', '/api/cloud/migrate'}
 def body_limit(path):
     return {'/api/media': 1024 * MIB + 16 * MIB,
             '/api/tiktok/photos/import': 16 * MIB,
-            '/api/cloud/migrate': 2 * 1024 * MIB}.get(path, 10 * MIB)
+            '/api/cloud/migrate': 3 * 1024 * MIB + 16 * MIB}.get(path, 10 * MIB)
 
 
 class RequestLimits:
@@ -24,6 +24,8 @@ class RequestLimits:
         if scope['type'] != 'http':
             return await self.app(scope, receive, send)
         path = scope['path'].rstrip('/')
+        if path not in UPLOAD_PATHS or scope['method'] != 'POST':
+            return await self.app(scope, receive, send)
         headers = Headers(scope=scope)
         limit = body_limit(path)
         lengths = headers.getlist('content-length')

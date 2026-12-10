@@ -1,3 +1,9 @@
+## V22.55 – Upload-Schutz
+
+- Basis: erfolgreich deployte V22.54. Frühe Anmeldung, Tarifprüfung und separate Upload-Slots für Medien, TikTok-Fotos und Migration; tatsächliche Request-Größe wird auch ohne Content-Length begrenzt.
+- Migrationslimit des bestehenden Endpunkts (3 GiB) plus Multipart-Puffer erhalten. Andere API-Routen unverändert.
+- Dockerfile, Datenbankcode, Abhängigkeiten und Startlogik unverändert. Keine neuen Environment-Variablen.
+
 ## V22.54 – Sitzungsprüfung für wartende Videoaufträge
 
 - Basis: erfolgreich deployte V22.53. Nur erneute Sitzungs- und Tarifprüfung vor Videoverarbeitung aus V22.46 übernommen.
