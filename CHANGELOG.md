@@ -1,3 +1,8 @@
+## V22.58 – Schrittweise Docker-Härtung
+
+- Start mit setpriv --no-new-privs verhindert zusätzliche Privilegien durch exec. UID, Gruppen, Datenträgerrechte, Uvicorn-Parameter und PostgreSQL-Verbindungslogik bleiben unverändert. Kein Wechsel auf Nicht-root in diesem Schritt.
+- util-linux explizit installiert; keine neuen Environment-Variablen.
+
 ## V22.57 – Vorsichtige Datenbankoptimierung
 
 - PostgreSQL-Pool verwirft bei erneuter Ausleihe seit mindestens 120 Sekunden ungenutzte oder als defekt markierte Verbindungen. Defekte Verbindungen werden nicht erneut eingelagert.

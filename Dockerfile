@@ -16,6 +16,7 @@ RUN apt-get update \
         fonts-dejavu-core \
         ca-certificates \
         tzdata \
+        util-linux \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /var/data/timesave /tmp/timesave
 
@@ -32,4 +33,6 @@ EXPOSE 10000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD python -c "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"10000\")}/api/health', timeout=4)" || exit 1
 
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000} --workers 1 --proxy-headers --forwarded-allow-ips '*' --timeout-graceful-shutdown 30"]
+
+# Prevent privilege elevation without changing UID, disk ownership or network settings.
+CMD ["sh", "-c", "exec setpriv --no-new-privs uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000} --workers 1 --proxy-headers --forwarded-allow-ips '*' --timeout-graceful-shutdown 30"]
