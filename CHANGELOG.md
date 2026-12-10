@@ -1,3 +1,8 @@
+## V22.60 – Nicht-root Docker-Laufzeit
+
+- Uvicorn startet mit UID/GID 10001 und no-new-privs. Der Start migriert nur das dedizierte Datenverzeichnis (/var/data/timesave oder /tmp/timesave), ohne Symlinks zu folgen. Anwendungscode bleibt root-eigen. PostgreSQL-Parameter, Abhängigkeiten und Uvicorn-Optionen unverändert.
+- Eigentümerwechsel auf dem persistenten Datenträger bleibt bei Rollback bestehen. Vor Deployment Backup erstellen.
+
 ## V22.59 – Regressionsprüfung
 
 - Versionsstand für die Regression der stabilen V22.58; keine funktionalen Änderungen.

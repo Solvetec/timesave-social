@@ -18,7 +18,10 @@ RUN apt-get update \
         tzdata \
         util-linux \
     && rm -rf /var/lib/apt/lists/* \
-    && mkdir -p /var/data/timesave /tmp/timesave
+    && groupadd --system --gid 10001 appuser \
+    && useradd --system --uid 10001 --gid appuser --home /opt/timesave --shell /usr/sbin/nologin appuser \
+    && mkdir -p /var/data/timesave /tmp/timesave \
+    && chown 10001:10001 /var/data/timesave /tmp/timesave
 
 WORKDIR /opt/timesave
 
@@ -27,6 +30,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
 COPY static ./static
+COPY docker-entrypoint.sh /opt/timesave/docker-entrypoint.sh
+RUN chmod 0755 /opt/timesave/docker-entrypoint.sh
 
 EXPOSE 10000
 
@@ -34,5 +39,5 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD python -c "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"10000\")}/api/health', timeout=4)" || exit 1
 
 
-# Prevent privilege elevation without changing UID, disk ownership or network settings.
-CMD ["sh", "-c", "exec setpriv --no-new-privs uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000} --workers 1 --proxy-headers --forwarded-allow-ips '*' --timeout-graceful-shutdown 30"]
+# Migrate dedicated storage at startup, then run Uvicorn without root privileges.
+CMD ["sh", "-c", "exec /opt/timesave/docker-entrypoint.sh uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000} --workers 1 --proxy-headers --forwarded-allow-ips '*' --timeout-graceful-shutdown 30"]
