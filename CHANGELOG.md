@@ -1,3 +1,8 @@
+## V22.79 – Systemüberwachung
+
+- Nur für den Inhaber: Container-Speicherereignisse (cgroup v2), Messzeit und Warnungen bei RAM ab 85 %, registriertem OOM-Kill oder freiem Dateisystemspeicher bis 128 MiB.
+- Fehlende Messwerte bleiben unbekannt. Keine Hintergrundabfragen, keine dauerhafte Historie und keine automatische Intervention. Docker und Datenbank unverändert.
+
 ## V22.78 – Speicherplatzschutz beim Medienimport
 
 - Prüft freien Platz auf dem Medienvolume vor dem Staging und vor jedem 4-MiB-Schreibblock. 64 MiB bleiben als angestrebte Reserve.

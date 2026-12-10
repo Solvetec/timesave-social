@@ -47,6 +47,13 @@ async function v1714CloudRefresh() {
         statusBox.innerHTML += `<br><strong>Container-CPU (relativ zum Tariflimit):</strong> ${pct(resources.cpu_percent)}`;
         statusBox.innerHTML += `<br><strong>App-Prozess RAM:</strong> ${mib(resources.process_rss_bytes)}<br><small>Momentaufnahme bei Statusaktualisierung; CPU benötigt zwei Messungen im Abstand von mindestens einer Sekunde.</small>`;
       }
+      const events = resources?.memory_events;
+      if (events) {
+        const count = value => Number.isSafeInteger(value) && value >= 0 ? String(value) : 'nicht verfügbar';
+        statusBox.innerHTML += `<br><strong>Container-Speicherereignisse:</strong> Limit ${count(events.max)} · OOM ${count(events.oom)} · OOM-Kills ${count(events.oom_kill)}<br><small>Zähler des aktuellen cgroups; keine dauerhafte Historie.</small>`;
+      }
+      if (resources?.sampled_at) statusBox.innerHTML += `<br><small>Messzeit: ${esc(new Date(resources.sampled_at * 1000).toLocaleString())}</small>`;
+      for (const warning of (rt.resource_warnings || [])) statusBox.innerHTML += `<br><strong>⚠ ${esc(warning)}</strong>`;
       if (rt.storage_diagnostics) statusBox.innerHTML += `<br><strong>Freier Dateisystemspeicher:</strong> ${(rt.storage_diagnostics.free_bytes / 1073741824).toFixed(2)} GiB (keine Aussage zur Dauerhaftigkeit)`;
     }
     const toggle = $('v1718PublishingToggle');

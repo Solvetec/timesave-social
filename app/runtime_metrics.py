@@ -1,5 +1,4 @@
 """Best-effort Linux container metrics; never substitute host-wide usage."""
-import os
 import threading
 import time
 from pathlib import Path
@@ -22,6 +21,26 @@ def _number(value):
         return n if n >= 0 else None
     except (ValueError, TypeError):
         return None
+
+
+def memory_events():
+    """Container lifetime counters, not a history of application incidents."""
+    values = dict(line.split(None, 1) for line in _read('memory.events').splitlines()
+                  if len(line.split(None, 1)) == 2)
+    return {key: _number(values.get(key)) for key in ('high', 'max', 'oom', 'oom_kill')}
+
+
+def diagnostic_warnings(resources, storage):
+    warnings = []
+    memory = resources.get('memory_percent')
+    if memory is not None and memory >= 85:
+        warnings.append('Container-RAM mindestens 85 % ausgelastet.')
+    events = resources.get('memory_events') or {}
+    if (events.get('oom_kill') or 0) > 0:
+        warnings.append('OOM-Kill im aktuellen Container registriert; Render-Logs prüfen.')
+    if storage and storage['free_bytes'] <= 128 * 1024**2:
+        warnings.append('Dateisystem: höchstens 128 MiB frei; Medienimporte können scheitern.')
+    return warnings
 
 
 def snapshot():
@@ -60,4 +79,5 @@ def snapshot():
         return {'memory_bytes': current, 'memory_limit_bytes': limit,
                 'memory_percent': round(current / limit * 100, 1) if current is not None and limit else None,
                 'cpu_quota_cores': cores, 'cpu_percent': percent,
-                'process_rss_bytes': rss, 'sampled_at': int(time.time())}
+                'process_rss_bytes': rss, 'memory_events': memory_events(),
+                'sampled_at': int(time.time())}
