@@ -153,7 +153,7 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
 
     async def _register_bg_job(owner_id: str, start_msg: str) -> str:
         job_id = uuid.uuid4().hex
-        await asyncio.to_thread(deps['_video_queue'].register, job_id, owner_id, start_msg)
+        await deps['_video_queue'].register_async(job_id, owner_id, start_msg)
         return job_id
 
     def _update_job(job_id: str, **values: Any) -> None:

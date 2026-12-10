@@ -94,6 +94,40 @@ class VideoQueue:
                 self.journal.save(job, entry, new=True)
             self.jobs[job] = entry
 
+    def _abandon_registration(self, job, owner):
+        # No worker was scheduled: retire only the registration we just made.
+        with self.lock:
+            entry = self.jobs.get(job)
+            if not entry or entry['owner'] != owner or entry['status'] != 'queued':
+                return
+            entry.pop('_start_message', None)
+            entry.update(status='error', message='Videoauftrag vor dem Start unterbrochen.')
+            snapshot = dict(entry)
+        if self.journal:
+            try:
+                self.journal.save(job, snapshot)
+            except Exception:
+                log.warning('Unterbrochener Studio-Auftrag konnte nicht dauerhaft gespeichert werden')
+
+    async def register_async(self, job, owner, message):
+        """Retire successful registrations if the request is cancelled mid-write."""
+        registration = asyncio.create_task(asyncio.to_thread(self.register, job, owner, message))
+        try:
+            await asyncio.shield(registration)
+        except asyncio.CancelledError:
+            # Cancellation does not stop the database thread. Wait for its result;
+            # a failed/duplicate registration must not affect an existing job.
+            while not registration.done():
+                try:
+                    await asyncio.shield(registration)
+                except asyncio.CancelledError:
+                    continue
+                except Exception:
+                    break
+            if not registration.cancelled() and registration.exception() is None:
+                await _finish_before_release(lambda: asyncio.to_thread(self._abandon_registration, job, owner))
+            raise
+
     async def run(self, job, operation, authorize, *, propagate=False):
         try:
             async with self.slot:

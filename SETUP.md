@@ -1,3 +1,9 @@
+## V22.95 – Regression und Videoaufträge
+
+Keine neuen Umgebungsvariablen oder Änderungen an Docker, Neon, TLS, Abhängigkeiten oder Datenbankschema. Die verpflichtende Tarifprüfung bleibt aktiv. Bei einer tatsächlich abgebrochenen Anfrage während der Videoauftragsregistrierung kann ein bereits registrierter Auftrag als unterbrochen angezeigt werden. Danach kann ein neuer Auftrag mit neuer Exportkennung gestartet werden; bestehende Aufträge werden nicht automatisch wiederholt. Falls die Journal-Aktualisierung fehlschlägt, Render-Logs und Mediathek prüfen. Die bestehende Neustart-Wiederherstellung markiert offene Journalaufträge als unterbrochen. Der vorherige erfolgreich deployte Stand V22.94 bleibt die Code-Rückfallversion.
+
+Die historischen Regressionstests wurden lokal aktualisiert und separat vom Deployment ausgeführt: aktuelle Kontotabellen und verpflichtende Berechtigungsprüfung, verschachtelte FastAPI-Abhängigkeiten, isoliertes Videojournal und Browser-Simulationen. Die drei neuen Abbruchtests prüfen gezielt Registrierung, bestehende Aufträge und Freigabe der In-Memory-Kapazität bei einem Journalfehler. Weitere Live-Tests und die offenen Production-Anforderungen in V22.94 bleiben erforderlich.
+
 ## V22.94 – Production-Vorbereitung (keine Einreichung oder Freigabe)
 
 ### Lokaler Konfigurationscheck
