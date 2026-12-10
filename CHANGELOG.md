@@ -1,3 +1,8 @@
+## V22.71 – Sicherheits- und Belastungsprüfung
+
+- Lokale Tests mit frisch initialisierter SQLite-Datenbank: Kundentrennung, Sitzungswiderruf, befristeter Prüferzugang, acht konkurrierende Auftragsübernahmen und 16 konkurrierende Import-Anfragen.
+- API-Größenlimits und Video-Warteschlange erneut isoliert geprüft. Keine funktionalen Änderungen; Versions- und Cache-Kennungen aktualisiert. Keine Live-Lastmessung auf Render oder Neon.
+
 ## V22.70 – Wiederherstellung und Datenträgerpflege
 
 - Entfernt nach 48 Stunden ausschließlich erkannte temporäre Medienimporte und JPEG-Zwischendateien, die nach einem Abbruch zurückbleiben können. Frische Dateien, Symlinks, unbekannte Inhalte und Originalmedien bleiben unangetastet.
