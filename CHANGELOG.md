@@ -1,3 +1,9 @@
+## V22.88 – Automatische Kapazitätsüberwachung
+
+- Unabhängige Hintergrundmessung alle 60 Sekunden (zuzüglich Messdauer), maximal 60 Messungen pro Prozess im RAM; keine zusätzlichen Datenbankabfragen oder dauerhaften Dateien. Inhaberstatus zeigt Spitzenwerte, niedrigsten freien Speicher und letzte Messzeit. Fehlende Werte bleiben unbekannt.
+- Warnungen bei RAM ab 85 %, CPU ab 90 %, freiem Speicher bis 128 MiB und neu beobachteten OOM-Kills. Entwarnung erst bei RAM/CPU bis 75 % bzw. freiem Speicher ab 192 MiB. Zustandswechsel in Logs, keine automatische Tarifänderung oder Drosselung. Neustart setzt Verlauf zurück.
+- Docker, PostgreSQL, TLS, Abhängigkeiten und Veröffentlichung unverändert.
+
 ## V22.87 – Sicherheits- und Belastungsprüfung
 
 - Fehlende oder fremde Kontoverbindungen liefern in der API-Sammel-/Einzelprüfung, TikTok-Kontoinformation, Telegram-Story-Einrichtung und im optionalen Instagram-Reel-Test einheitlich HTTP 404 statt HTTP 500. Keine externen Anfragen für diese Fälle. Interne Publisher-Fehlerbehandlung bleibt erhalten.

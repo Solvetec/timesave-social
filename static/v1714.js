@@ -53,6 +53,17 @@ async function v1714CloudRefresh() {
         statusBox.innerHTML += `<br><strong>Container-Speicherereignisse:</strong> Limit ${count(events.max)} · OOM ${count(events.oom)} · OOM-Kills ${count(events.oom_kill)}<br><small>Zähler des aktuellen cgroups; keine dauerhafte Historie.</small>`;
       }
       if (resources?.sampled_at) statusBox.innerHTML += `<br><small>Messzeit: ${esc(new Date(resources.sampled_at * 1000).toLocaleString())}</small>`;
+      const capacity = rt.capacity_diagnostics;
+      if (capacity) {
+        const pct = value => Number.isFinite(value) ? value.toFixed(1) + ' %' : 'nicht verfügbar';
+        const free = Number.isFinite(capacity.minimum_free_bytes) ? (capacity.minimum_free_bytes / 1048576).toFixed(1) + ' MiB' : 'nicht verfügbar';
+        const labels = {memory: 'RAM', cpu: 'CPU', disk: 'Datenträger'};
+        const active = (capacity.active_warnings || []).map(key => labels[key] || 'Unbekannt');
+        statusBox.innerHTML += `<br><strong>Automatische Kapazitätsüberwachung:</strong> ${esc(capacity.sample_count)} / ${esc(capacity.sample_limit)} Messungen (alle ${esc(capacity.interval_seconds)} s)`;
+        statusBox.innerHTML += `<br>RAM-Spitze: ${esc(pct(capacity.peak_memory_percent))} · CPU-Spitze: ${esc(pct(capacity.peak_cpu_percent))} · geringster freier Speicher: ${esc(free)}`;
+        statusBox.innerHTML += `<br><small>Letzte automatische Messung: ${esc(capacity.last_sample_at ? new Date(capacity.last_sample_at * 1000).toLocaleString() : 'noch nicht erfolgt')} · Verlauf seit Prozessstart, maximal 60 Messungen; keine Dauerspeicherung.</small>`;
+        if (active.length) statusBox.innerHTML += `<br><strong>⚠ Kapazitätswarnung (letzter bekannter Zustand): ${esc(active.join(', '))}</strong>`;
+      }
       for (const warning of (rt.resource_warnings || [])) statusBox.innerHTML += `<br><strong>⚠ ${esc(warning)}</strong>`;
       if (rt.storage_diagnostics) statusBox.innerHTML += `<br><strong>Freier Dateisystemspeicher:</strong> ${(rt.storage_diagnostics.free_bytes / 1073741824).toFixed(2)} GiB (keine Aussage zur Dauerhaftigkeit)`;
     }

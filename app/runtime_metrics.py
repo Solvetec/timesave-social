@@ -6,6 +6,7 @@ from pathlib import Path
 CGROUP = Path('/sys/fs/cgroup')
 _lock = threading.Lock()
 _previous = None
+_automatic_previous = None
 
 
 def _read(name):
@@ -43,9 +44,10 @@ def diagnostic_warnings(resources, storage):
     return warnings
 
 
-def snapshot():
-    global _previous
+def snapshot(*, automatic=False):
+    global _previous, _automatic_previous
     with _lock:
+        previous = _automatic_previous if automatic else _previous
         current = _number(_read('memory.current'))
         limit = _number(_read('memory.max'))
         cpu = dict(line.split(None, 1) for line in _read('cpu.stat').splitlines() if len(line.split(None, 1)) == 2)
@@ -56,17 +58,21 @@ def snapshot():
         stamp = time.monotonic()
         percent = None
         if usage is not None:
-            if _previous is not None:
-                before, previous_stamp = _previous
+            if previous is not None:
+                before, previous_stamp = previous
                 elapsed = stamp - previous_stamp
                 if elapsed >= 1 and usage >= before and cores:
                     percent = round((usage - before) / (elapsed * 1_000_000 * cores) * 100, 1)
                 if elapsed >= 1 or usage < before:
-                    _previous = (usage, stamp)
+                    previous = (usage, stamp)
             else:
-                _previous = (usage, stamp)
+                previous = (usage, stamp)
         else:
-            _previous = None
+            previous = None
+        if automatic:
+            _automatic_previous = previous
+        else:
+            _previous = previous
         rss = None
         try:
             for line in Path('/proc/self/status').read_text().splitlines():
@@ -81,3 +87,96 @@ def snapshot():
                 'cpu_quota_cores': cores, 'cpu_percent': percent,
                 'process_rss_bytes': rss, 'memory_events': memory_events(),
                 'sampled_at': int(time.time())}
+
+
+# One sample per minute, in memory only. Never persist or query customer data.
+CAPACITY_INTERVAL = 60
+CAPACITY_SAMPLES = 60
+
+
+class CapacityMonitor:
+    def __init__(self, capacity=CAPACITY_SAMPLES):
+        from collections import deque
+        self._samples = deque(maxlen=capacity)
+        self._lock = threading.Lock()
+        self._active = set()
+        self._oom_kill = None
+
+    def record(self, resources, free_bytes):
+        """Record one sample and return state changes for fixed log messages."""
+        sample = {
+            'sampled_at': resources['sampled_at'],
+            'memory_percent': resources.get('memory_percent'),
+            'cpu_percent': resources.get('cpu_percent'),
+            'free_bytes': free_bytes,
+        }
+        transitions = []
+        with self._lock:
+            self._samples.append(sample)
+            # Hysteresis prevents repeated warnings around a threshold.
+            for key, value, high, recovered in (
+                ('memory', sample['memory_percent'], 85, 75),
+                ('cpu', sample['cpu_percent'], 90, 75),
+                ('disk', None if free_bytes is None else -free_bytes, -128 * 1024**2, -192 * 1024**2),
+            ):
+                if value is None:
+                    continue  # unknown is not a recovery
+                if key not in self._active and value >= high:
+                    self._active.add(key)
+                    transitions.append((True, key))
+                elif key in self._active and value <= recovered:
+                    self._active.remove(key)
+                    transitions.append((False, key))
+            oom = (resources.get('memory_events') or {}).get('oom_kill')
+            if oom is not None:
+                if oom > (self._oom_kill if self._oom_kill is not None else 0):
+                    transitions.append((True, 'oom_kill'))
+                self._oom_kill = oom
+        return transitions
+
+    def summary(self):
+        with self._lock:
+            samples = list(self._samples)
+            active = sorted(self._active)
+        def aggregate(key, fn):
+            values = [sample[key] for sample in samples if sample[key] is not None]
+            return fn(values) if values else None
+        return {
+            'sample_count': len(samples), 'sample_limit': self._samples.maxlen,
+            'interval_seconds': CAPACITY_INTERVAL,
+            'first_sample_at': samples[0]['sampled_at'] if samples else None,
+            'last_sample_at': samples[-1]['sampled_at'] if samples else None,
+            'peak_memory_percent': aggregate('memory_percent', max),
+            'peak_cpu_percent': aggregate('cpu_percent', max),
+            'minimum_free_bytes': aggregate('free_bytes', min),
+            'active_warnings': active,
+        }
+
+
+async def capacity_loop(monitor, data_dir, logger):
+    """Independent, best-effort sampler; never blocks startup on a measurement."""
+    import asyncio
+    import shutil
+    failed = False
+    while True:
+        try:
+            resources = await asyncio.to_thread(snapshot, automatic=True)
+            try:
+                disk = await asyncio.to_thread(shutil.disk_usage, data_dir)
+                free = disk.free
+            except OSError:
+                free = None
+            for warning, key in monitor.record(resources, free):
+                # Fixed messages only; do not log paths, URLs or exceptions.
+                if warning:
+                    logger.warning('TimeSave capacity: %s warning', key)
+                else:
+                    logger.info('TimeSave capacity: %s recovered', key)
+            if failed:
+                logger.info('TimeSave capacity: sampling recovered')
+            failed = False
+        except Exception:
+            if not failed:
+                logger.warning('TimeSave capacity: sampling failed')
+            failed = True
+        await asyncio.sleep(CAPACITY_INTERVAL)
