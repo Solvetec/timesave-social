@@ -49,6 +49,25 @@ class VideoJournal:
 from fastapi import HTTPException
 
 
+async def _finish_before_release(operation):
+    """Cancelling an await does not stop its encoder thread. Keep the slot."""
+    task = asyncio.ensure_future(operation())
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        while not task.done():
+            try:
+                await asyncio.shield(task)
+            except asyncio.CancelledError:
+                continue
+            except Exception:
+                break
+        if not task.cancelled():
+            # Retrieve any exception even if the original caller is gone.
+            task.exception()
+        raise
+
+
 class VideoQueue:
     def __init__(self, jobs, lock, capacity=8, journal=None):
         self.jobs, self.lock, self.capacity = jobs, lock, capacity
@@ -84,7 +103,7 @@ class VideoQueue:
                     entry.update(status='running', message=entry.pop('_start_message'))
                 if self.journal:
                     await asyncio.to_thread(self.journal.save, job, dict(entry))
-                await operation()
+                await _finish_before_release(operation)
         except HTTPException as exc:
             with self.lock:
                 self.jobs[job].update(status='error', message=str(exc.detail))
@@ -92,7 +111,8 @@ class VideoQueue:
                 raise
         except asyncio.CancelledError:
             with self.lock:
-                self.jobs[job].update(status='error', message='Videoauftrag wurde durch einen Serverstopp unterbrochen.')
+                if self.jobs[job]['status'] not in ('done', 'error'):
+                    self.jobs[job].update(status='error', message='Videoauftrag wurde unterbrochen.')
             raise
         except Exception:
             with self.lock:

@@ -1,3 +1,8 @@
+## V22.56 – Ressourcen und Mehrbenutzerbetrieb
+
+- Videoarbeitsplatz bleibt bei Abbruch des wartenden Tasks bis zum Ende der laufenden Operation reserviert. Wiederholte Abbrüche geben den Platz nicht vorzeitig frei. Bereits abgeschlossene Ergebnisse bleiben erhalten.
+- Dockerfile, Datenbankcode, Upload-Schutz, Abhängigkeiten und Grenzwerte unverändert. Keine neuen Environment-Variablen.
+
 ## V22.55 – Upload-Schutz
 
 - Basis: erfolgreich deployte V22.54. Frühe Anmeldung, Tarifprüfung und separate Upload-Slots für Medien, TikTok-Fotos und Migration; tatsächliche Request-Größe wird auch ohne Content-Length begrenzt.
