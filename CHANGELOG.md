@@ -1,3 +1,8 @@
+## V22.69 – Gemeinsame API-Kontenprüfung
+
+- Alle verknüpften API-Konten unabhängig vom Plattformfilter prüfen; zwei parallele Gruppen, gemeinsame Anbieter nacheinander. Einzelresultate und Fortschritt bleiben in der Übersicht sichtbar.
+- Bestehende autorisierte Einzelprüfungs-Endpunkte werden wiederverwendet; keine Infrastrukturänderungen.
+
 ## V22.68 – Fehlerresistenz im Veröffentlichungsdienst
 
 - Fehlgeschlagene Scheduler-Durchläufe erhalten pro Operation eine unabhängige Wartezeit von 12 bis 60 Sekunden. Erfolg setzt diese zurück; Abbruch wird weiterhin weitergereicht. Keine automatische Wiederholung einzelner unklarer Veröffentlichungen.
