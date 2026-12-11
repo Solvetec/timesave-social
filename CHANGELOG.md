@@ -1,3 +1,7 @@
+## V23.64 – Storage status efficiency
+
+- Derive media count from the owner-scoped filename snapshot; use a single non-following filesystem metadata probe per file. Preserve missing, empty, directory and symlink handling. No schema or billing changes.
+
 ## V23.63 – Scheduled YouTube metadata editing
 
 - Edit title and visibility for scheduled YouTube videos; preserve existing values when older clients omit fields. Validate metadata before saving; no schema or billing changes.

@@ -31,6 +31,36 @@ class OAuthSecurityTests(unittest.TestCase):
     def state(self):
         return m.new_oauth_state('google',user=self.user)
 
+    def test_storage_status_single_file_probe_and_owner_scope(self):
+        from pathlib import Path
+        from unittest.mock import patch
+        prefix = self.uid
+        names = [prefix + suffix for suffix in ('-valid', '-empty', '-missing', '-directory', '-link')]
+        paths = [m.MEDIA / name for name in names]
+        paths[0].write_bytes(b'12345')
+        paths[1].touch()
+        paths[3].mkdir()
+        paths[4].symlink_to(paths[0])
+        with m.dbconn() as db:
+            for name in names:
+                db.execute('INSERT INTO media(id,filename,original_name,mime,created_at,owner_id) VALUES(?,?,?,?,?,?)', (m.uuid.uuid4().hex,name,name,'image/png',m.now(),self.uid))
+        probes = []
+        original = Path.lstat
+        def tracked(path, *args, **kwargs):
+            if path in paths:
+                probes.append(path)
+            return original(path, *args, **kwargs)
+        try:
+            with patch.object(Path, 'lstat', tracked):
+                result = m.storage_status(self.user)
+            self.assertCountEqual(probes, paths)
+            self.assertEqual((result['media_count'], result['media_present'], result['missing_count'], result['media_bytes']), (5,1,4,5))
+        finally:
+            paths[4].unlink()
+            paths[3].rmdir()
+            paths[1].unlink()
+            paths[0].unlink()
+
     def test_youtube_metadata_limits(self):
         self.assertEqual(m.youtube_metadata('My title','Description','old.mp4'), {'title':'My title','description':'Description'})
         self.assertEqual(m.youtube_metadata('', '', 'legacy.mp4')['title'], 'legacy.mp4')

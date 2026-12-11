@@ -233,3 +233,5 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - V23.62: Verify camera upload and native picker during account switches, logout, and delayed editor navigation on real mobile devices. No upload replay or cancellation guarantee for requests already accepted by the server.
 
 - V23.63: Verify scheduled YouTube title/visibility edits in the live UI, including private/unlisted/public and automatic title fallback. Local database regression only; platform approval and real uploads not verified.
+
+- V23.64: Verify storage counts and missing-file warnings on Render; local test covers regular, empty, missing, directory and symlink entries. Live resource measurements pending.
