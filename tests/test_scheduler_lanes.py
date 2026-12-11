@@ -101,3 +101,27 @@ class SchedulerLaneTests(unittest.IsolatedAsyncioTestCase):
             with patch.object(m,'MIGRATION_ACTIVE',True):
                 await m._scheduler_maintenance_cycle({}, local=True)
             self.assertEqual((sessions.call_count, files.call_count, history.call_count), (1,1,1))
+
+    async def test_telegram_lane_does_not_block_other_providers(self):
+        entered = asyncio.Event()
+        progressed = asyncio.Event()
+        async def due(group, slots):
+            if group == 'telegram':
+                async with slots:
+                    entered.set()
+                    await asyncio.Event().wait()
+            elif group == 'other':
+                await entered.wait()
+                async with slots:
+                    progressed.set()
+        with patch.object(m,'CLOUD_MODE',False), patch.object(m,'MIGRATION_ACTIVE',False), patch.object(m,'_process_due_unlocked',due), patch.object(m,'poll_tiktok_pending',AsyncMock()), patch.object(m,'poll_facebook_video_pending',AsyncMock()), patch.object(m,'_scheduler_maintenance_cycle',AsyncMock()), patch.object(m,'_planning_background_cycle',AsyncMock()):
+            task = asyncio.create_task(m.scheduler_loop())
+            try:
+                await asyncio.wait_for(progressed.wait(),2)
+            finally:
+                task.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+        self.assertEqual(m._publication_group('telegram_story'),'telegram')
+        self.assertEqual(m._publication_group('telegram'),'telegram')
+        self.assertEqual(m._publication_group('youtube'),'other')

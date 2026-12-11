@@ -1,3 +1,7 @@
+## V23.78 – Independent Telegram publication lane
+
+- Separate Telegram posts and stories from other providers while retaining their shared sequential lane and the global two-dispatch limit per scheduler. Use consistent grouping for due-job scans and claim revalidation; add localized diagnostics and regression coverage.
+
 ## V23.77 – Independent local maintenance
 
 - Run local session, temporary file and studio history cleanup independently of provider token refresh, retaining existing retry intervals and migration guard.

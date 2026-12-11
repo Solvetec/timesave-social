@@ -207,6 +207,12 @@ _PROCESS_DUE_LOCK = asyncio.Lock()
 _PUBLISH_WAKE = asyncio.Event()
 _PUBLISH_LOOP = None
 _PUBLISH_LANE_WAKES = {}
+_PUBLICATION_GROUPS = ('instagram', 'tiktok', 'telegram', 'other')
+
+def _publication_group(platform):
+    if platform in ('telegram', 'telegram_story'):
+        return 'telegram'
+    return platform if platform in ('instagram', 'tiktok') else 'other'
 
 def _signal_publication_lanes():
     _PUBLISH_WAKE.set()
@@ -2875,11 +2881,11 @@ async def process_due():
     if CLOUD_MODE and (MIGRATION_ACTIVE or not cloud_publishing_enabled()):
         return
     async with _PROCESS_DUE_LOCK:
-        # Isolate slow Instagram and TikTok uploads from each other and other
+        # Isolate slow Instagram, TikTok and Telegram uploads from other
         # providers, while limiting resource use to two simultaneous dispatches.
         slots = asyncio.Semaphore(2)
         tasks = [asyncio.create_task(_process_due_unlocked(group, slots))
-                 for group in ('instagram', 'tiktok', 'other')]
+                 for group in _PUBLICATION_GROUPS]
         try:
             outcomes = await asyncio.gather(*tasks, return_exceptions=True)
             for outcome in outcomes:
@@ -2899,7 +2905,9 @@ def _due_job_ids(cutoff, group=None):
         params = (cutoff, cutoff)
         after = ''
         if group == 'other':
-            after += " AND platform NOT IN ('instagram','tiktok')"
+            after += " AND platform NOT IN ('instagram','tiktok','telegram','telegram_story')"
+        elif group == 'telegram':
+            after += " AND platform IN ('telegram','telegram_story')"
         elif group is not None:
             after += ' AND platform=?'
             params += (group,)
@@ -2965,7 +2973,7 @@ async def _process_due_unlocked(group=None, slots=None):
                 break
             with dbconn() as db:
                 jobrow=db.execute('SELECT * FROM jobs WHERE id=?',(ident,)).fetchone()
-                if not jobrow or jobrow['status']!='scheduled' or (group == 'other' and jobrow['platform'] in ('instagram','tiktok')) or (group not in (None,'other') and jobrow['platform'] != group):
+                if not jobrow or jobrow['status']!='scheduled' or (group is not None and _publication_group(jobrow['platform']) != group):
                     continue
                 previous=previous_story_status(db, jobrow)
                 if previous and previous['status'] not in ('published','published_manual'):
@@ -3261,7 +3269,7 @@ async def scheduler_loop():
 
     # Independent recurring passes: a slow upload must not delay the next scan
     # of another platform. Each lane has its own wake and error backoff.
-    _PUBLISH_LANE_WAKES.update({group: asyncio.Event() for group in ('instagram', 'tiktok', 'other')})
+    _PUBLISH_LANE_WAKES.update({group: asyncio.Event() for group in _PUBLICATION_GROUPS})
     def publication_lane(group):
         recovery = {}
         async def cycle():
@@ -3269,7 +3277,7 @@ async def scheduler_loop():
         return _scheduler_lane(f'publication_cycle_{group}', cycle, wake=_PUBLISH_LANE_WAKES[group])
 
     lanes = [
-        *(publication_lane(group) for group in ('instagram', 'tiktok', 'other')),
+        *(publication_lane(group) for group in _PUBLICATION_GROUPS),
         _scheduler_lane('tiktok_confirmation_cycle', lambda: _scheduler_publication_cycle(
             tiktok_recovery, (('poll_tiktok_pending', poll_tiktok_pending),))),
         _scheduler_lane('facebook_confirmation_cycle', lambda: _scheduler_publication_cycle(
@@ -3504,7 +3512,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.77',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.78',lifespan=lifespan)
 
 
 @app.exception_handler(RequestValidationError)
@@ -6868,11 +6876,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.77'
+        subtitle = 'BY SOLVETEC · V23.78'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.77',
+        'version': '23.78',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7803,11 +7811,11 @@ def _legal_shell(title: str, body_html: str, lang: str = "de") -> HTMLResponse:
     links = ' · '.join(f'<a href="{path}{suffix}">{label}</a>' for path, label in zip(paths, labels[1:]))
     return HTMLResponse(
         f'''<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.77">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.78">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.77" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.78" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
     )
 
 

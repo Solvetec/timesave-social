@@ -136,3 +136,21 @@ class LongRangeSchedulerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(sum(seen.values()),251)
         finally:
             with m.dbconn() as db: db.execute('DELETE FROM jobs WHERE owner_id=?',(owner,))
+
+class PublicationGroupTests(unittest.TestCase):
+    def test_due_groups_partition_jobs(self):
+        m.init_db()
+        platforms = ('telegram','telegram_story','instagram','tiktok','youtube','facebook','threads')
+        ids = {p: m.uuid.uuid4().hex for p in platforms}
+        try:
+            with m.dbconn() as db:
+                for p, ident in ids.items():
+                    db.execute('INSERT INTO jobs(id,media_id,platform,due_at,status,created_at,owner_id) VALUES(?,?,?,?,?,?,?)', (ident,ident,p,m.now(),'scheduled',m.now(),'partition-test'))
+            for group in m._PUBLICATION_GROUPS:
+                actual = set(m._due_job_ids(m.now(),group)) & set(ids.values())
+                expected = {ident for p,ident in ids.items() if m._publication_group(p)==group}
+                self.assertEqual(actual, expected)
+            self.assertEqual(set(m._due_job_ids(m.now())) & set(ids.values()),set(ids.values()))
+        finally:
+            with m.dbconn() as db:
+                for ident in ids.values(): db.execute('DELETE FROM jobs WHERE id=?',(ident,))
