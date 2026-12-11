@@ -1,3 +1,7 @@
+## V23.44 – Creative workspace localization
+
+- Localize the media picker, carousel and image controls; preserve filenames and option values. Browser verification still required.
+
 ## V23.43 – Customer management localization
 
 - Localize dynamic customer cards, invitation cards, account actions and recovery prompts.

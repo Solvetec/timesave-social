@@ -178,3 +178,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - [x] Automated catalog and placeholder checks.
 - [ ] Verify language switching with real owner sessions, desktop and mobile browsers.
 - [ ] Complete remaining dynamic translations before review.
+
+### V23.44
+- Verify English and German media picker, carousel and image controls in a real browser, including selection preservation and unchanged filenames.
