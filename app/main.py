@@ -2121,6 +2121,27 @@ async def publish_instagram(job, media, acc):
         return 'Instagram-'+mode+' #'+str(pub['id'])
 
 
+def _google_token_fields(data):
+    """Validate OAuth credentials before using or persisting them."""
+    token = data.get('access_token')
+    refresh = data.get('refresh_token', '')
+    lifetime = data.get('expires_in', 3600)
+    def valid(value):
+        return isinstance(value, str) and bool(value) and all(33 <= ord(c) <= 126 for c in value)
+    if not valid(token) or ('refresh_token' in data and not valid(refresh)):
+        raise RuntimeError('Google hat keine gültigen Zugangsdaten geliefert.')
+    try:
+        if isinstance(lifetime, bool) or not isinstance(lifetime, (int, str)):
+            raise ValueError()
+        lifetime = int(lifetime)
+        if lifetime <= 0:
+            raise ValueError()
+        expiry = (datetime.now(timezone.utc) + timedelta(seconds=lifetime)).isoformat()
+    except (ValueError, OverflowError):
+        raise RuntimeError('Google hat keine gültige Token-Laufzeit geliefert.') from None
+    return token, refresh, expiry
+
+
 async def refresh_google(acc):
     if not acc.get('refresh_enc'):
         token = decrypt(acc['access_enc'])
@@ -2137,17 +2158,10 @@ async def refresh_google(acc):
             'client_id':setting('google_client_id'),'client_secret':setting('google_client_secret'),
             'refresh_token':decrypt(acc['refresh_enc']),'grant_type':'refresh_token'})
     obj = require_ok(resp)
-    token=obj.get('access_token')
-    try:
-        lifetime=int(obj.get('expires_in',3600))
-    except (ValueError, TypeError):
-        lifetime=0
-    if not token or lifetime <= 0:
-        raise RuntimeError('Google hat keine gültige Token-Erneuerung geliefert.')
-    exp=(datetime.now(timezone.utc)+timedelta(seconds=lifetime)).isoformat()
+    token, new_refresh, exp = _google_token_fields(obj)
     with dbconn() as db:
-        changed=db.execute('UPDATE connections SET access_enc=?, expires_at=?,checked_at=?,status=? WHERE id=? AND access_enc=? AND refresh_enc=?',
-                   (encrypt(token),exp,now(),'connected',acc['id'],acc['access_enc'],acc['refresh_enc']))
+        changed=db.execute('UPDATE connections SET access_enc=?, refresh_enc=?, expires_at=?,checked_at=?,status=? WHERE id=? AND access_enc=? AND refresh_enc=?',
+                   (encrypt(token),encrypt(new_refresh) if new_refresh else acc['refresh_enc'],exp,now(),'connected',acc['id'],acc['access_enc'],acc['refresh_enc']))
         if not changed.rowcount:
             raise RuntimeError('Google-Verbindung wurde zwischenzeitlich geändert. Bitte erneut prüfen.')
     return token
@@ -3544,7 +3558,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V24.00',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V24.01',lifespan=lifespan)
 
 
 @app.exception_handler(RequestValidationError)
@@ -4635,15 +4649,15 @@ async def oauth_callback(provider:str,state:str='',code:str='',error:str=''):
                     'code':code,'client_id':setting('google_client_id'),
                     'client_secret':setting('google_client_secret'),'redirect_uri':oauth_session['redirect_uri'] or callback_url('google'),
                     'grant_type':'authorization_code'}))
+                token, refresh, exp = _google_token_fields(tok)
                 ch=require_ok(await client.get('https://www.googleapis.com/youtube/v3/channels',
-                    params={'part':'snippet','mine':'true'},headers={'Authorization':'Bearer '+tok['access_token']}))
+                    params={'part':'snippet','mine':'true'},headers={'Authorization':'Bearer '+token}))
             items=ch.get('items',[])
             if not items:
                 return callback_page(False,'Google verbunden, aber kein YouTube-Kanal gefunden.')
-            exp=(datetime.now(timezone.utc)+timedelta(seconds=tok.get('expires_in',3600))).isoformat()
             for item in items:
                 upsert_account('youtube',item.get('snippet',{}).get('title','YouTube-Kanal'),item['id'],
-                    tok['access_token'],tok.get('refresh_token',''),exp,owner_id=owner_id)
+                    token,refresh,exp,owner_id=owner_id)
             return callback_page(True,'YouTube-Kanal verbunden. Sichtbarkeit (privat, nicht gelistet oder öffentlich) wird bei jedem Veröffentlichungsauftrag ausgewählt.')
         if provider=='tiktok':
             form={'client_key':setting('tiktok_client_key'),'client_secret':setting('tiktok_client_secret'),
@@ -6948,11 +6962,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V24.00'
+        subtitle = 'BY SOLVETEC · V24.01'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '24.00',
+        'version': '24.01',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7892,11 +7906,11 @@ def _legal_shell(title: str, body_html: str, lang: str = "de") -> HTMLResponse:
     links = ' · '.join(f'<a href="{path}{suffix}">{label}</a>' for path, label in zip(paths, labels[1:]))
     return HTMLResponse(
         f'''<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=24.00">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=24.01">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=24.00" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=24.01" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
     )
 
 

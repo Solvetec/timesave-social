@@ -77,6 +77,39 @@ class OAuthSecurityTests(unittest.TestCase):
                 self.assertEqual(image.getpixel((16, 16)), (255, 255, 255))
             self.assertEqual(webp.read_bytes(), before)
 
+    def test_google_token_validation_and_rotation(self):
+        import asyncio
+        import httpx
+        from unittest.mock import patch, AsyncMock
+        valid = {'access_token': 'access-test', 'expires_in': '3600'}
+        self.assertEqual(m._google_token_fields(valid)[:2], ('access-test', ''))
+        for field, value in [('access_token', None), ('access_token', ['secret']),
+                             ('access_token', 'secret\nheader'), ('refresh_token', ''),
+                             ('refresh_token', 123), ('expires_in', True),
+                             ('expires_in', 0), ('expires_in', 1.5),
+                             ('expires_in', 'bad'), ('expires_in', 10**30)]:
+            with self.subTest(field=field, value=value):
+                with self.assertRaises(RuntimeError) as err:
+                    m._google_token_fields(dict(valid, **{field: value}))
+                self.assertNotIn('secret', str(err.exception))
+        ident = m.upsert_account('youtube', 'Test', self.uid, 'old-access', 'old-refresh',
+                                 m.now(), owner_id=self.uid)
+        for payload, expected in [(dict(valid, access_token=[]), None),
+                                  (dict(valid, refresh_token='rotated-refresh'), 'rotated-refresh'),
+                                  (valid, 'rotated-refresh')]:
+            acc = m.get_account(ident, self.uid)
+            with patch.object(m.httpx.AsyncClient, 'post', new_callable=AsyncMock) as post:
+                post.return_value = httpx.Response(200, json=payload)
+                if expected is None:
+                    with self.assertRaises(RuntimeError):
+                        asyncio.run(m.refresh_google(acc))
+                    self.assertEqual(m.get_account(ident, self.uid)['access_enc'], acc['access_enc'])
+                else:
+                    self.assertEqual(asyncio.run(m.refresh_google(acc)), 'access-test')
+                    self.assertEqual(m.decrypt(m.get_account(ident, self.uid)['refresh_enc']), expected)
+            with m.dbconn() as db:
+                db.execute('UPDATE connections SET expires_at=? WHERE id=?', (m.now(), ident))
+
     def test_tiktok_token_fields_validation(self):
         valid = {'access_token': 'access-test', 'refresh_token': 'refresh-test', 'expires_in': '7200'}
         token, refresh, expiry = m._tiktok_token_fields(valid)

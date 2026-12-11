@@ -327,3 +327,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 ### V24.00 – Offline cache isolation
 - Regression: only current public shell assets use offline fallback; API, OAuth, navigation and arbitrary assets bypass it.
 - Pending: live PWA update and offline checks on Android/iOS and Render.
+
+### V24.01 Google OAuth
+- Local regression: malformed credentials do not overwrite stored tokens; refresh rotation and omission handled. Live Google consent and refresh remain to be verified.
