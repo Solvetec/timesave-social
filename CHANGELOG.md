@@ -1451,3 +1451,6 @@ Persistente begrenzte Retry-Termine (1, 5, 15, 60, 120 Minuten), keine Wiederhol
 - Gemeinsame Definition für bestehende Facebook-Login-Berechtigungen und Betreiberdiagnose; keine Änderung der angeforderten Scopes.
 - Aufklappbare zweisprachige Prüfanleitung pro Berechtigung, klare Trennung von lokalem Code, Unified-Login-Konfiguration und externer Freigabe.
 - Regressionstest für Übereinstimmung von OAuth-Anfrage und Berechtigungsinventar; keine neue Datenbankmigration oder Umgebungsvariable.
+
+## V23.53
+- Separate optional YouTube title in composer, drafts, confirmation and persisted jobs; validate metadata before scheduling and sending. Existing scheduled jobs keep fallback titles. Added SQLite schema and metadata tests. English title labels added. No new files or environment variables.

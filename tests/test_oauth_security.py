@@ -31,6 +31,24 @@ class OAuthSecurityTests(unittest.TestCase):
     def state(self):
         return m.new_oauth_state('google',user=self.user)
 
+    def test_youtube_metadata_limits(self):
+        self.assertEqual(m.youtube_metadata('My title','Description','old.mp4'), {'title':'My title','description':'Description'})
+        self.assertEqual(m.youtube_metadata('', '', 'legacy.mp4')['title'], 'legacy.mp4')
+        self.assertEqual(m.youtube_metadata('', 'a'*120, 'old.mp4')['title'], 'a'*95)
+        self.assertEqual(len(m.youtube_metadata('Title','😀'*1250,'old.mp4')['description'].encode()),5000)
+        for title, caption in [('a'*101,''), ('<bad>',''), ('Title','😀'*1251), ('Title','<bad>')]:
+            with self.assertRaises(ValueError):
+                m.youtube_metadata(title, caption, 'old.mp4')
+
+    def test_youtube_title_draft_and_schema(self):
+        import json
+        raw, _ = m.validated_draft({'youtube_title':'My title'})
+        self.assertEqual(json.loads(raw)['youtube_title'],'My title')
+        with self.assertRaises(HTTPException):
+            m.validated_draft({'youtube_title':'x'*101})
+        with m.dbconn() as db:
+            db.execute('SELECT youtube_title FROM jobs LIMIT 1').fetchall()
+
     def test_meta_review_inventory_matches_oauth(self):
         from unittest.mock import patch
         from urllib.parse import urlsplit, parse_qs

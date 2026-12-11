@@ -1,5 +1,9 @@
 /* Presentation-only localization catalog. */
 window.tsMediaLanguage = {
+  "YouTube-Videotitel": "YouTube video title",
+  "Optional: Ohne Titel wird der Begleittext oder Dateiname verwendet.": "Optional: If no title is entered, the caption or filename is used.",
+  "YouTube: Der Titel muss 1 bis 100 Zeichen enthalten und darf keine spitzen Klammern enthalten.": "YouTube: The title must contain 1 to 100 characters and must not contain angle brackets.",
+  "YouTube: Die Beschreibung darf maximal 5000 UTF-8-Bytes und keine spitzen Klammern enthalten.": "YouTube: The description must not exceed 5,000 UTF-8 bytes or contain angle brackets.",
   "Deine Ideen.": "Your ideas.",
   "Deine Geschichten.": "Your stories.",
   "Bilder und Videos gestalten, deine Plattformen wählen und alles in einem klaren Ablauf veröffentlichen.": "Create images and videos, choose your platforms and publish in one streamlined workflow.",

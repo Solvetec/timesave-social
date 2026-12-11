@@ -694,6 +694,7 @@ function v17BuildPlanPayload() {
       tiktok_consent: !!tt,
       tiktok_aigc: !!tt && !!$('v17TikTokAigc')?.checked,
       youtube_privacy: $('v17YoutubePrivacy')?.value || 'private',
+      youtube_title: $('v23YoutubeTitle')?.value.trim() || '',
     },
   };
 }
@@ -708,9 +709,10 @@ function v17Review() {
         const file = media.find(m => m.id === t.media_id);
         const acc = accounts.find(a => a.id === t.connection_id);
         const caption = t.caption ?? built.payload.caption;
+        const ytTitle = t.provider === 'youtube' ? (built.payload.youtube_title || (caption.trim() || file?.original_name || '').trim().slice(0,95)) : '';
         const visibility = t.provider === 'youtube' ? built.payload.youtube_privacy : t.provider === 'tiktok' ? (built.payload.tiktok_post_mode === 'inbox' ? 'TikTok-Inbox' : built.payload.tiktok_privacy) : '';
         return `<div class="v17-review-row"><div><strong>${icon[t.provider] || ''} ${esc(providers[t.provider]?.name || t.provider)} · ${esc(t.format==='post'?tsMediaT('Beitrag','Post'):(fmtNames[t.format] || t.format))}</strong><br>` +
-          `<small>${esc(file?.original_name || t.media_id)}${acc ? ' · ' + esc(acc.label) : ''}</small>${visibility ? '<br><small>' + esc(tsMediaT('Sichtbarkeit: ','Visibility: ')) + esc(v17VisibilityLabel(visibility)) + '</small>' : ''}<p class="v23-review-caption">${esc(caption || tsMediaT('Kein Begleittext','No caption'))}</p>${t.media_ids?.length > 1 ? '<small>' + esc(t.media_ids.length) + tsMediaT(' Bilder · ',' images · ') + esc(t.media_ids.map(id => media.find(m => m.id === id)?.original_name || id).join(', ')) + '</small>' : ''}</div>` +
+          `<small>${esc(file?.original_name || t.media_id)}${acc ? ' · ' + esc(acc.label) : ''}</small>${visibility ? '<br><small>' + esc(tsMediaT('Sichtbarkeit: ','Visibility: ')) + esc(v17VisibilityLabel(visibility)) + '</small>' : ''}${ytTitle ? '<br><small>'+esc(tsMediaT('YouTube-Videotitel','YouTube video title'))+': '+esc(ytTitle)+'</small>' : ''}<p class="v23-review-caption">${esc(caption || tsMediaT('Kein Begleittext','No caption'))}</p>${t.media_ids?.length > 1 ? '<small>' + esc(t.media_ids.length) + tsMediaT(' Bilder · ',' images · ') + esc(t.media_ids.map(id => media.find(m => m.id === id)?.original_name || id).join(', ')) + '</small>' : ''}</div>` +
           `<span class="pill green">${file?.mime === 'video/mp4' ? 'MP4' : tsMediaT('Bild','Image')}</span></div>`;
       }).join('');
     }
@@ -1039,6 +1041,7 @@ async function v2320OpenPreview(id){
   }catch(e){if(valid())body.textContent=tsMediaT("Vorschau nicht verfügbar. Bitte erneut versuchen.","Preview unavailable. Try again.");}
 }
 document.addEventListener('ts-media-session-reset',()=>{
+  if($('v23YoutubeTitle'))$('v23YoutubeTitle').value='';
   clearTimeout(v17HubSearchTimer);v2320ClosePreview();$('v17HubAssets')?.replaceChildren();v17State.hubLimit=24;
   if($('v17HubSearch'))$('v17HubSearch').value='';
 });

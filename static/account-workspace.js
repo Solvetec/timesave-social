@@ -125,6 +125,7 @@ function v1723CollectDraftPayload() {
     default_video: validMedia(v17State.defaultVideo),
     tiktok_privacy: $('v17TikTokPrivacy')?.value || 'SELF_ONLY',
     youtube_privacy: $('v17YoutubePrivacy')?.value || 'private',
+      youtube_title: $('v23YoutubeTitle')?.value.trim() || '',
     tiktok_aigc: !!$('v17TikTokAigc')?.checked,
     targets: v17State.targets.map(t => ({
       provider: t.provider,
@@ -212,6 +213,7 @@ async function v1723OpenDraft(id) {
     v17ToggleSchedule();
     v17State.defaultImage = p.default_image || '';
     v17State.defaultVideo = p.default_video || '';
+    if ($('v23YoutubeTitle')) $('v23YoutubeTitle').value = p.youtube_title || '';
     if ($('v17YoutubePrivacy') && p.youtube_privacy) $('v17YoutubePrivacy').value = p.youtube_privacy;
     if ($('v17TikTokAigc')) $('v17TikTokAigc').checked = !!p.tiktok_aigc;
     if ($('v17TikTokConsent')) $('v17TikTokConsent').checked = false;
@@ -243,6 +245,7 @@ function v1723New() {
   v1723ActiveDraftId = '';
   if ($('v1723DraftTitle')) $('v1723DraftTitle').value = '';
   if ($('v17Caption')) $('v17Caption').value = '';
+  if ($('v23YoutubeTitle')) $('v23YoutubeTitle').value = '';
   if ($('v17Due')) $('v17Due').value = v17DefaultDueValue();
   v17State.targets = [];
   if ($('v1723DraftSaved')) $('v1723DraftSaved').textContent = tsMediaT("Neuer leerer Entwurf gestartet.","New empty draft started.");

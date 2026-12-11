@@ -422,6 +422,7 @@ def init_db():
         add_column(db,'jobs','position','INTEGER DEFAULT 1')
         add_column(db,'jobs','tiktok_privacy',"TEXT DEFAULT 'SELF_ONLY'")
         add_column(db,'jobs','tiktok_post_mode',"TEXT NOT NULL DEFAULT 'direct'")
+        add_column(db,'jobs','youtube_title',"TEXT NOT NULL DEFAULT ''")
         add_column(db,'jobs','youtube_privacy',"TEXT NOT NULL DEFAULT 'private'")
         add_column(db,'jobs','tiktok_approved','INTEGER DEFAULT 0')
         add_column(db,'jobs','tiktok_aigc','INTEGER DEFAULT 0')
@@ -2141,12 +2142,26 @@ async def refresh_google(acc):
     return token
 
 
+def youtube_metadata(title, caption, filename):
+    description = caption or ''
+    title = title.strip() if title else (description.strip() or filename.strip())[:95]
+    if not title or len(title)>100 or any(c in title for c in '<>'):
+        raise ValueError('YouTube: Der Titel muss 1 bis 100 Zeichen enthalten und darf keine spitzen Klammern enthalten.')
+    if len(description.encode('utf-8'))>5000 or any(c in description for c in '<>'):
+        raise ValueError('YouTube: Die Beschreibung darf maximal 5000 UTF-8-Bytes und keine spitzen Klammern enthalten.')
+    return {'title':title, 'description':description}
+
+
 async def publish_youtube(job, media, acc):
     if job['format']!='video' or media['mime']!='video/mp4':
         raise RuntimeError('MANUAL: YouTube unterstützt hier nur MP4-Videos, keine Bild-Stories.')
     privacy = job.get('youtube_privacy') or 'private'
     if privacy not in {'private', 'unlisted', 'public'}:
         raise RuntimeError('YouTube: Ungültige Sichtbarkeit. Veröffentlichung abgebrochen.')
+    try:
+        snippet = youtube_metadata(job.get('youtube_title',''), job['caption'], media['original_name'])
+    except ValueError as exc:
+        raise RuntimeError('MANUAL: '+str(exc)) from None
     token = await refresh_google(acc)
     path = MEDIA / media['filename']
     size = path.stat().st_size
@@ -2155,8 +2170,7 @@ async def publish_youtube(job, media, acc):
             params={'uploadType':'resumable','part':'snippet,status'},
             headers={'Authorization':'Bearer '+token,'X-Upload-Content-Length':str(size),
                      'X-Upload-Content-Type':'video/mp4','Content-Type':'application/json'},
-            json={'snippet':{'title':(job['caption'] or media['original_name'])[:95],
-                             'description':job['caption'] or ''},
+            json={'snippet':snippet,
                   'status':{'privacyStatus':privacy}})
         if r.status_code >= 400:
             raise RuntimeError(redact_error(r))
@@ -3475,7 +3489,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.52',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.53',lifespan=lifespan)
 
 
 @app.exception_handler(RequestValidationError)
@@ -4701,7 +4715,7 @@ def delete_unused_media(ident: str, user: dict = Depends(current_user)):
 # Store only editor data; tokens, secrets and consent must never be serialized.
 _ALLOWED_DRAFT_FIELDS = frozenset({
     'caption','due_at','send_now','targets','default_image','default_video',
-    'tiktok_privacy','youtube_privacy','tiktok_aigc'
+    'tiktok_privacy','youtube_privacy','youtube_title','tiktok_aigc'
 })
 _ALLOWED_DRAFT_TARGET_FIELDS = frozenset({
     'provider','format','kind','connectionId','mediaId','mediaIds',
@@ -4720,6 +4734,8 @@ def validated_draft(data: dict):
     if (not isinstance(data.get('caption',''),str) or len(data.get('caption',''))>2200 or
         not isinstance(data.get('due_at',''),str) or len(data.get('due_at',''))>60):
         raise HTTPException(400, 'Ungültiger Text oder Zeitpunkt im Entwurf.')
+    if not isinstance(data.get('youtube_title',''),str) or len(data.get('youtube_title',''))>100:
+        raise HTTPException(400,'YouTube: Ungültiger Titel im Entwurf.')
     targets = data.get('targets', [])
     if not isinstance(targets, list) or len(targets) > 16:
         raise HTTPException(400, 'Ein Entwurf darf maximal 16 Veröffentlichungsziele enthalten.')
@@ -6133,6 +6149,7 @@ class Plan(BaseModel):
     tiktok_consent:bool=False
     tiktok_aigc:bool=False
     youtube_privacy:str='private'
+    youtube_title:str=Field('',max_length=100)
 
 @app.post('/api/plan')
 def plan(req:Plan, user: dict = Depends(require_core)):
@@ -6190,6 +6207,11 @@ def _plan_for_owner(req:Plan, owner_id: str = 'owner', *, immediate: bool = Fals
                     _find_ffmpeg('Telegram-Story-Video braucht FFmpeg mit H.265-Unterstützung.')
                 except RuntimeError:
                     raise HTTPException(400,'Telegram-Story-Video braucht FFmpeg mit H.265-Unterstützung. Bitte FFmpeg installieren, sonst erst ein Bild testen.') from None
+        if t.provider=='youtube':
+            try:
+                youtube_metadata(req.youtube_title, t.caption if t.caption is not None else req.caption, selected['original_name'])
+            except ValueError as exc:
+                raise HTTPException(400,str(exc)) from None
         selected_media[id(t)] = selected['id']
     if req.youtube_privacy not in {'private','unlisted','public'}:
         raise HTTPException(400,'YouTube: Bitte privat, nicht gelistet oder öffentlich auswählen.')
@@ -6241,7 +6263,7 @@ def _plan_for_owner(req:Plan, owner_id: str = 'owner', *, immediate: bool = Fals
                 (ident,selected_media[id(t)],t.provider,scheduled_at,'scheduled',None,now(),None,req.caption,
                  t.format,t.connection_id,req.series_id,req.position,owner_id))
             if t.provider=='youtube':
-                db.execute('UPDATE jobs SET youtube_privacy=? WHERE id=?', (req.youtube_privacy,ident))
+                db.execute('UPDATE jobs SET youtube_privacy=?,youtube_title=? WHERE id=?', (req.youtube_privacy,req.youtube_title.strip(),ident))
             # Per-target captions are stored independently; legacy text remains the default.
             if t.caption is not None:
                 db.execute('UPDATE jobs SET caption=? WHERE id=?',(t.caption,ident))
@@ -6534,6 +6556,14 @@ def edit_job(ident:str, req:JobEdit, user: dict = Depends(require_core)):
             raise HTTPException(410,'LinkedIn ist bis zur Business-Version deaktiviert.')
         if previous['platform']=='tiktok':
             raise HTTPException(409,'TikTok: Für Änderungen an Bild, Text oder Termin bitte die alte Planung stornieren und den geänderten Beitrag neu freigeben.')
+        if previous['platform']=='youtube':
+            selected=media_row(req.media_id, owner_id)
+            if req.format!='video' or selected['mime']!='video/mp4':
+                raise HTTPException(400,'YouTube: Bitte ein MP4-Video auswählen.')
+            try:
+                youtube_metadata(previous['youtube_title'],req.caption,selected['original_name'])
+            except ValueError as exc:
+                raise HTTPException(400,str(exc)) from None
         prev_due=_parse_utc(previous['due_at'])
         if previous['series_id'] and prev_due and abs((due-prev_due).total_seconds())>1:
             raise HTTPException(409,'Für eine Vierer-Reihe bleibt der Termin gesperrt, damit die Kartenreihenfolge erhalten bleibt. Bild und Text kannst du bearbeiten.')
@@ -6813,11 +6843,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.52'
+        subtitle = 'BY SOLVETEC · V23.53'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.52',
+        'version': '23.53',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7740,11 +7770,11 @@ def _legal_shell(title: str, body_html: str, lang: str = "de") -> HTMLResponse:
     links = ' · '.join(f'<a href="{path}{suffix}">{label}</a>' for path, label in zip(paths, labels[1:]))
     return HTMLResponse(
         f'''<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.52">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.53">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.52" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.53" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
     )
 
 

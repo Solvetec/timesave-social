@@ -207,3 +207,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ## V23.52
 - Test camera device changes and interrupted video scrubbing on real mobile and desktop browsers; verify consent and final preview remain correct.
+
+## V23.53 – YouTube metadata
+- Verify separate optional title, per-target description, privacy and final confirmation in both languages; validate 100-character title and 5,000-byte description limits, including emoji and forbidden angle brackets. Legacy jobs without an explicit title retain derived titles. Review scheduled-job editing (stored title retained), and confirm actual title in YouTube Studio. No provider permission change or external approval. Reference: https://developers.google.com/youtube/terms/required-minimum-functionality
