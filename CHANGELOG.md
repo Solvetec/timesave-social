@@ -1,3 +1,7 @@
+## V23.76 – Video feedback localization
+
+- Localize video render validation, progress, completion and preview errors in the selected language. Preserve unknown server messages and user content.
+
 ## V23.75 – Mobile media library usability
 
 - Responsive media filters, touch targets, narrow-screen single-column cards and bounded preview dialog. Desktop layout unchanged.

@@ -1,3 +1,5 @@
+// Translate only known video UI messages, never captions or filenames.
+function v9Text(value){return globalThis.tsLanguage?.media(value) ?? value;}
 /* TimeSave Social 9 Creative Studio: progressive enhancement. Keeps V8 APIs + secrets intact. */
 'use strict';
 let v9VideoPreviewURL='',v9VideoBusy=false, v9PreviewRequest=null, v9LoadedSource='', v9PendingSource='', v9PreviewAuth='';
@@ -125,10 +127,10 @@ function resetStudioDecor(){
 async function v9RenderVideo(continuePlanning){
   if(v9VideoBusy)return;
   const mid=$('v9VideoSource').value;
-  if(!mid){toast('Bitte zuerst ein Bild oder Video auswählen.',true);return;}
+  if(!mid){toast(v9Text('Bitte zuerst ein Bild oder Video auswählen.'),true);return;}
   const seconds=Number($('v9VideoDuration').value),start=Number($('v9VideoTrim').value);
-  if(!Number.isInteger(seconds)||seconds<3||seconds>30){toast('Die Videodauer muss zwischen 3 und 30 Sekunden liegen.',true);return;}
-  if(!Number.isFinite(start)||start<0||start>600){toast('Startzeit muss zwischen 0 und 600 Sekunden liegen.',true);return;}
+  if(!Number.isInteger(seconds)||seconds<3||seconds>30){toast(v9Text('Die Videodauer muss zwischen 3 und 30 Sekunden liegen.'),true);return;}
+  if(!Number.isFinite(start)||start<0||start>600){toast(v9Text('Startzeit muss zwischen 0 und 600 Sekunden liegen.'),true);return;}
   const payload={media_id:mid,seconds,start_seconds:start,format:$('v9VideoFormat').value,
     motion:$('v9VideoMotion').value,filter:$('v9VideoFilter').value,
     title:$('v9VideoTitle').value,subtitle:$('v9VideoSubtitle').value,
@@ -137,16 +139,16 @@ async function v9RenderVideo(continuePlanning){
   try{
     v9VideoBusy=true;
     $('v9RenderOnly').disabled=true;$('v9RenderPlan').disabled=true;
-    $('v9VideoProgress').textContent='⏳ Dein MP4 wird gestaltet. Bitte die Seite geöffnet lassen …';
+    $('v9VideoProgress').textContent=v9Text('⏳ Dein MP4 wird gestaltet. Bitte die Seite geöffnet lassen …');
     const r=await api('/api/media/render-video',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     await refresh();
-    $('v9VideoProgress').textContent='✓ '+r.message;
+    $('v9VideoProgress').textContent='✓ '+v9Text(r.message);
     chosen=r.id;$('composerMedia').value=r.id;
     if(continuePlanning){
       $('postCaption').value=[$('v9VideoTitle').value,$('v9VideoSubtitle').value].filter(Boolean).join('\n');
       nav('publish');showComposerPreview();
-      toast('Dein Video wurde gerendert. Wähle jetzt TikTok / Reels / andere unterstützte Ziele und einen Termin.');
-    }else{nav('library');toast('Neues MP4 im Fundus gespeichert. Original unverändert.');}
+      toast(v9Text('Dein Video wurde gerendert. Wähle jetzt TikTok / Reels / andere unterstützte Ziele und einen Termin.'));
+    }else{nav('library');toast(v9Text('Neues MP4 im Fundus gespeichert. Original unverändert.'));}
   }catch(e){$('v9VideoProgress').textContent='⚠ '+e.message;toast(e.message,true)}
   finally{v9VideoBusy=false;$('v9RenderOnly').disabled=false;$('v9RenderPlan').disabled=false;}
 }
@@ -155,8 +157,8 @@ function v9QuickCreate(kind){nav(kind==='video'?'videoStudio':kind==='image'?'st
 v9PreviewVideoUpdate();
 
 // Expired or failed media URLs can be retried by reopening the view.
-$('v9PreviewVideo')?.addEventListener('error',()=>{if(v9LoadedSource){v9LoadedSource='';toast('Videovorschau nicht erreichbar. Bitte Medium erneut auswählen.',true);}});
-$('composerVideoPreview')?.addEventListener('error',()=>{if(v9ComposerSource){v9ComposerSource='';toast('Videovorschau nicht erreichbar. Bitte Medium erneut auswählen.',true);}});
+$('v9PreviewVideo')?.addEventListener('error',()=>{if(v9LoadedSource){v9LoadedSource='';toast(v9Text('Videovorschau nicht erreichbar. Bitte Medium erneut auswählen.'),true);}});
+$('composerVideoPreview')?.addEventListener('error',()=>{if(v9ComposerSource){v9ComposerSource='';toast(v9Text('Videovorschau nicht erreichbar. Bitte Medium erneut auswählen.'),true);}});
 
 // Release private media on session transitions, including native range streams.
 function v2306ResetMediaPreview(){

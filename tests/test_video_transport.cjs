@@ -37,3 +37,20 @@ test('API errors are localized without changing unknown messages or retrying wri
  await assert.rejects(vm.runInContext("api('/api/test',{method:'POST'})",ctx),{message:'Server response interrupted. Check the status before repeating the operation.'});
  assert.equal(calls,4);handlers.offline();handlers.online();assert.deepEqual(notices,[['Internet connection lost. Check ongoing operations once reconnected.',true],['Internet connection restored. Refresh if needed.']]);
 });
+
+test('video render feedback follows selected language and preserves unknown messages',async()=>{
+ const src=fs.readFileSync('static/v9.js','utf8');
+ const catalog=JSON.parse(fs.readFileSync('static/media-language.js','utf8').split(/=(.*)/s)[1].trim().replace(/;$/,''));
+ let language='en'; const nodes=new Map();const messages=[];let calls=0;
+ const $=id=>{if(!nodes.has(id))nodes.set(id,{value:'',checked:false});return nodes.get(id);};
+ const ctx=vm.createContext({$,tsLanguage:{media:v=>language==='en'&&Object.hasOwn(catalog,v)?catalog[v]:v},toast:(...a)=>messages.push(a),v9VideoBusy:false,api:async()=>{calls++;return {id:'new',message:'Video gestaltet und als neues MP4 gespeichert. Original unverändert.'}},refresh:async()=>{},nav(){},chosen:null});
+ vm.runInContext(src.slice(src.indexOf('function v9Text'),src.indexOf('\n',src.indexOf('function v9Text'))),ctx);
+ vm.runInContext(src.slice(src.indexOf('async function v9RenderVideo'),src.indexOf('// A progressive dashboard helper')),ctx);
+ const render=()=>vm.runInContext('v9RenderVideo(false)',ctx);
+ await render();assert.equal(messages.at(-1)[0],'Select an image or video first.');assert.equal(calls,0);
+ $('v9VideoSource').value='m';$('v9VideoDuration').value='2';await render();assert.equal(messages.at(-1)[0],'Video duration must be between 3 and 30 seconds.');
+ $('v9VideoDuration').value='5';$('v9VideoTrim').value='-1';await render();assert.equal(messages.at(-1)[0],'Start time must be between 0 and 600 seconds.');assert.equal(calls,0);
+ $('v9VideoTrim').value='0';await render();assert.equal(calls,1);assert.equal($('v9VideoProgress').textContent,'✓ Video edited and saved as a new MP4. Original unchanged.');assert.equal(messages.at(-1)[0],'New MP4 saved to your media library. Original unchanged.');
+ assert.equal(vm.runInContext('v9Text("Mein persönlicher Titel")',ctx),'Mein persönlicher Titel');
+ language='de';$('v9VideoSource').value='';await render();assert.equal(messages.at(-1)[0],'Bitte zuerst ein Bild oder Video auswählen.');
+});

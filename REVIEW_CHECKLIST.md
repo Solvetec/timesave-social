@@ -261,3 +261,5 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - V23.74: Real local FFmpeg 50 fps source / 2x landscape export tested for distinct decoded frames, duration, resolution and source integrity. Device, audio/overlay speed combinations and Render resource measurements remain open.
 
 - V23.75: verify media library at 320/360/390px, long names, filter controls and preview close button on Android/iOS; desktop layout unchanged.
+
+- V23.76: verify video render feedback in both languages; real browser and platform checks remain pending.

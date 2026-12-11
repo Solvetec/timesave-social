@@ -1088,5 +1088,14 @@ window.tsMediaLanguage = {
   "Prüfzugang aktiviert.": "Reviewer access activated.",
   "Nur aktive reguläre Benutzerkonten sind zulässig.": "Only active regular user accounts are eligible.",
   "Für Konten mit Löschanfrage nicht verfügbar.": "Unavailable for accounts with a deletion request.",
-  "Kundenverwaltung ist dem Inhaber vorbehalten.": "Customer management is restricted to the owner."
+  "Kundenverwaltung ist dem Inhaber vorbehalten.": "Customer management is restricted to the owner.",
+  "Bitte zuerst ein Bild oder Video auswählen.": "Select an image or video first.",
+  "Die Videodauer muss zwischen 3 und 30 Sekunden liegen.": "Video duration must be between 3 and 30 seconds.",
+  "Startzeit muss zwischen 0 und 600 Sekunden liegen.": "Start time must be between 0 and 600 seconds.",
+  "⏳ Dein MP4 wird gestaltet. Bitte die Seite geöffnet lassen …": "⏳ Creating your MP4. Keep this page open …",
+  "Dein Video wurde gerendert. Wähle jetzt TikTok / Reels / andere unterstützte Ziele und einen Termin.": "Your video has been rendered. Choose TikTok, Reels or another supported destination and a date.",
+  "Neues MP4 im Fundus gespeichert. Original unverändert.": "New MP4 saved to your media library. Original unchanged.",
+  "Videovorschau nicht erreichbar. Bitte Medium erneut auswählen.": "Video preview unavailable. Select the media again.",
+  "Video gestaltet und als neues MP4 gespeichert. Original unverändert.": "Video edited and saved as a new MP4. Original unchanged.",
+  "MP4-Video erstellt; es ist ein Video-Beitrag, keine Story.": "MP4 created; this is a video post, not a story."
 };
