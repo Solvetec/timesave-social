@@ -1,3 +1,7 @@
+## V23.65 – Accessible planning and review dialogs
+
+- Name native dialogs with their headings; label the planning editor close control in both languages. Bound planning and review dialogs to the visible viewport and enlarge mobile close targets. Full local browser navigation remains blocked by environment policy.
+
 ## V23.64 – Storage status efficiency
 
 - Derive media count from the owner-scoped filename snapshot; use a single non-following filesystem metadata probe per file. Preserve missing, empty, directory and symlink handling. No schema or billing changes.

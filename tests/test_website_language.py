@@ -95,3 +95,19 @@ class WebsiteLanguage(unittest.TestCase):
         self.assertEqual(catalog['Erste Schritte'],'Getting started')
         self.assertEqual(catalog['Einrichtung öffnen'],'Open setup guide')
         self.assertNotIn('video_url',(ROOT/'v211.js').read_text())
+
+    def test_native_dialog_accessible_names(self):
+        class Markup(HTMLParser):
+            def __init__(self):
+                super().__init__(); self.dialogs=[]; self.ids={}; self.close=None
+            def handle_starttag(self,tag,attrs):
+                a=dict(attrs)
+                if a.get('id'): self.ids[a['id']]=tag
+                if tag=='dialog': self.dialogs.append(a)
+                if tag=='button' and a.get('aria-label') and a.get('onclick')=="$('jobEditor').close()": self.close=a
+        parser=Markup(); parser.feed((ROOT/'index.html').read_text())
+        self.assertEqual(len(parser.dialogs),7)
+        for dialog in parser.dialogs:
+            self.assertIn(parser.ids.get(dialog.get('aria-labelledby')), ('h2','h3'),dialog.get('id'))
+        self.assertEqual(parser.close['aria-label'],'Schließen')
+        self.assertEqual(parser.close['type'],'button')

@@ -3693,3 +3693,11 @@ html[data-theme="dark"] #v2320Preview{background:#201733;color:#fff;}
   #appShell .v182-menu-toggle{padding-inline:9px;}
   #publish .ts-publish-jumps{grid-template-columns:repeat(auto-fit,minmax(min(100%,90px),1fr));}
 }
+
+/* V23.65: keep native dialogs within the available viewport. */
+#jobEditor,#v17ReviewDialog{box-sizing:border-box;max-width:calc(100% - 24px);max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;}
+#jobEditor .spread>h2,#v17ReviewDialog .v17-flex>div{min-width:0;overflow-wrap:anywhere;}
+@media(max-width:480px){
+  #jobEditor,#v17ReviewDialog{padding:14px;}
+  #jobEditor .spread>button,#v17ReviewDialog .v17-flex>button{flex-shrink:0;min-width:44px;min-height:44px;}
+}

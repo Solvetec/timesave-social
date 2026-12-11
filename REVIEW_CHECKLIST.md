@@ -235,3 +235,5 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - V23.63: Verify scheduled YouTube title/visibility edits in the live UI, including private/unlisted/public and automatic title fallback. Local database regression only; platform approval and real uploads not verified.
 
 - V23.64: Verify storage counts and missing-file warnings on Render; local test covers regular, empty, missing, directory and symlink entries. Live resource measurements pending.
+
+- V23.65: verify planning and review dialog names, close controls, internal scrolling at 320px and desktop; full authenticated browser test remains open.
