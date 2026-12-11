@@ -54,3 +54,14 @@ test('video render feedback follows selected language and preserves unknown mess
  assert.equal(vm.runInContext('v9Text("Mein persönlicher Titel")',ctx),'Mein persönlicher Titel');
  language='de';$('v9VideoSource').value='';await render();assert.equal(messages.at(-1)[0],'Bitte zuerst ein Bild oder Video auswählen.');
 });
+
+
+test('service worker limits offline fallback to current public shell assets', async()=>{
+ const handlers={}; const matches=[]; const ctx=vm.createContext({URL,self:{location:{origin:'https://example.test'},addEventListener:(name,fn)=>handlers[name]=fn},fetch:async()=>{throw Error('offline')},caches:{open:async(name)=>({match:async(req)=>{matches.push([name,req.url]);return 'cached icon';}})}});
+ vm.runInContext(fs.readFileSync('static/sw.js','utf8'),ctx);
+ function request(path,method='GET'){let response;handlers.fetch({request:{url:new URL(path,'https://example.test').href,method},respondWith:p=>response=p});return response;}
+ for(const path of ['/','/login','/dashboard','/api','/api/media/1','/oauth/google/callback','/legal/privacy','/public/file','/static/index.html','/static/icons/icon-192.png?v=old','/static/icons/icon-192.png?v=24.00&token=private','https://other.test/static/icons/icon-192.png?v=24.00']) assert.equal(request(path),undefined,path);
+ assert.equal(request('/static/icons/icon-192.png?v=24.00','POST'),undefined);
+ assert.equal(await request('/static/icons/icon-192.png?v=24.00'),'cached icon');
+ assert.deepEqual(matches,[['timesave-social-shell-v24.00','https://example.test/static/icons/icon-192.png?v=24.00']]);
+});

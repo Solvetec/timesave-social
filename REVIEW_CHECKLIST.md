@@ -323,3 +323,7 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ### V23.99
 - Regression checks malformed, duplicate, blank and oversized TikTok image lists in read-only planning diagnostics. Live platform checks remain pending.
+
+### V24.00 – Offline cache isolation
+- Regression: only current public shell assets use offline fallback; API, OAuth, navigation and arbitrary assets bypass it.
+- Pending: live PWA update and offline checks on Android/iOS and Render.

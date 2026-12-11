@@ -1,3 +1,7 @@
+## V24.00 – Release quality and offline cache isolation
+
+- Restrict service worker offline fallback to explicitly versioned public shell assets in the current cache. Align remaining app script and install icon cache versions. Add regression coverage for private routes, old versions, query variations and cross-origin requests.
+
 ## V23.99 – Planning integrity checks
 
 - Warn about invalid TikTok image lists, duplicate or blank IDs, and lists exceeding the existing 35-image limit before dispatch. Preserve legacy empty lists.
