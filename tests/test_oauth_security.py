@@ -28,6 +28,31 @@ class OAuthSecurityTests(unittest.TestCase):
             raw = m._create_user_session(db,self.uid)
         self.user = m.current_user(None,'Bearer '+raw)
 
+    @unittest.skipUnless(m.shutil.which('ffmpeg') and m.shutil.which('ffprobe'), 'FFmpeg required')
+    def test_studio_audio_detection_ignores_metadata(self):
+        import asyncio, subprocess
+        from unittest.mock import patch
+        source_id = m.uuid.uuid4().hex
+        source = m.MEDIA / (source_id + '.mp4')
+        exe = m.shutil.which('ffmpeg')
+        subprocess.run([exe,'-v','error','-y','-f','lavfi','-i','color=size=160x90:rate=25',
+                        '-t','1.5','-metadata','comment=Stream #0:1: Audio: fake',
+                        '-c:v','libx264','-threads','1',str(source)],check=True,timeout=30)
+        self.assertFalse(m._studio_has_audio(source,exe))
+        with patch.object(m.shutil,'which',return_value=None):
+            self.assertFalse(m._studio_has_audio(source,exe))
+        with m.dbconn() as db:
+            db.execute('INSERT INTO media(id,filename,original_name,mime,created_at,owner_id) VALUES(?,?,?,?,?,?)',
+                       (source_id,source.name,'silent.mp4','video/mp4',m.now(),self.uid))
+        req = m.VideoStudioRequest(media_id=source_id,format='landscape')
+        with patch.object(m,'_find_ffmpeg',return_value=exe):
+            result = asyncio.run(m._render_video_studio(req,self.user,lambda *args: None))
+        output = m.MEDIA / (result['id']+'.mp4')
+        self.assertFalse(m._studio_has_audio(output,exe))
+        with patch.object(m,'telegram_story_probe',return_value={}):
+            with self.assertRaises(HTTPException):
+                m._studio_has_audio(source,exe)
+
     def test_tiktok_token_fields_validation(self):
         valid = {'access_token': 'access-test', 'refresh_token': 'refresh-test', 'expires_in': '7200'}
         token, refresh, expiry = m._tiktok_token_fields(valid)
