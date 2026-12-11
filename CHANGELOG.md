@@ -1,3 +1,7 @@
+## V23.75 – Mobile media library usability
+
+- Responsive media filters, touch targets, narrow-screen single-column cards and bounded preview dialog. Desktop layout unchanged.
+
 ## V23.74 – Speed-aware video export
 
 - Adapt intermediate frame rate to playback speed (up to 50 fps at 2x), retaining 25 fps output and reducing repeated frames in fast-motion exports. Real FFmpeg regression verifies motion, duration, dimensions and unchanged source.

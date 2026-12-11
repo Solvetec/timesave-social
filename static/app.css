@@ -3705,3 +3705,21 @@ html[data-theme="dark"] #v2320Preview{background:#201733;color:#fff;}
 #queue .ts-week-jump { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0; }
 #queue .ts-week-jump input { width:auto; max-width:100%; min-width:0; }
 #queue .v17-week-day:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+
+/* V23.75: compact mobile library controls and readable preview actions. */
+@media(max-width:600px){
+  #mediaHub .v17-surface > .v17-flex{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;}
+  #mediaHub .v17-segments{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));min-width:0;box-sizing:border-box;width:100%;}
+  #mediaHub .v17-segments button{min-width:0;padding:8px 3px;overflow-wrap:anywhere;}
+  #mediaHub .v17-surface > .v17-flex > button{width:100%;min-height:44px;white-space:normal;overflow-wrap:anywhere;}
+  #mediaHub .v17-media-filter :is(input,select){font-size:16px;min-height:44px;}
+  #mediaHub .v17-asset-card{grid-template-columns:minmax(0,1fr);}
+  #mediaHub .v17-asset-meta{overflow-wrap:anywhere;}
+  #mediaHub .ts-hub-options summary{box-sizing:border-box;min-height:44px;padding:12px 3px;overflow-wrap:anywhere;}
+  #v2320Preview{box-sizing:border-box;max-width:calc(100% - 24px);max-height:calc(100dvh - 24px);overscroll-behavior:contain;}
+  #v2320Preview header button{flex-shrink:0;min-width:44px;min-height:44px;}
+}
+@media(max-width:360px){
+  #mediaHub .v17-hub-assets{grid-template-columns:minmax(0,1fr)!important;}
+  #mediaHub .v17-asset-actions{grid-template-columns:repeat(2,minmax(0,1fr));}
+}
