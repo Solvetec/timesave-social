@@ -16,3 +16,26 @@ test('customer translation preserves user-supplied values and placeholders',()=>
  vm.runInContext('window.tsLanguage={media:k=>k}',c);
  assert.equal(vm.runInContext('ts2343Text("Neues Passwort für {name} gespeichert.",{name:"Anna"})',c),'Neues Passwort für Anna gespeichert.');
 });
+
+test('story translations preserve counts, German fallback and arbitrary values',()=>{
+ const c=vm.createContext({window:{},document:{addEventListener(){}},refresh:()=>{}});
+ vm.runInContext(fs.readFileSync('static/media-language.js','utf8'),c);
+ vm.runInContext(fs.readFileSync('static/v175.js','utf8'),c);
+ vm.runInContext("window.tsLanguage={get:()=> 'en',media:k=>window.tsMediaLanguage[k]||k}",c);
+ assert.equal(vm.runInContext("v175Format('{total} Story-Vorlage(n) im Zeitraum · WhatsApp offen: {wa} · TikTok-Story offen: {tt}',{total:4,wa:2,tt:1})",c),'4 Story template(s) in this period · WhatsApp pending: 2 · TikTok Story pending: 1');
+ assert.equal(vm.runInContext("v175Locale()",c),'en-GB');
+ vm.runInContext("window.tsLanguage={get:()=> 'de',media:k=>k}",c);
+ assert.equal(vm.runInContext("v175Text('WhatsApp-Status erledigt')",c),'WhatsApp-Status erledigt');
+});
+test('subscription presentation translates labels without changing access state',()=>{
+ const c=vm.createContext({window:{}});
+ vm.runInContext(fs.readFileSync('static/media-language.js','utf8'),c);
+ const source=fs.readFileSync('static/v211.js','utf8');
+ vm.runInContext(source.slice(source.indexOf('  const tr ='),source.indexOf('  const $o ='))+source.slice(source.indexOf('  function accessPresentation('),source.indexOf('  function renderAccess(')),c);
+ vm.runInContext("window.tsLanguage={get:()=> 'en',media:k=>window.tsMediaLanguage[k]||k}",c);
+ assert.equal(vm.runInContext("accessPresentation({enforced:true,plan_code:'reviewer',features:['core']})[0]",c),'active');
+ assert.equal(vm.runInContext("accessPresentation({enforced:true,plan_code:'reviewer',features:['core']})[1]",c),'Temporary reviewer access');
+ assert.equal(vm.runInContext("euro(19.99)",c),'€19.99');
+ vm.runInContext("window.tsLanguage={get:()=> 'de',media:k=>k}",c);
+ assert.equal(vm.runInContext("accessPresentation({enforced:true,features:[]})[0]",c),'blocked');
+});

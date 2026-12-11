@@ -1,3 +1,9 @@
+## V23.46 – Story and subscription localization
+
+- Localize daily story cards, counts, actions and dates; discard obsolete story responses after account or request changes.
+- Localize owned Stripe/PayPal subscription labels, confirmation prompts and entitlement notices; currency/date display only. Billing details refresh through existing controls; no billing logic changes.
+- No additional files or database changes. Browser and external provider tests remain open.
+
 ## V23.45 – Media runtime localization
 
 - Localize upload queue progress, completion, known errors, library preview and video export/audio-analysis messages. Unknown provider messages remain unchanged.

@@ -184,3 +184,7 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ### V23.45
 - Check English upload progress, partial failure, media preview and video export on desktop and mobile. Unknown provider errors remain original. Full bilingual browser review still required.
+
+## V23.46 – Sprachkontrolle
+- Story-Tagesmappen in DE/EN prüfen; Dateinamen, Captions und technische Zielwerte unverändert. WhatsApp/TikTok Stories bleiben manuelle Freigaben.
+- Englische Mitgliedschaftsanzeige, Stripe-/PayPal-Bestätigungen und Rückwechsel prüfen. Bereits geöffnete Abrechnungsdetails über bestehenden Aktualisieren-Button neu laden. Keine echten Testzahlungen für bloße Sprachprüfung auslösen.

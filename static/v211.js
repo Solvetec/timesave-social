@@ -1,7 +1,9 @@
 /* TimeSave Social V21.1 · Setup course and honest subscription preview */
 (function () {
   'use strict';
-  const euro = n => new Intl.NumberFormat('de-DE', {style:'currency', currency:'EUR'}).format(n);
+  const tr = value => window.tsLanguage?.media(value) ?? value;
+  const locale = () => window.tsLanguage?.get()==='en'?'en-GB':'de-DE';
+  const euro = n => new Intl.NumberFormat(locale(), {style:'currency', currency:'EUR'}).format(n);
   const $o = (id) => document.getElementById(id);
   const dialog = () => $o('v211WelcomeDialog');
   let cachedStatus = null;
@@ -35,7 +37,7 @@
     const previous = nav;
     nav = function(id) {
       if (restrictedPanes.has(id) && !window.tsHasFeature('core')) {
-        toast('Für diese Funktion benötigst du ein aktives Abonnement.', true);
+        toast(tr("Für diese Funktion benötigst du ein aktives Abonnement."), true);
         return previous('settings');
       }
       return previous(id);
@@ -43,14 +45,17 @@
     syncGate();
   });
   function accessPresentation(e) {
-    if (!e || typeof e.enforced !== 'boolean' || !Array.isArray(e.features)) return ['unknown','Abonnementstatus nicht verfügbar','Bitte aktualisiere den Status. Der Server prüft deine Berechtigungen weiterhin.'];
-    if (!e.enforced) return ['test','Testbetrieb ohne aktive Tarifprüfung','Die Abonnementbeschränkungen sind serverseitig derzeit deaktiviert.'];
-    if (e.plan_code==='reviewer' && e.features.includes('core')) return ['active','Befristeter Prüfzugang','Kostenloser Prüfzugang, kein bezahltes Abonnement.'];
-    if (e.features.includes('core')) return ['active','Zugang aktiv',e.features.includes('camera_video') ? 'Deine Funktionen sind freigeschaltet.' : 'Dein Zugang ist aktiv. Die direkte Videoaufnahme ist derzeit nicht freigeschaltet.'];
-    return ['blocked','Kein vollständiger Starter-Zugang','Für Uploads, Bearbeitung und neue Veröffentlichungen benötigst du ein aktives Abo. Eigene Originaldateien, Kontoverwaltung und Kündigung bleiben erreichbar.'];
+    if (!e || typeof e.enforced !== 'boolean' || !Array.isArray(e.features)) return ['unknown',tr("Abonnementstatus nicht verfügbar"),tr("Bitte aktualisiere den Status. Der Server prüft deine Berechtigungen weiterhin.")];
+    if (!e.enforced) return ['test',tr("Testbetrieb ohne aktive Tarifprüfung"),tr("Die Abonnementbeschränkungen sind serverseitig derzeit deaktiviert.")];
+    if (e.plan_code==='reviewer' && e.features.includes('core')) return ['active',tr("Befristeter Prüfzugang"),tr("Kostenloser Prüfzugang, kein bezahltes Abonnement.")];
+    if (e.features.includes('core')) return ['active',tr("Zugang aktiv"),e.features.includes('camera_video') ? tr("Deine Funktionen sind freigeschaltet.") : tr("Dein Zugang ist aktiv. Die direkte Videoaufnahme ist derzeit nicht freigeschaltet.")];
+    return ['blocked',tr("Kein vollständiger Starter-Zugang"),tr("Für Uploads, Bearbeitung und neue Veröffentlichungen benötigst du ein aktives Abo. Eigene Originaldateien, Kontoverwaltung und Kündigung bleiben erreichbar.")];
   }
   function renderAccess(e) {
     accessToken = auth; accessSnapshot = e; syncGate();
+    paintAccess(e);
+  }
+  function paintAccess(e) {
     const [state,title,message]=accessPresentation(e);
     const box=$o('starterAccessNotice'); if(!box)return;
     $o('starterAccessTitle').textContent=title;
@@ -138,7 +143,7 @@
       else download.removeAttribute('href');
     }
     const badge = $o('v211GuideStatus');
-    if (badge) badge.textContent = status.completed ? '✓ Eingerichtet' : '◷ Noch offen';
+    if (badge) badge.textContent = status.completed ? tr("✓ Eingerichtet") : tr("◷ Noch offen");
   }
   async function fetchGuide() {
     const status = await api('/api/onboarding/status');
@@ -173,13 +178,13 @@
         if (result === 'approved') {
           try {
             await api('/api/billing/paypal/refresh', {method:'POST'});
-            toast('PayPal-Status geprüft. Ob das Testabo aktiv ist, steht in der Mitgliedschaftsanzeige.');
-          } catch (e) { toast('Status bitte manuell aktualisieren: ' + e.message, true); }
-        } else { toast('PayPal-Checkout abgebrochen.'); }
+            toast(tr("PayPal-Status geprüft. Ob das Testabo aktiv ist, steht in der Mitgliedschaftsanzeige."));
+          } catch (e) { toast(tr("Status bitte manuell aktualisieren: ") + e.message, true); }
+        } else { toast(tr("PayPal-Checkout abgebrochen.")); }
         for (const key of ['paypal_return','subscription_id','ba_token','token']) url.searchParams.delete(key);
         history.replaceState(null, '', url.pathname + url.search + url.hash);
       }
-      if(url.searchParams.has('stripe_return')) { if(signedInToken!==auth || requestSeq!==thisReq)return; nav('settings'); toast('Stripe-Status wird geprüft.'); url.searchParams.delete('stripe_return'); url.searchParams.delete('session_id'); history.replaceState(null,'',url.pathname+url.search+url.hash); }
+      if(url.searchParams.has('stripe_return')) { if(signedInToken!==auth || requestSeq!==thisReq)return; nav('settings'); toast(tr("Stripe-Status wird geprüft.")); url.searchParams.delete('stripe_return'); url.searchParams.delete('session_id'); history.replaceState(null,'',url.pathname+url.search+url.hash); }
       if(signedInToken===auth && requestSeq===thisReq) await loadBilling();
     } catch {}
   }
@@ -203,18 +208,18 @@
     const post=(route,body={})=>api(route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const open=async(route,body)=>{if(auth!==signedIn)return;const r=await post('/api/billing/stripe/'+route,body);if(auth===signedIn)location.assign(r.url);};
     const panel=document.createElement('section'); panel.className='v215-membership v215-wide'; root.append(panel);
-    text(panel,'strong','Stripe · Abonnements');
-    text(panel,'p',stripe.enabled?'Sandbox-Testbetrieb · kein echtes Geld.':'Stripe-Testcheckout ist noch deaktiviert.');
+    text(panel,'strong',tr("Stripe · Abonnements"));
+    text(panel,'p',stripe.enabled?tr("Sandbox-Testbetrieb · kein echtes Geld."):tr("Stripe-Testcheckout ist noch deaktiviert."));
     const accessLabel=text(panel,'p',accessPresentation(data.entitlements)[1]);
     accessLabel.id='starterBillingAccessLabel';
-    button(panel,'Berechtigungen aktualisieren',loadBilling);
-    if(!data.entitlements?.enforced) text(panel,'p','Hinweis: Tarifbeschränkungen sind im Testbetrieb nicht aktiv.');
-    if(stripe.refund_review) text(panel,'p','Rückerstattung erfasst · Zahlungsstatus muss manuell geprüft werden. Keine automatische Auszahlung aus einer Gutschrift.');
+    button(panel,tr("Berechtigungen aktualisieren"),loadBilling);
+    if(!data.entitlements?.enforced) text(panel,'p',tr("Hinweis: Tarifbeschränkungen sind im Testbetrieb nicht aktiv."));
+    if(stripe.refund_review) text(panel,'p',tr("Rückerstattung erfasst · Zahlungsstatus muss manuell geprüft werden. Keine automatische Auszahlung aus einer Gutschrift."));
     const blocked=data.checkout_blocked;
     const cards=new Map();
     const summary=document.createElement('div'); panel.append(summary);
-    const date=v=>Number.isFinite(v)&&v>0?new Date(v*1000).toLocaleDateString('de-DE'):'Nicht bestätigt';
-    const states={active:'Aktiv',trialing:'Testphase',past_due:'Zahlung überfällig',unpaid:'Unbezahlt',canceled:'Gekündigt',incomplete:'Unvollständig',incomplete_expired:'Abgelaufen',paused:'Pausiert',paid:'Bezahlt',open:'Offen',draft:'Entwurf',void:'Storniert',uncollectible:'Uneinbringlich'};
+    const date=v=>Number.isFinite(v)&&v>0?new Date(v*1000).toLocaleDateString(locale()):tr("Nicht bestätigt");
+    const states={active:tr("Aktiv"),trialing:tr("Testphase"),past_due:tr("Zahlung überfällig"),unpaid:tr("Unbezahlt"),canceled:tr("Gekündigt"),incomplete:tr("Unvollständig"),incomplete_expired:tr("Abgelaufen"),paused:tr("Pausiert"),paid:tr("Bezahlt"),open:tr("Offen"),draft:tr("Entwurf"),void:tr("Storniert"),uncollectible:tr("Uneinbringlich")};
     async function membership(){
       summary.replaceChildren();
       for(const card of cards.values()){card.classList.remove('v215-active');card.querySelector('.stripe-current')?.remove();}
@@ -222,26 +227,26 @@
         const m=await api('/api/billing/stripe/dashboard');
         if(auth!==signedIn||!summary.isConnected||m.pending)return;
         const card=cards.get(m.plan_code);
-        if(card){card.classList.add('v215-active');const badge=text(card,'p','✓ Aktuell gebuchter Tarif');badge.className='stripe-current';}
-        text(summary,'p','Gebuchter Tarif: '+({starter:'Starter',pro:'Pro',team:'Business'}[m.plan_code]||'Nicht bestätigt'));
-        text(summary,'p','Abonnement: '+(states[m.status]||'Nicht bestätigt')+' · Letzte Rechnung: '+(states[m.invoice_status]||'Nicht bestätigt'));
-        if(Number.isInteger(m.monthly_cents))text(summary,'p','Monatsbetrag: '+euro(m.monthly_cents/100));
-        text(summary,'p',(m.cancel_at_period_end||m.cancel_at?'Vertragsende: ':'Abrechnungszeitraum endet: ')+date(m.cancel_at||m.period_end));
-        if(m.invoices?.length){const history=document.createElement('details');summary.append(history);text(history,'summary','Letzte Rechnungen (bis zu 10)');for(const i of m.invoices){const row=document.createElement('div');history.append(row);text(row,'p',date(i.created)+' · '+(i.number||'Rechnung')+' · '+(Number.isInteger(i.total)?euro(i.total/100):'Betrag unbekannt')+' · '+(states[i.status]||'Status unbekannt')+(i.total<0?' · Gutschrift, keine automatische Auszahlung':''));
-          for(const [label,url] of [['Rechnung öffnen',i.hosted_invoice_url],['PDF herunterladen',i.invoice_pdf]]){
+        if(card){card.classList.add('v215-active');const badge=text(card,'p',tr("✓ Aktuell gebuchter Tarif"));badge.className='stripe-current';}
+        text(summary,'p',tr("Gebuchter Tarif: ")+({starter:'Starter',pro:'Pro',team:'Business'}[m.plan_code]||tr("Nicht bestätigt")));
+        text(summary,'p',tr("Abonnement: ")+(states[m.status]||tr("Nicht bestätigt"))+tr(" · Letzte Rechnung: ")+(states[m.invoice_status]||tr("Nicht bestätigt")));
+        if(Number.isInteger(m.monthly_cents))text(summary,'p',tr("Monatsbetrag: ")+euro(m.monthly_cents/100));
+        text(summary,'p',(m.cancel_at_period_end||m.cancel_at?tr("Vertragsende: "):tr("Abrechnungszeitraum endet: "))+date(m.cancel_at||m.period_end));
+        if(m.invoices?.length){const history=document.createElement('details');summary.append(history);text(history,'summary',tr("Letzte Rechnungen (bis zu 10)"));for(const i of m.invoices){const row=document.createElement('div');history.append(row);text(row,'p',date(i.created)+' · '+(i.number||tr("Rechnung"))+' · '+(Number.isInteger(i.total)?euro(i.total/100):tr("Betrag unbekannt"))+' · '+(states[i.status]||tr("Status unbekannt"))+(i.total<0?tr(" · Gutschrift, keine automatische Auszahlung"):''));
+          for(const [label,url] of [[tr("Rechnung öffnen"),i.hosted_invoice_url],[tr("PDF herunterladen"),i.invoice_pdf]]){
             try{const u=new URL(url);if(u.protocol!=='https:'||!['invoice.stripe.com','pay.stripe.com'].includes(u.host)||u.username||u.password||!/^\/(i|invoice)\//.test(u.pathname))continue;
               const a=text(row,'a',label);a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';a.style.marginInlineEnd='12px';}catch(_){}
           }}}
-      }catch(e){if(auth===signedIn)text(summary,'p','Aktuelle Abodetails nicht verfügbar. Bitte Status erneut prüfen.');}
+      }catch(e){if(auth===signedIn)text(summary,'p',tr("Aktuelle Abodetails nicht verfügbar. Bitte Status erneut prüfen."));}
     }
     for(const plan of (data.draft_plans||[]).filter(p=>p.code==='starter')) {
       const card=document.createElement('section'); card.className='v215-membership'; root.append(card);
-      cards.set(plan.code,card); text(card,'h3',plan.name); text(card,'strong',euro(plan.monthly_eur)+' / Monat'); text(card,'p',plan.description);
-      if(stripe.enabled&&!stripe.reserved&&!blocked) button(card,'Mit Stripe abonnieren',()=>open('checkout',{plan_code:plan.code}));
+      cards.set(plan.code,card); text(card,'h3',plan.name); text(card,'strong',euro(plan.monthly_eur)+tr(" / Monat")); text(card,'p',plan.description);
+      if(stripe.enabled&&!stripe.reserved&&!blocked) button(card,tr("Mit Stripe abonnieren"),()=>open('checkout',{plan_code:plan.code}));
     }
     if(stripe.enabled&&stripe.reserved) {
       const recovery=document.createElement('div'); panel.append(recovery);
-      const message=text(recovery,'p','Ein Stripe-Vorgang ist gespeichert. Du kannst den Zahlungsstatus prüfen.');
+      const message=text(recovery,'p',tr("Ein Stripe-Vorgang ist gespeichert. Du kannst den Zahlungsstatus prüfen."));
       const actions=document.createElement('div'); recovery.append(actions);
       actions.style.cssText='display:flex;flex-wrap:wrap;gap:8px;align-items:center';
       const show=async()=>{
@@ -252,42 +257,42 @@
         try { r=await reconcileAccess(post,current); } finally { delete recovery.dataset.checking; }
         if(!r || !current())return;
         actions.replaceChildren();
-        if(r.released){toast('Alter Stripe-Vorgang abgeschlossen. Du kannst erneut buchen.');await loadBilling();return;}
+        if(r.released){toast(tr("Alter Stripe-Vorgang abgeschlossen. Du kannst erneut buchen."));await loadBilling();return;}
         if(r.status==='open'&&r.payment_status==='unpaid'){
-          message.textContent='Deine Zahlung wurde noch nicht abgeschlossen.';
-          button(actions,'Zahlung fortsetzen',async()=>{const result=await post('/api/billing/stripe/resume');if(result.url)location.assign(result.url);else await loadBilling();});
-          button(actions,'Zahlung abbrechen',async()=>{if(!confirm('Offenen Stripe-Checkout abbrechen? Danach kannst du erneut einen Tarif wählen.'))return;const result=await post('/api/billing/stripe/abort');toast(result.expired?'Checkout beendet.':'Stripe-Status erneut prüfen.');await loadBilling();});
+          message.textContent=tr("Deine Zahlung wurde noch nicht abgeschlossen.");
+          button(actions,tr("Zahlung fortsetzen"),async()=>{const result=await post('/api/billing/stripe/resume');if(result.url)location.assign(result.url);else await loadBilling();});
+          button(actions,tr("Zahlung abbrechen"),async()=>{if(!confirm(tr("Offenen Stripe-Checkout abbrechen? Danach kannst du erneut einen Tarif wählen.")))return;const result=await post('/api/billing/stripe/abort');toast(result.expired?tr("Checkout beendet."):tr("Stripe-Status erneut prüfen."));await loadBilling();});
         }else if(r.status==='complete'){
-          message.textContent=r.entitlements_granted?'Starter-Zugang serverseitig bestätigt.':'Checkout abgeschlossen. Der aktuelle Zugang ergibt sich aus der Berechtigungsprüfung, nicht allein aus dem Checkout.';
-          if(stripe.portal_available)button(actions,'Abonnement & Rechnungen verwalten',()=>open('portal',{}));
-          else text(actions,'p','Kundenportal noch nicht eingerichtet.');
+          message.textContent=r.entitlements_granted?tr("Starter-Zugang serverseitig bestätigt."):tr("Checkout abgeschlossen. Der aktuelle Zugang ergibt sich aus der Berechtigungsprüfung, nicht allein aus dem Checkout.");
+          if(stripe.portal_available)button(actions,tr("Abonnement & Rechnungen verwalten"),()=>open('portal',{}));
+          else text(actions,'p',tr("Kundenportal noch nicht eingerichtet."));
           await membership();
-        }else message.textContent='Zahlungsstatus noch nicht eindeutig. Bitte erneut prüfen.';
+        }else message.textContent=tr("Zahlungsstatus noch nicht eindeutig. Bitte erneut prüfen.");
       };
-      button(recovery,'Stripe-Status prüfen',show);
-      try{await show();}catch(e){message.textContent='Stripe-Status konnte nicht geprüft werden. Bitte erneut versuchen.';}
+      button(recovery,tr("Stripe-Status prüfen"),show);
+      try{await show();}catch(e){message.textContent=tr("Stripe-Status konnte nicht geprüft werden. Bitte erneut versuchen.");}
     }
-    if(blocked) text(panel,'p','Ein direkter PayPal-Altvorgang muss vor einem neuen Stripe-Abonnement geklärt werden.');
+    if(blocked) text(panel,'p',tr("Ein direkter PayPal-Altvorgang muss vor einem neuen Stripe-Abonnement geklärt werden."));
     if(blocked||data.checkout_guard) {
-      const old=document.createElement('details'); old.className='v215-wide'; root.append(old); text(old,'summary','Bestehende PayPal-Testabos (Altbestand)');
-      text(old,'p','Keine neuen direkten PayPal-Buchungen. Bestehende Abos werden nicht automatisch übertragen.');
+      const old=document.createElement('details'); old.className='v215-wide'; root.append(old); text(old,'summary',tr("Bestehende PayPal-Testabos (Altbestand)"));
+      text(old,'p',tr("Keine neuen direkten PayPal-Buchungen. Bestehende Abos werden nicht automatisch übertragen."));
       for(const sub of data.subscriptions||[]) {
-        text(old,'p',sub.plan_code+' · '+sub.status+' · '+(sub.current_period_end||'Laufzeit nicht bestätigt'));
-        if(data.owner_recovery_allowed && ['CANCELLED_REVIEW','CANCELLED_PAID'].includes(sub.status)) button(old,'Gekündigtes Testabo abschließen',async()=>{if(confirm('Nur die restliche PayPal-Testlaufzeit des Inhabers abschließen? Die Zahlungshistorie bleibt erhalten.')){const r=await post('/api/billing/paypal/finish-owner-migration',{subscription_id:sub.external_subscription_id});toast(r.message);await loadBilling();}});
-        if(sub.status==='ACTIVE') button(old,'Alt-Abo kündigen',async()=>{if(confirm('Bestehendes PayPal-Testabo kündigen?')){await post('/api/billing/paypal/cancel',{subscription_id:sub.external_subscription_id});await loadBilling();}});
+        text(old,'p',sub.plan_code+' · '+sub.status+' · '+(sub.current_period_end||tr("Laufzeit nicht bestätigt")));
+        if(data.owner_recovery_allowed && ['CANCELLED_REVIEW','CANCELLED_PAID'].includes(sub.status)) button(old,tr("Gekündigtes Testabo abschließen"),async()=>{if(confirm(tr("Nur die restliche PayPal-Testlaufzeit des Inhabers abschließen? Die Zahlungshistorie bleibt erhalten."))){const r=await post('/api/billing/paypal/finish-owner-migration',{subscription_id:sub.external_subscription_id});toast(r.message);await loadBilling();}});
+        if(sub.status==='ACTIVE') button(old,tr("Alt-Abo kündigen"),async()=>{if(confirm(tr("Bestehendes PayPal-Testabo kündigen?"))){await post('/api/billing/paypal/cancel',{subscription_id:sub.external_subscription_id});await loadBilling();}});
       }
-      button(old,'Altbestand aktualisieren',async()=>{const r=await post('/api/billing/paypal/refresh');await loadBilling();if(r.errors?.length)toast(r.errors.map(e=>e.message).join(' · '),true);else toast('Altbestand aktualisiert.');});
+      button(old,tr("Altbestand aktualisieren"),async()=>{const r=await post('/api/billing/paypal/refresh');await loadBilling();if(r.errors?.length)toast(r.errors.map(e=>e.message).join(' · '),true);else toast(tr("Altbestand aktualisiert."));});
     }
   }
   window.v2201RefreshBilling = async function () {
     const token=auth;
     try { await loadBilling(); } catch(e) {
-      if(auth===token) { await refreshAccess(); if(auth===token)toast('Abonnementstatus konnte nicht vollständig geprüft werden. Bitte erneut versuchen.',true); }
+      if(auth===token) { await refreshAccess(); if(auth===token)toast(tr("Abonnementstatus konnte nicht vollständig geprüft werden. Bitte erneut versuchen."),true); }
     }
   };
   window.v211OpenOnboarding = async function () {
     if (!auth) return;
-    try { await fetchGuide(); } catch (e) { toast('Anleitung kann gerade nicht geladen werden: ' + e.message,true); return; }
+    try { await fetchGuide(); } catch (e) { toast(tr("Anleitung kann gerade nicht geladen werden: ") + e.message,true); return; }
     showGuide();
   };
   window.v211ResetOnboarding = async function () {
@@ -297,7 +302,7 @@
       dismissedInSession = false;
       await fetchGuide();
       showGuide();
-      toast('Begrüßung für dein Konto wieder aktiviert.');
+      toast(tr("Begrüßung für dein Konto wieder aktiviert."));
     } catch (e) { toast(e.message,true); }
   };
   function postpone() {
@@ -314,11 +319,16 @@
       dismissedInSession = true;
       renderGuide({ ...(cachedStatus || {}), completed: true });
       closeGuide();
-      toast('Dein Schnellstart ist abgeschlossen. Du findest die Anleitung jederzeit in Einstellungen.');
+      toast(tr("Dein Schnellstart ist abgeschlossen. Du findest die Anleitung jederzeit in Einstellungen."));
     } catch (e) {
-      if (error) { error.textContent = 'Speichern fehlgeschlagen: ' + e.message; error.hidden = false; }
+      if (error) { error.textContent = tr("Speichern fehlgeschlagen: ") + e.message; error.hidden = false; }
     } finally { if (btn) btn.disabled = false; }
   }
+  document.addEventListener('ts-language-change',()=>{
+    if (!auth || accessToken!==auth) return;
+    paintAccess(accessSnapshot);
+    if (cachedStatus) { const badge=$o('v211GuideStatus'); if(badge)badge.textContent=cachedStatus.completed?tr('✓ Eingerichtet'):tr('◷ Noch offen'); }
+  });
   function init() {
     setInterval(pollAccess,15000);
     document.addEventListener('visibilitychange',pollAccess);
@@ -363,6 +373,7 @@
       if($o('starterAccessNotice'))$o('starterAccessNotice').hidden=true;
       $o('v211Plans')?.replaceChildren();
       dismissedInSession = false;
+      cachedStatus = null;
       closeGuide();
       return oldLogout.apply(this, args);
     };

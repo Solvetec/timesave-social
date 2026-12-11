@@ -1,6 +1,10 @@
 /* TimeSave Social V17.5 · Tagesmappen / Storys zum Teilen (WhatsApp Status & TikTok Stories) */
 'use strict';
+const v175Text = value => window.tsLanguage?.media(value) ?? value;
+const v175Locale = () => window.tsLanguage?.get()==='en'?'en-GB':'de-DE';
+const v175Format = (key, values) => v175Text(key).replace(/\{(\w+)\}/g,(match,name)=>Object.hasOwn(values,name)?String(values[name]):match);
 let v175Data = null;
+let v175Token = null, v175Request = 0;
 let v175SelectedDay = '';
 
 function v175IsoToday() {
@@ -21,39 +25,44 @@ function v175ChangeStart() {
 
 async function v175Load() {
   if (!auth) return;
+  const token=auth, request=++v175Request;
   const start = $('v175StartDate')?.value || v175IsoToday();
   if ($('v175StartDate') && !$('v175StartDate').value) $('v175StartDate').value = start;
   const days = Number($('v175Range')?.value || 7);
   try {
     const res = await api('/api/storykit?start=' + encodeURIComponent(start) + '&days=' + encodeURIComponent(days));
-    v175Data = res;
+    if(auth!==token || request!==v175Request)return;
+    v175Data = res; v175Token=token;
     const openTotal = (res.whatsapp_open || 0) + (res.tiktok_open || 0);
     if ($('v175NavCount')) $('v175NavCount').textContent = String(openTotal);
-    if ($('v175QuickStats')) {
-      $('v175QuickStats').textContent = res.total + ' Story-Vorlage(n) im Zeitraum · WhatsApp offen: ' +
-        res.whatsapp_open + ' · TikTok-Story offen: ' + res.tiktok_open;
-    }
+    v175RenderStats();
     if (!v175SelectedDay || !res.days.some(d => d.date === v175SelectedDay)) {
       v175SelectedDay = res.days.find(d => d.total > 0)?.date || res.days[0]?.date || start;
     }
     v175RenderDays();
     v175RenderSelectedDay();
   } catch (e) {
+    if(auth!==token || request!==v175Request)return;
     if ($('v175QuickStats')) $('v175QuickStats').textContent = '⚠ ' + e.message;
   }
 }
 
+function v175RenderStats(){
+  if (!v175Data || v175Token!==auth || !auth) return;
+  const el=$('v175QuickStats');
+  if(el)el.textContent=v175Format('{total} Story-Vorlage(n) im Zeitraum · WhatsApp offen: {wa} · TikTok-Story offen: {tt}',{total:v175Data.total,wa:v175Data.whatsapp_open,tt:v175Data.tiktok_open});
+}
 function v175RenderDays() {
   const bar = $('v175Daybar');
-  if (!bar || !v175Data) return;
+  if (!bar || !v175Data || !auth || v175Token!==auth) return;
   const scrollLeft = bar.scrollLeft;
   const focusedDay = bar.contains(document.activeElement) ? document.activeElement.dataset.day : null;
   bar.innerHTML = v175Data.days.map(d => {
     const dt = new Date(d.date + 'T12:00:00');
     const open = d.whatsapp_open + d.tiktok_open;
     return `<button type="button" class="v175-daybtn ${d.date === v175SelectedDay ? 'selected' : ''}" data-day="${esc(d.date)}" aria-pressed="${d.date === v175SelectedDay}">` +
-      `<strong>${dt.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}</strong>` +
-      `<small>${d.total} ${d.total === 1 ? 'Datei' : 'Dateien'}${open ? ' · ' + open + ' offen' : ''}</small></button>`;
+      `<strong>${dt.toLocaleDateString(v175Locale(), { weekday: 'short', day: '2-digit', month: '2-digit' })}</strong>` +
+      `<small>${d.total} ${d.total === 1 ? v175Text('Datei') : v175Text('Dateien')}${open ? ' · ' + open + v175Text(' offen') : ''}</small></button>`;
   }).join('');
   const buttons = [...bar.querySelectorAll('[data-day]')];
   const selected = buttons.find(b => b.dataset.day === v175SelectedDay);
@@ -84,31 +93,31 @@ function v175RenderDays() {
 
 function v175RenderSelectedDay() {
   const cards = $('v175Cards');
-  if (!cards || !v175Data) return;
+  if (!cards || !v175Data || !auth || v175Token!==auth) return;
   const dayObj = v175Data.days.find(d => d.date === v175SelectedDay);
   if ($('v175CurrentDay')) {
     const dt = v175SelectedDay ? new Date(v175SelectedDay + 'T12:00:00') : new Date();
-    $('v175CurrentDay').textContent = dt.toLocaleDateString('de-DE', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+    $('v175CurrentDay').textContent = dt.toLocaleDateString(v175Locale(), { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
   }
   if ($('v175Zip')) $('v175Zip').disabled = !dayObj || !dayObj.items.length;
   if (!dayObj || !dayObj.items.length) {
-    cards.innerHTML = '<p class="v17-empty">Für diesen Tag sind noch keine geplanten Beiträge vorhanden.</p>';
+    cards.innerHTML = `<p class="v17-empty">${esc(v175Text('Für diesen Tag sind noch keine geplanten Beiträge vorhanden.'))}</p>`;
     return;
   }
   cards.innerHTML = dayObj.items.map(item =>
     `<div class="v175-card">` +
-    `<div class="v175-card-thumb"><img data-sk-thumb="${esc(item.media_id)}" alt="Vorschau"></div>` +
+    `<div class="v175-card-thumb"><img data-sk-thumb="${esc(item.media_id)}" alt="${esc(v175Text("Vorschau"))}"></div>` +
     `<div class="v175-card-body">` +
     `<div class="v17-flex"><strong>${esc(item.time)} · ${esc(item.filename)}</strong><span class="pill">${esc(item.platforms.join(', '))}</span></div>` +
     (item.caption ? `<p class="v175-card-caption">${esc(item.caption)}</p>` : '') +
     `<div class="v175-card-actions">` +
-    `<button type="button" data-sk-share="whatsapp" data-sk-media="${esc(item.media_id)}" data-sk-cap="${esc(item.caption)}">💚 Status vorbereiten</button>` +
-    `<button type="button" class="outline" data-sk-share="tiktok" data-sk-media="${esc(item.media_id)}" data-sk-cap="${esc(item.caption)}">🎵 TikTok-Story teilen</button>` +
-    (item.caption ? `<button type="button" class="outline" data-sk-copy="${esc(item.caption)}">📋 Text kopieren</button>` : '') +
+    `<button type="button" data-sk-share="whatsapp" data-sk-media="${esc(item.media_id)}" data-sk-cap="${esc(item.caption)}">${esc(v175Text("💚 Status vorbereiten"))}</button>` +
+    `<button type="button" class="outline" data-sk-share="tiktok" data-sk-media="${esc(item.media_id)}" data-sk-cap="${esc(item.caption)}">${esc(v175Text("🎵 TikTok-Story teilen"))}</button>` +
+    (item.caption ? `<button type="button" class="outline" data-sk-copy="${esc(item.caption)}">${esc(v175Text("📋 Text kopieren"))}</button>` : '') +
     `</div>` +
     `<div class="v175-checks">` +
-    `<label><input type="checkbox" data-sk-done="whatsapp_status" data-sk-key="${esc(item.key)}" ${item.channels.whatsapp_status ? 'checked' : ''}> WhatsApp-Status erledigt</label>` +
-    `<label><input type="checkbox" data-sk-done="tiktok_story" data-sk-key="${esc(item.key)}" ${item.channels.tiktok_story ? 'checked' : ''}> TikTok-Story erledigt</label>` +
+    `<label><input type="checkbox" data-sk-done="whatsapp_status" data-sk-key="${esc(item.key)}" ${item.channels.whatsapp_status ? 'checked' : ''}> ${esc(v175Text("WhatsApp-Status erledigt"))}</label>` +
+    `<label><input type="checkbox" data-sk-done="tiktok_story" data-sk-key="${esc(item.key)}" ${item.channels.tiktok_story ? 'checked' : ''}> ${esc(v175Text("TikTok-Story erledigt"))}</label>` +
     `</div></div></div>`
   ).join('');
   cards.querySelectorAll('[data-sk-thumb]').forEach(img => loadImageInto(img, img.dataset.skThumb));
@@ -118,8 +127,8 @@ function v175RenderSelectedDay() {
   }));
 
   cards.querySelectorAll('[data-sk-copy]').forEach(b => b.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(b.dataset.skCopy); toast('Begleittext kopiert.'); }
-    catch { toast('Kopieren im Browser blockiert.', true); }
+    try { await navigator.clipboard.writeText(b.dataset.skCopy); toast(v175Text("Begleittext kopiert.")); }
+    catch { toast(v175Text("Kopieren im Browser blockiert."), true); }
   }));
   cards.querySelectorAll('[data-sk-done]').forEach(cb => cb.addEventListener('change', async () => {
     try {
@@ -138,7 +147,7 @@ function v175RenderSelectedDay() {
 
 async function v175CopyDayLink() {
   const url = (window.timesavePublicOrigin||location.origin) + '/?storykit=' + encodeURIComponent(v175SelectedDay || v175IsoToday());
-  try { await navigator.clipboard.writeText(url); toast('Tageslink kopiert: ' + url); }
+  try { await navigator.clipboard.writeText(url); toast(v175Text("Tageslink kopiert: ") + url); }
   catch { toast(url); }
 }
 
@@ -147,7 +156,7 @@ async function v175DownloadDay() {
   try {
     const resp = await fetch('/api/storykit/' + encodeURIComponent(day) + '/zip', { headers: { 'X-Admin-Token': auth } });
     if (!resp.ok) {
-      let msg = 'ZIP konnte nicht erstellt werden.';
+      let msg = v175Text("ZIP konnte nicht erstellt werden.");
       try { const b = await resp.json(); if (b.detail) msg = b.detail; } catch {}
       throw new Error(msg);
     }
@@ -157,7 +166,7 @@ async function v175DownloadDay() {
     a.download = 'TimeSave_Social_Storys_' + day + '.zip';
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    toast('Tagespaket heruntergeladen.');
+    toast(v175Text("Tagespaket heruntergeladen."));
   } catch (e) {
     toast(e.message, true);
   }
@@ -172,12 +181,12 @@ refresh = async function() {
 
 
 async function v207MarkAllWhatsAppDone() {
-  if (!v175Data || !v175SelectedDay) return;
+  if (!v175Data || !v175SelectedDay || !auth || v175Token!==auth) return;
   const dayObj = v175Data.days.find(d => d.date === v175SelectedDay);
   if (!dayObj || !dayObj.items.length) return;
   const openItems = dayObj.items.filter(it => !it.channels.whatsapp_status);
   if (!openItems.length) {
-    toast('Alle WhatsApp-Status-Beiträge dieses Tages sind bereits abgehakt.');
+    toast(v175Text("Alle WhatsApp-Status-Beiträge dieses Tages sind bereits abgehakt."));
     return;
   }
   try {
@@ -189,8 +198,10 @@ async function v207MarkAllWhatsAppDone() {
       });
     }
     await v175Load();
-    toast('✓ ' + openItems.length + ' WhatsApp-Status-Beitrag/Beiträge als erledigt markiert.');
+    toast(v175Format('✓ {count} WhatsApp-Status-Beitrag/Beiträge als erledigt markiert.',{count:openItems.length}));
   } catch (e) {
     toast(e.message, true);
   }
 }
+
+document.addEventListener('ts-language-change',()=>{if(!auth||v175Token!==auth||!v175Data)return;v175RenderStats();v175RenderDays();v175RenderSelectedDay();});
