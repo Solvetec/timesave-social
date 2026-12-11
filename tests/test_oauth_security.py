@@ -28,6 +28,26 @@ class OAuthSecurityTests(unittest.TestCase):
             raw = m._create_user_session(db,self.uid)
         self.user = m.current_user(None,'Bearer '+raw)
 
+    def test_tiktok_revocation_confirmation(self):
+        import asyncio
+        from unittest.mock import patch, AsyncMock
+        import httpx
+        account = {'provider':'tiktok','access_enc':'encrypted'}
+        for content, expected in ((b'', 'revoked'), (b'{}', 'revoked'),
+                (b'{"error":{"code":"ok"}}', 'revoked'),
+                (b'{"error":"secret-value"}', 'failed'),
+                (b'{"error":null}', 'failed'), (b'{"error":{}}', 'failed'),
+                (b'{"error":{"code":"denied"}}', 'failed'),
+                (b'[]', 'failed'), (b'{"unexpected":true}', 'failed'),
+                (b'not-json', 'failed')):
+            with self.subTest(content=content), patch.object(m,'decrypt',return_value='secret-value'), patch.object(m.httpx,'AsyncClient') as client:
+                post = AsyncMock(return_value=httpx.Response(200,content=content))
+                client.return_value.__aenter__.return_value.post = post
+                status, notice = asyncio.run(m.remote_revoke_account(account))
+                self.assertEqual(status, expected)
+                self.assertNotIn('secret-value',notice)
+                post.assert_awaited_once()
+
     def test_meta_upload_uri_rejects_malformed_targets(self):
         valid = 'https://rupload.facebook.com/ig-api-upload/v23.0/123'
         self.assertEqual(m.instagram_upload_uri({'uri':valid}, '123'), valid)

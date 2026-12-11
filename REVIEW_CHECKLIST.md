@@ -253,3 +253,7 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 ### V23.72
 - [x] Local date jump, year boundary and DST arithmetic; stale day filter and keyboard selection regression tests.
 - [ ] Verify native date picker and keyboard interaction on real mobile and desktop browsers.
+
+### V23.73
+- [x] Mocked TikTok revocation response validation and token privacy.
+- [ ] Verify actual provider revocation and reconnection during platform review.

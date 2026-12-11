@@ -1,3 +1,7 @@
+## V23.73 – Platform revocation confirmation
+
+- Reject ambiguous TikTok revoke response bodies instead of reporting confirmed external revocation. Preserve local disconnect and empty successful responses.
+
 ## V23.72 – Calendar date navigation
 
 - Jump directly to a calendar week using a date input, with DST-safe civil date arithmetic. Clear stale day filters when navigating outside their week; support keyboard selection and pressed state. No changes to stored schedules.
