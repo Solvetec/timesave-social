@@ -14,6 +14,16 @@ class PlanningChecks(unittest.TestCase):
     def test_missing_carousel(self):
         self.job['tiktok_photo_ids']='["a","b"]'
         self.assertIn('Originaldatei',self.check()[0])
+    def test_carousel_validation_before_publication(self):
+        import json
+        for invalid in ({}, None, 42, ["a", "a"], [""], ["  "], [1], [str(i) for i in range(36)]):
+            with self.subTest(invalid=invalid):
+                self.job['tiktok_photo_ids'] = json.dumps(invalid)
+                self.assertIn('TikTok-Bilderliste ungültig.', self.check())
+        for valid in ([], ["a"]):
+            self.job['tiktok_photo_ids'] = json.dumps(valid)
+            self.assertEqual(self.check(), [])
+
     def test_wrong_account_and_prefix(self):
         self.accounts['c']['provider']='instagram'
         self.assertEqual(len(self.check(False)),2)

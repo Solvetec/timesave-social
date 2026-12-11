@@ -320,3 +320,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ### V23.98
 - Check existing file selection, unavailable media and stale picker results. Real mobile file picker tests pending.
+
+### V23.99
+- Regression checks malformed, duplicate, blank and oversized TikTok image lists in read-only planning diagnostics. Live platform checks remain pending.

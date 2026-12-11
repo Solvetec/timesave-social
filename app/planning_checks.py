@@ -20,7 +20,9 @@ def planning_warnings(job, media, accounts, file_ready, parse_date, tiktok_prefi
     if job['platform'] == 'tiktok' and job.get('format') == 'post':
         try:
             extra = json.loads(job.get('tiktok_photo_ids') or '[]')
-            if not isinstance(extra, list) or not all(isinstance(x, str) for x in extra):
+            if (not isinstance(extra, list) or len(extra) > 35
+                    or not all(isinstance(x, str) and x.strip() for x in extra)
+                    or len(set(extra)) != len(extra)):
                 raise ValueError()
             ids.extend(extra)
         except (ValueError, TypeError):
