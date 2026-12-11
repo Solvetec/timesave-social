@@ -78,3 +78,7 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ### V23.18 – Planungswarnungen
 - Hinweise kontogebunden, ohne Tokens oder Provider-Rohfehler. Keine automatische Wiederveröffentlichung. Vor Review im Browser mit zwei Konten, PostgreSQL und Neustart prüfen.
+
+### V23.19 – Wiederherstellung
+- [x] Vor Versand unterbrochene Aufträge sicher erneut einplanen; unklare Versandresultate nicht automatisch wiederholen.
+- [ ] Neustart während tatsächlicher Plattformübertragung und PostgreSQL-Migration praktisch prüfen.

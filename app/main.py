@@ -595,6 +595,7 @@ def init_db():
                     'storykit_done', 'meta_sessions', 'meta_detached', 'drafts'):
             add_column(db, tbl, 'owner_id', "TEXT NOT NULL DEFAULT 'owner'")
         db.execute('CREATE INDEX IF NOT EXISTS idx_media_owner ON media(owner_id, created_at)')
+        add_column(db, 'jobs', 'dispatch_claim', 'TEXT')
         add_column(db, 'jobs', 'preflight_warnings', 'TEXT')
         add_column(db, 'jobs', 'preflight_checked_at', 'TEXT')
         db.execute('CREATE INDEX IF NOT EXISTS idx_jobs_owner_due ON jobs(owner_id, due_at)')
@@ -2865,18 +2866,32 @@ def _due_job_ids(cutoff):
         cursor = (last['due_at'], last['position'], last['id'])
 
 
-def _claim_due_job(db, job, cutoff):
+def _claim_due_job(db, job, cutoff, claim):
     """Claim only the schedule snapshot whose story ordering was checked.
 
     If an edit or retry changes the schedule in another transaction, the next
     scheduler pass must evaluate it again rather than publish a stale plan.
     """
     return db.execute(
-        "UPDATE jobs SET status='processing' WHERE id=? AND owner_id=? "
+        "UPDATE jobs SET status='processing',dispatch_claim=? WHERE id=? AND owner_id=? "
         "AND status='scheduled' AND due_at=? AND retry_at IS ? "
         "AND due_at<=? AND (retry_at IS NULL OR retry_at<=?)",
-        (job['id'], job['owner_id'], job['due_at'], job['retry_at'], cutoff, cutoff),
+        (claim, job['id'], job['owner_id'], job['due_at'], job['retry_at'], cutoff, cutoff),
     )
+
+
+def _begin_dispatch(db, ident, claim):
+    # Durable boundary: no provider request may start before this commit.
+    return db.execute("UPDATE jobs SET dispatch_claim=? WHERE id=? AND status='processing' AND dispatch_claim=?",
+                      ('sent:'+claim, ident, claim)).rowcount
+
+
+def _recover_interrupted_jobs(db):
+    # Legacy and one-shot jobs have no claim marker: never blindly resend them.
+    db.execute("UPDATE jobs SET status='scheduled',dispatch_claim=NULL,result=? WHERE status='processing' AND dispatch_claim IS NOT NULL AND dispatch_claim NOT LIKE 'sent:%'",
+               ('Vor dem Versand unterbrochen; automatisch wieder eingeplant.',))
+    db.execute("UPDATE jobs SET status='needs_review',result=? WHERE status='processing'",
+               ('Neustart während der Veröffentlichung; Zielplattform vor erneutem Versuch prüfen',))
 
 
 async def _process_due_unlocked():
@@ -2895,26 +2910,33 @@ async def _process_due_unlocked():
             previous=previous_story_status(db, jobrow)
             if previous and previous['status'] not in ('published','published_manual'):
                 continue
-            claimed=_claim_due_job(db, jobrow, now())
+            claim=uuid.uuid4().hex
+            claimed=_claim_due_job(db, jobrow, now(), claim)
             if not claimed.rowcount:
                 continue
             jobrow=db.execute('SELECT * FROM jobs WHERE id=?',(ident,)).fetchone()
         processed += 1
         job=dict(jobrow)
         pid=''
+        dispatched=False
         next_retry_at=None
         attempts=int(job.get('retry_attempts') or 0)
         try:
             _publish_progress(ident,3,'Veröffentlichung wird vorbereitet …')
             try:
-                result=await dispatch(job,media_row(job['media_id'], job.get('owner_id') or 'owner'))
+                media=media_row(job['media_id'], job.get('owner_id') or 'owner')
+                with dbconn() as db:
+                    if not _begin_dispatch(db, ident, claim):
+                        continue
+                dispatched=True
+                result=await dispatch(job,media)
                 status='awaiting_confirmation' if isinstance(result,dict) and result.get('status')=='awaiting_confirmation' else 'published'
                 pid=result.get('publish_id','') if isinstance(result,dict) else ''
                 if isinstance(result,dict): result=result.get('message','')
             except asyncio.CancelledError:
                 with dbconn() as db:
-                    db.execute("UPDATE jobs SET status='needs_review',result=? WHERE id=? AND status='processing'",
-                               ('Veröffentlichung unterbrochen; Zielplattform vor erneutem Versuch prüfen.', ident))
+                    db.execute("UPDATE jobs SET status='needs_review',result=? WHERE id=? AND status='processing' AND dispatch_claim IS ?",
+                               ('Veröffentlichung unterbrochen; Zielplattform vor erneutem Versuch prüfen.', ident, 'sent:'+claim if dispatched else claim))
                 raise
             except SafePublicationRetry as exc:
                 next_retry_at = retry_time(attempts) if job['platform'] in ('instagram','tiktok') else None
@@ -2940,8 +2962,8 @@ async def _process_due_unlocked():
                 status='manual' if msg.startswith('MANUAL:') else 'needs_review'
                 result=msg[:650]
             with dbconn() as db:
-                db.execute("UPDATE jobs SET status=?,result=?,published_at=?,publish_id=?,retry_at=?,retry_attempts=? WHERE id=? AND status='processing'",
-                           (status,result,now() if status=='published' else None,pid,next_retry_at,attempts,ident))
+                db.execute("UPDATE jobs SET status=?,result=?,published_at=?,publish_id=?,retry_at=?,retry_attempts=?,dispatch_claim=NULL WHERE id=? AND status='processing' AND dispatch_claim IS ?",
+                           (status,result,now() if status=='published' else None,pid,next_retry_at,attempts,ident,'sent:'+claim if dispatched else claim))
         finally:
             with _PUBLISH_PROGRESS_LOCK:
                 _PUBLISH_PROGRESS.pop(ident,None)
@@ -3379,7 +3401,7 @@ async def lifespan(app):
         _cleanup_stale_files()
     with _startup_phase('database_recovery'):
         with dbconn() as db:
-            db.execute("UPDATE jobs SET status='needs_review',result='Neustart während der Veröffentlichung; Zielplattform vor erneutem Versuch prüfen' WHERE status='processing'")
+            _recover_interrupted_jobs(db)
             db.execute("UPDATE jobs SET status='needs_review',result='LinkedIn bis zur Business-Version deaktiviert' WHERE platform='linkedin' AND status='scheduled'")
             db.execute('DELETE FROM oauth_states WHERE expires_at < ?', (now(),))
             db.execute('DELETE FROM user_sessions WHERE expires_at < ?', (now(),))
@@ -3400,7 +3422,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.18',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.19',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -6618,7 +6640,7 @@ async def preview_instagram_reel(req: PreviewInstagramReel, user: dict = Depends
     saved = _plan_for_owner(validated, user['id'])
     job_id = saved['ids'][0]
     with dbconn() as db:
-        claimed = db.execute("UPDATE jobs SET status='processing', due_at=?, result=? WHERE id=? AND status='scheduled'",
+        claimed = db.execute("UPDATE jobs SET status='processing', dispatch_claim=NULL, due_at=?, result=? WHERE id=? AND status='scheduled'",
                              (now(), 'Einmaliger Instagram-Reel-Test gestartet.', job_id))
         if not claimed.rowcount:
             raise HTTPException(409, 'Test konnte nicht sicher gestartet werden.')
@@ -6707,11 +6729,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.18'
+        subtitle = 'BY SOLVETEC · V23.19'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.18',
+        'version': '23.19',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7518,11 +7540,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.18">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.19">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.18" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.19" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 

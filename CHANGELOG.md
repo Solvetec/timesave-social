@@ -1,3 +1,9 @@
+## V23.19 – Wiederherstellung unterbrochener Aufträge
+
+- Persistente eindeutige Versandmarkierung: vor Versand unterbrochene Scheduler-Aufträge werden beim Neustart wieder eingeplant; nach Versandbeginn bleibt eine manuelle Prüfung erforderlich.
+- Alte Worker können keine neu beanspruchten Aufträge starten oder abschließen. Bestehende Bestätigungsaufträge bleiben erhalten.
+- Automatische Migration der Spalte `dispatch_claim`. Drei neue SQLite-Regressionstests. Kein resumierbarer Binärtransfer; Einzelinstanzbetrieb weiterhin vorausgesetzt.
+
 ## V23.18 – Benachrichtigungszentrum
 - Dauerhafte, kontogebundene Planungswarnungen direkt am Auftrag, automatisch durch Hintergrundprüfung aktualisiert. Aktuelle Aufträge mit Prüfbedarf erscheinen ebenfalls. Kompaktes aufklappbares Menü mit Aktualisierung und Link zur Planung. Zwei additive Datenbankspalten, keine Änderung der Veröffentlichungslogik. Keine Push- oder E-Mail-Benachrichtigungen.
 
