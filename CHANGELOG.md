@@ -1,3 +1,7 @@
+## V23.85 – Scoped dispatch recovery
+
+- Recover the current dispatch claim after unexpected local processing or status-write errors: unsent jobs return to schedule; sent jobs require review. Never alter another active claim or replay an uncertain upload. If the database remains unavailable, startup recovery remains necessary.
+
 ## V23.84 – Mobile camera setup and review
 
 - Responsive camera setup, native capture entry points and recording review actions; 44px touch targets, wrapping labels, single-column actions on narrow screens. Live viewfinder and capture logic unchanged.

@@ -154,3 +154,39 @@ class PublicationGroupTests(unittest.TestCase):
         finally:
             with m.dbconn() as db:
                 for ident in ids.values(): db.execute('DELETE FROM jobs WHERE id=?',(ident,))
+
+class LocalDispatchFailureTests(unittest.IsolatedAsyncioTestCase):
+    async def test_local_failure_recovers_only_own_claim(self):
+        from unittest.mock import patch
+        from contextlib import contextmanager
+        m.init_db()
+        for sent in (False, True):
+            with self.subTest(sent=sent):
+                ident, other = (m.uuid.uuid4().hex for _ in range(2))
+                original = m.dbconn
+                with original() as db:
+                    for key in (ident, other):
+                        db.execute('INSERT INTO jobs(id,media_id,platform,due_at,status,created_at,owner_id) VALUES(?,?,?,?,?,?,?)',(key,key,'instagram',m.now(),'scheduled',m.now(),'local-failure'))
+                    db.execute("UPDATE jobs SET status='processing',dispatch_claim='sent:other' WHERE id=?",(other,))
+                class FailFinal:
+                    def __init__(self, db): self.db = db
+                    def execute(self, sql, args=()):
+                        if sent and sql.startswith('UPDATE jobs SET status=?,result=?,published_at='):
+                            raise RuntimeError('simulated final write failure')
+                        return self.db.execute(sql,args)
+                @contextmanager
+                def wrapped():
+                    with original() as db: yield FailFinal(db)
+                try:
+                    with patch.object(m,'CLOUD_MODE',False), patch.object(m,'dbconn',wrapped), patch.object(m,'_due_job_ids',return_value=[ident]), patch.object(m,'media_row',return_value={}), patch.object(m,'dispatch',return_value='ok') as dispatch, patch.object(m,'_publish_progress',side_effect=None if sent else RuntimeError('simulated local failure')):
+                        with self.assertRaises(RuntimeError): await m._process_due_unlocked('instagram')
+                        self.assertEqual(dispatch.await_count,int(sent))
+                    with original() as db:
+                        row=db.execute('SELECT status,dispatch_claim FROM jobs WHERE id=?',(ident,)).fetchone()
+                        self.assertEqual(row['status'],'needs_review' if sent else 'scheduled')
+                        self.assertIsNone(row['dispatch_claim'])
+                        row=db.execute('SELECT status,dispatch_claim FROM jobs WHERE id=?',(other,)).fetchone()
+                        self.assertEqual((row['status'],row['dispatch_claim']),('processing','sent:other'))
+                finally:
+                    with original() as db:
+                        for key in (ident,other): db.execute('DELETE FROM jobs WHERE id=?',(key,))

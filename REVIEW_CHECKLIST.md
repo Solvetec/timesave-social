@@ -285,3 +285,5 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ## V23.84 – Mobile camera
 - Verify camera setup, native capture and review controls at 320–600px on Android/iOS; test actual camera permissions and recording separately.
+
+- V23.85: simulated local progress and final status-write failures; claim-scoped recovery. Live database outage and provider confirmation tests remain open.
