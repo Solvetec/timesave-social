@@ -223,16 +223,18 @@ async def capacity_loop(monitor, data_dir, logger):
 
 
 def publication_capacity(resources):
-    """Conservative per-process ceiling; four serial platform lanes at most."""
+    """Conservative per-process ceiling; seven serial platform lanes at most."""
     import math
     values = [resources.get(k) for k in ('memory_limit_bytes', 'cpu_quota_cores', 'memory_percent', 'cpu_percent')]
     if any(not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0 for v in values):
         return 1
     memory, cores, ram, cpu = values
     gib = 1024**3
-    ceiling = min(4, 1 + int(memory >= 2*gib and cores >= 1)
+    ceiling = min(7, 1 + int(memory >= 2*gib and cores >= 1)
                     + int(memory >= 4*gib and cores >= 2)
-                    + int(memory >= 8*gib and cores >= 4))
+                    + int(memory >= 8*gib and cores >= 4)
+                    + 2 * int(memory >= 16*gib and cores >= 4)
+                    + int(memory >= 32*gib and cores >= 8))
     if ram >= 85 or cpu >= 90:
         return 1
     if ram >= 75 or cpu >= 75:

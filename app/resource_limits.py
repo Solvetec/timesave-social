@@ -113,7 +113,7 @@ class AdaptivePublicationSlots:
 
     @property
     def capacity(self):
-        return max(1, min(4, self._limit()))
+        return max(1, min(7, self._limit()))
 
     async def acquire(self):
         async with self._turn:

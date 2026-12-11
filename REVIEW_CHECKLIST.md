@@ -336,3 +336,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ### V24.03
 - Verify adaptive admission on Render with valid cgroup CPU/RAM samples; check downgrade without cancelling running jobs, and growth after two healthy samples. Existing four serial lanes remain the ceiling. No multi-instance scaling or provider rate-limit changes.
+
+### V24.04
+- Verify separate provider queues, partition of due jobs and seven-slot admission locally. Live load tests and multi-instance coordination remain pending; one lane per provider, Telegram variants share a lane.

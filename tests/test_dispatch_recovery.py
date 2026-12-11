@@ -160,7 +160,7 @@ class LongRangeSchedulerTests(unittest.IsolatedAsyncioTestCase):
 class PublicationGroupTests(unittest.TestCase):
     def test_due_groups_partition_jobs(self):
         m.init_db()
-        platforms = ('telegram','telegram_story','instagram','tiktok','youtube','facebook','threads')
+        platforms = ('telegram','telegram_story','instagram','tiktok','youtube','facebook','threads','linkedin')
         ids = {p: m.uuid.uuid4().hex for p in platforms}
         try:
             with m.dbconn() as db:

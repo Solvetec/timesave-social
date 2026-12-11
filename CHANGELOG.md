@@ -1,3 +1,7 @@
+## V24.04 – Independent provider lanes
+
+- Split YouTube, Facebook and Threads from the shared lane. Seven serial lanes share adaptive admission; 16 GiB/4 CPU allows six slots and 32 GiB/8 CPU seven. Preserve per-platform ordering, existing claims and conservative load fallback.
+
 ## V24.03 – Adaptive publication admission
 
 - Adapt cloud scheduler admission to container memory/CPU capacity and load, with immediate reductions and two-sample increases. Preserve serial platform lanes, in-flight jobs and local two-slot behavior. Maximum four scheduled uploads; missing or stale metrics fall back to one.

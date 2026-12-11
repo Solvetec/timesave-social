@@ -124,7 +124,7 @@ class SchedulerLaneTests(unittest.IsolatedAsyncioTestCase):
                     await task
         self.assertEqual(m._publication_group('telegram_story'),'telegram')
         self.assertEqual(m._publication_group('telegram'),'telegram')
-        self.assertEqual(m._publication_group('youtube'),'other')
+        self.assertEqual(m._publication_group('youtube'),'youtube')
 
 
 class CapacityDiagnosticTests(unittest.TestCase):
@@ -174,7 +174,7 @@ class AdaptivePublicationTests(unittest.IsolatedAsyncioTestCase):
         from app.runtime_metrics import CapacityMonitor, publication_capacity
         gib = 1024**3
         resources = dict(sampled_at=1, memory_limit_bytes=8*gib, cpu_quota_cores=4, memory_percent=30, cpu_percent=20)
-        for memory, cores, expected in [(gib/2,.5,1),(2*gib,1,2),(4*gib,2,3),(8*gib,4,4)]:
+        for memory, cores, expected in [(gib/2,.5,1),(2*gib,1,2),(4*gib,2,3),(8*gib,4,4),(16*gib,4,6),(32*gib,8,7)]:
             self.assertEqual(publication_capacity(dict(resources,memory_limit_bytes=memory,cpu_quota_cores=cores)),expected)
         monitor = CapacityMonitor()
         with patch('app.runtime_metrics.time.monotonic',return_value=100):
@@ -215,3 +215,27 @@ class AdaptivePublicationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(slots.active,0)
         async with slots: self.assertEqual(slots.active,1)
         self.assertEqual(slots.active,0)
+
+    async def test_seven_slots_and_independent_provider_lanes(self):
+        from app.resource_limits import AdaptivePublicationSlots
+        slots = AdaptivePublicationSlots(lambda: 7)
+        for _ in range(7):
+            await asyncio.wait_for(slots.acquire(), 1)
+        self.assertEqual(slots.active, 7)
+        for _ in range(7): slots.release()
+        entered = set()
+        all_started = asyncio.Event()
+        async def due(group, slots):
+            async with slots:
+                entered.add(group)
+                if len(entered) == 7: all_started.set()
+                await asyncio.Event().wait()
+        with patch.object(m,'CLOUD_MODE',False), patch.object(m,'_publication_limit',return_value=7), patch.object(m,'MIGRATION_ACTIVE',False), patch.object(m,'_process_due_unlocked',due), patch.object(m,'poll_tiktok_pending',AsyncMock()), patch.object(m,'poll_facebook_video_pending',AsyncMock()), patch.object(m,'_scheduler_maintenance_cycle',AsyncMock()), patch.object(m,'_planning_background_cycle',AsyncMock()):
+            task = asyncio.create_task(m.scheduler_loop())
+            try:
+                await asyncio.wait_for(all_started.wait(), 2)
+                self.assertEqual(entered, {'instagram','tiktok','telegram','youtube','facebook','threads','other'})
+            finally:
+                task.cancel()
+                with self.assertRaises(asyncio.CancelledError): await task
+        self.assertFalse(m._PUBLISH_LANE_WAKES)
