@@ -1,3 +1,7 @@
+## V24.05 – Fair customer scheduling
+
+- Interleave due jobs by customer within each provider lane, retaining chronological order within each customer. Use a stable ID-only snapshot; preserve claims, retries and story predecessor checks.
+
 ## V24.04 – Independent provider lanes
 
 - Split YouTube, Facebook and Threads from the shared lane. Seven serial lanes share adaptive admission; 16 GiB/4 CPU allows six slots and 32 GiB/8 CPU seven. Preserve per-platform ordering, existing claims and conservative load fallback.

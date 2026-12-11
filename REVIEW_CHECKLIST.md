@@ -339,3 +339,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ### V24.04
 - Verify separate provider queues, partition of due jobs and seven-slot admission locally. Live load tests and multi-instance coordination remain pending; one lane per provider, Telegram variants share a lane.
+
+### V24.05
+- Verify fair customer turns across the former 100-row page boundary, no duplicate dispatch, and deferred retries. Snapshot size scales with due jobs; PostgreSQL and live load verification pending.

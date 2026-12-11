@@ -210,3 +210,38 @@ class LocalDispatchFailureTests(unittest.IsolatedAsyncioTestCase):
                 finally:
                     with original() as db:
                         for key in (ident,other): db.execute('DELETE FROM jobs WHERE id=?',(key,))
+
+class FairCustomerDispatchTests(unittest.IsolatedAsyncioTestCase):
+    async def test_customer_turns_across_old_page_boundary(self):
+        from unittest.mock import patch
+        from collections import Counter
+        m.init_db()
+        prefix = 'fair-' + m.uuid.uuid4().hex
+        heavy, light = prefix+'-a', prefix+'-b'
+        due = '2020-01-01T00:00:00+00:00'
+        later = '2020-01-02T00:00:00+00:00'
+        seen = []
+        async def send(job, media):
+            seen.append(job['id'])
+            return 'ok'
+        try:
+            with m.dbconn() as db:
+                for owner, count, date in ((heavy, 130, due), (light, 3, later)):
+                    for i in range(count):
+                        ident = f'{owner}-{i:03}'
+                        db.execute('INSERT INTO jobs(id,media_id,platform,due_at,status,created_at,owner_id) VALUES(?,?,?,?,?,?,?)', (ident,ident,'youtube',date,'scheduled',date,owner))
+                db.execute('UPDATE jobs SET retry_at=? WHERE id=?', ('2099-01-01T00:00:00+00:00',light+'-002'))
+            with patch.object(m,'CLOUD_MODE',False), patch.object(m,'media_row',return_value={}), patch.object(m,'dispatch',side_effect=send):
+                await m._process_due_unlocked('youtube')
+                own = [i for i in seen if i.startswith(prefix)]
+                self.assertEqual(own[:4],[heavy+'-000',light+'-000',heavy+'-001',light+'-001'])
+                await m._process_due_unlocked('youtube')
+            own = [i for i in seen if i.startswith(prefix)]
+            self.assertEqual(len(own),132)
+            self.assertTrue(all(n==1 for n in Counter(own).values()))
+            self.assertEqual([i for i in own if i.startswith(heavy)], [f'{heavy}-{i:03}' for i in range(130)])
+            with m.dbconn() as db:
+                self.assertEqual(db.execute('SELECT status FROM jobs WHERE id=?',(light+'-002',)).fetchone()['status'],'scheduled')
+        finally:
+            with m.dbconn() as db:
+                db.execute('DELETE FROM jobs WHERE owner_id IN (?,?)',(heavy,light))
