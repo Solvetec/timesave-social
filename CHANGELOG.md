@@ -1,3 +1,7 @@
+## V23.69 – Meta and TikTok validation
+
+- Share verified media-prefix validation across TikTok photo and video posts; reject malformed carousel identifiers and cover values. Reject malformed or unsafe Meta upload addresses before transfer. No publication replay or billing changes.
+
 ## V23.68 – Camera frame recovery
 
 - Restore canvas state on drawing failures; recover photo controls after synchronous capture failures; stop recording cleanly if the frame loop fails. Preserve recording profiles and output dimensions.

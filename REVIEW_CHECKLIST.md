@@ -243,3 +243,5 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - V23.67: Test old remembered-session revocation, active bearer preservation, foreign-session isolation and rejection of raw administrator keys in resume cookies. Live browser verification remains open.
 
 - V23.68: Verify camera frame failure recovery and photo controls on real devices, including landscape and portrait recordings. Local canvas tests use mocks; no actual camera quality or frame-rate measurement.
+
+- V23.69: Verify TikTok photo and video with the configured verified media prefix and actual Meta resumable upload URLs in production. Local validation tests only; external approvals remain pending.

@@ -1771,10 +1771,15 @@ def instagram_require_ok(response, phase: str):
 def instagram_upload_uri(container: dict, ident: str) -> str:
     """Accept only official Meta resumable upload URL, never an API-supplied host."""
     uri = container.get('uri') or f"https://rupload.facebook.com/ig-api-upload/{GRAPH.rsplit('/', 1)[-1]}/{ident}"
-    target = urlsplit(uri)
-    if target.scheme != 'https' or target.hostname != 'rupload.facebook.com' or target.port not in (None,443) \
-            or not target.path.startswith('/ig-api-upload/') or target.username or target.password:
-        raise RuntimeError('Instagram: Unsichere Upload-Adresse von Meta erhalten; abgebrochen.')
+    try:
+        if not isinstance(uri, str) or any(c.isspace() or ord(c)<32 for c in uri) or '\\' in uri:
+            raise ValueError()
+        target = urlsplit(uri)
+        if (target.scheme != 'https' or target.hostname != 'rupload.facebook.com' or target.port not in (None,443)
+                or not target.path.startswith('/ig-api-upload/') or target.username or target.password or target.fragment):
+            raise ValueError()
+    except ValueError:
+        raise RuntimeError('Instagram: Unsichere Upload-Adresse von Meta erhalten; abgebrochen.') from None
     return uri
 
 
@@ -2265,11 +2270,7 @@ async def tiktok_creator_info(acc):
 def tiktok_photo_url(media):
     # Cloud Storage signed googleapis.com URLs are NOT verified TikTok URL properties.
     # TikTok accepts only a verified host/prefix, owned by this developer app.
-    prefix=setting('tiktok_verified_media_prefix').strip()
-    if not prefix or not prefix.startswith('https://') or not prefix.endswith('/'):
-        raise RuntimeError('MANUAL: TikTok-Fotos brauchen ein bei TikTok verifiziertes HTTPS-URL-Präfix, das mit / endet. Google-Storage-Links allein reichen dafür nicht.')
-    if not media_base().startswith('https://'):
-        raise RuntimeError('MANUAL: TikTok-Foto benötigt einen öffentlich erreichbaren HTTPS-TimeSave-Social-Server oder eine verifizierte Medien-Domain.')
+    prefix=_tiktok_video_media_prefix()
     result=secure_media_url(media['id'],minutes=240)
     if not result.startswith(prefix):
         raise RuntimeError('MANUAL: Die TimeSave-Social-Medienadresse passt nicht zum verifizierten TikTok-URL-Präfix.')
@@ -2282,7 +2283,7 @@ def tiktok_photo_url(media):
 
 
 def _tiktok_video_media_prefix():
-    """Require an explicitly configured verified URL prefix; never infer verification."""
+    """Require an explicitly configured verified URL prefix for photo and video."""
     prefix=setting('tiktok_verified_media_prefix').strip()
     try:
         base=_https_origin(media_base())
@@ -2302,7 +2303,7 @@ def _tiktok_video_media_prefix():
         else:
             raise ValueError()
     except (ValueError, RuntimeError):
-        raise RuntimeError('MANUAL: TikTok-Videos benötigen eine öffentliche HTTPS-Medienbasis und ein dazu passendes, bei TikTok verifiziertes URL-Präfix. Bitte Einstellungen prüfen.') from None
+        raise RuntimeError('MANUAL: TikTok-Medien benötigen eine öffentliche HTTPS-Medienbasis und ein dazu passendes, bei TikTok verifiziertes URL-Präfix. Bitte Einstellungen prüfen.') from None
     return prefix
 
 
@@ -2335,7 +2336,9 @@ def tiktok_photo_items(job, primary):
     try: identifiers=json.loads(job.get('tiktok_photo_ids') or '[]')
     except (TypeError,ValueError): raise RuntimeError('MANUAL: Ungültige TikTok-Fotoliste.') from None
     if not identifiers: identifiers=[primary['id']]
-    if not isinstance(identifiers,list) or not 1<=len(identifiers)<=35 or len(set(identifiers))!=len(identifiers):
+    if (not isinstance(identifiers,list) or not 1<=len(identifiers)<=35
+            or any(not isinstance(ident,str) or not ident.strip() for ident in identifiers)
+            or len(set(identifiers))!=len(identifiers)):
         raise RuntimeError('MANUAL: TikTok-Bilderreihe benötigt 1 bis 35 unterschiedliche Fotos.')
     result=[]
     for ident in identifiers:
@@ -2343,7 +2346,10 @@ def tiktok_photo_items(job, primary):
         if photo['mime']!='image/jpeg':
             raise RuntimeError('MANUAL: TikTok-Fotos brauchen JPEG. PNG bitte vorher als JPG exportieren.')
         result.append(photo)
-    cover=int(job.get('tiktok_photo_cover') or 0)
+    try:
+        cover=int(job.get('tiktok_photo_cover') or 0)
+    except (TypeError, ValueError, OverflowError):
+        raise RuntimeError('MANUAL: Ungültiges TikTok-Titelbild.') from None
     if not 0<=cover<len(result):
         raise RuntimeError('MANUAL: TikTok-Titelbild liegt außerhalb der Bilderreihe.')
     return result,cover
@@ -3489,7 +3495,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.68',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.69',lifespan=lifespan)
 
 
 @app.exception_handler(RequestValidationError)
@@ -6852,11 +6858,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.68'
+        subtitle = 'BY SOLVETEC · V23.69'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.68',
+        'version': '23.69',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7787,11 +7793,11 @@ def _legal_shell(title: str, body_html: str, lang: str = "de") -> HTMLResponse:
     links = ' · '.join(f'<a href="{path}{suffix}">{label}</a>' for path, label in zip(paths, labels[1:]))
     return HTMLResponse(
         f'''<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.68">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.69">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.68" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.69" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
     )
 
 

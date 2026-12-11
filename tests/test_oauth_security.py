@@ -28,6 +28,34 @@ class OAuthSecurityTests(unittest.TestCase):
             raw = m._create_user_session(db,self.uid)
         self.user = m.current_user(None,'Bearer '+raw)
 
+    def test_meta_upload_uri_rejects_malformed_targets(self):
+        valid = 'https://rupload.facebook.com/ig-api-upload/v23.0/123'
+        self.assertEqual(m.instagram_upload_uri({'uri':valid}, '123'), valid)
+        for uri in (valid+'#fragment', valid+'\n', valid.replace('.com/', '.com:bad/'),
+                    valid.replace('.com/', '.com.evil.invalid/'), 42):
+            with self.subTest(uri=uri), self.assertRaisesRegex(RuntimeError, 'Unsichere Upload-Adresse'):
+                m.instagram_upload_uri({'uri':uri}, '123')
+
+    def test_tiktok_photo_requires_valid_verified_prefix(self):
+        from unittest.mock import patch
+        base = 'https://app.example.invalid'
+        for prefix in (base+'/public/media/?x=1/', base+'/', 'https://other.invalid/', base+'/public/media/#x/'):
+            with self.subTest(prefix=prefix), patch.object(m,'media_base',return_value=base), patch.object(m,'setting',return_value=prefix):
+                if prefix == base+'/':
+                    self.assertEqual(m._tiktok_video_media_prefix(),prefix)
+                else:
+                    with self.assertRaisesRegex(RuntimeError,'MANUAL:'):
+                        m.tiktok_photo_url({'id':'test','mime':'image/jpeg'})
+
+    def test_tiktok_invalid_photo_list_and_cover(self):
+        from unittest.mock import patch
+        for ids in ('[{}]', '[null]', '[1]', '["a","a"]'):
+            with self.subTest(ids=ids), self.assertRaisesRegex(RuntimeError,'MANUAL:'):
+                m.tiktok_photo_items({'tiktok_photo_ids':ids},{'id':'a'})
+        with patch.object(m,'media_row',return_value={'mime':'image/jpeg'}):
+            with self.assertRaisesRegex(RuntimeError,'MANUAL:'):
+                m.tiktok_photo_items({'tiktok_photo_cover':'invalid'},{'id':'a'})
+
     def state(self):
         return m.new_oauth_state('google',user=self.user)
 
