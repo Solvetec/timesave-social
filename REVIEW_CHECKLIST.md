@@ -188,3 +188,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 ## V23.46 – Sprachkontrolle
 - Story-Tagesmappen in DE/EN prüfen; Dateinamen, Captions und technische Zielwerte unverändert. WhatsApp/TikTok Stories bleiben manuelle Freigaben.
 - Englische Mitgliedschaftsanzeige, Stripe-/PayPal-Bestätigungen und Rückwechsel prüfen. Bereits geöffnete Abrechnungsdetails über bestehenden Aktualisieren-Button neu laden. Keine echten Testzahlungen für bloße Sprachprüfung auslösen.
+
+## V23.47 – Scheduler
+- Verify new due jobs on TikTok while an Instagram request is still in progress (and vice versa); verify shared concurrency limit, no duplicate posts and preserved consent. Test on persistent single-instance deployment; multi-instance rolling recovery remains unverified.

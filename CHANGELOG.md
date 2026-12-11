@@ -1,3 +1,8 @@
+## V23.47 – Independent recurring publishing lanes
+
+- Instagram, TikTok and other providers scan independently with separate wake events and backoff; shared two-dispatch limit retained. No changes to persisted jobs or provider consent.
+- Add regression for a second TikTok pass while Instagram is still blocked.
+
 ## V23.46 – Story and subscription localization
 
 - Localize daily story cards, counts, actions and dates; discard obsolete story responses after account or request changes.

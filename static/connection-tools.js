@@ -160,6 +160,8 @@ async function v1714CloudRefresh() {
       const diag = rt.scheduler_diagnostics;
       const labels = {
         poll_tiktok_pending: ts2342Text("TikTok-Prüfung"), poll_facebook_video_pending: ts2342Text("Facebook-Prüfung"), process_due: ts2342Text("Beitragsplanung"),
+        process_due_instagram: "Instagram · " + ts2342Text("Beitragsplanung"), process_due_tiktok: "TikTok · " + ts2342Text("Beitragsplanung"), process_due_other: ts2342Text("Weitere Plattformen") + " · " + ts2342Text("Beitragsplanung"),
+        publication_cycle_instagram: "Instagram · " + ts2342Text("Veröffentlichungsdienst (übergeordnet)"), publication_cycle_tiktok: "TikTok · " + ts2342Text("Veröffentlichungsdienst (übergeordnet)"), publication_cycle_other: ts2342Text("Weitere Plattformen") + " · " + ts2342Text("Veröffentlichungsdienst (übergeordnet)"),
         refresh_meta: ts2342Text("Meta-Tokenpflege"), refresh_instagram: ts2342Text("Instagram-Tokenpflege"), refresh_threads: ts2342Text("Threads-Tokenpflege"),
         planning_preflight: ts2342Text("Planungs-Vorabprüfung"), refresh_tiktok: ts2342Text("TikTok-Tokenpflege"), cleanup_sessions: ts2342Text("Sitzungsbereinigung"), cleanup_files: ts2342Text("Dateibereinigung"), cleanup_studio_history: ts2342Text("Studio-Verlauf"),
         publication_cycle: ts2342Text("Veröffentlichungsdienst (übergeordnet)"), maintenance_cycle: ts2342Text("Wartungsdienst (übergeordnet)")

@@ -740,6 +740,7 @@ window.tsMediaLanguage = {
   "TikTok-Prüfung": "TikTok status check",
   "Facebook-Prüfung": "Facebook status check",
   "Beitragsplanung": "Post scheduling",
+  "Weitere Plattformen": "Other platforms",
   "Meta-Tokenpflege": "Meta token maintenance",
   "Instagram-Tokenpflege": "Instagram token maintenance",
   "Threads-Tokenpflege": "Threads token maintenance",

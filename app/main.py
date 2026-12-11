@@ -205,6 +205,12 @@ def _limit_image_work(fn):
 _PROCESS_DUE_LOCK = asyncio.Lock()
 _PUBLISH_WAKE = asyncio.Event()
 _PUBLISH_LOOP = None
+_PUBLISH_LANE_WAKES = {}
+
+def _signal_publication_lanes():
+    _PUBLISH_WAKE.set()
+    for event in _PUBLISH_LANE_WAKES.values():
+        event.set()
 
 
 def _wake_publication_scheduler():
@@ -212,7 +218,7 @@ def _wake_publication_scheduler():
     loop = _PUBLISH_LOOP
     if loop is not None:
         try:
-            loop.call_soon_threadsafe(_PUBLISH_WAKE.set)
+            loop.call_soon_threadsafe(_signal_publication_lanes)
         except RuntimeError:
             # Shutdown may race a completed request. The persisted job is
             # still picked up by the next scheduler start or regular pass.
@@ -3164,7 +3170,7 @@ async def _scheduler_lane(name, operation, *, wake=None, interval=12):
     while True:
         if wake is not None:
             wake.clear()
-        if name == 'publication_cycle':
+        if name.startswith('publication_cycle'):
             _scheduler_observe(None, None)
         try:
             await operation()
@@ -3215,7 +3221,7 @@ async def _planning_background_cycle():
 
 async def scheduler_loop():
     maintenance_next = {}
-    publication_recovery = {}
+    slots = asyncio.Semaphore(2)
     tiktok_recovery = {}
     facebook_recovery = {}
 
@@ -3223,9 +3229,17 @@ async def scheduler_loop():
         if not MIGRATION_ACTIVE:
             await _scheduler_maintenance_cycle(maintenance_next)
 
+    # Independent recurring passes: a slow upload must not delay the next scan
+    # of another platform. Each lane has its own wake and error backoff.
+    _PUBLISH_LANE_WAKES.update({group: asyncio.Event() for group in ('instagram', 'tiktok', 'other')})
+    def publication_lane(group):
+        recovery = {}
+        async def cycle():
+            await _scheduler_publication_cycle(recovery, ((f'process_due_{group}', lambda: _process_due_unlocked(group, slots)),))
+        return _scheduler_lane(f'publication_cycle_{group}', cycle, wake=_PUBLISH_LANE_WAKES[group])
+
     lanes = [
-        _scheduler_lane('publication_cycle', lambda: _scheduler_publication_cycle(
-            publication_recovery, (('process_due', process_due),)), wake=_PUBLISH_WAKE),
+        *(publication_lane(group) for group in ('instagram', 'tiktok', 'other')),
         _scheduler_lane('tiktok_confirmation_cycle', lambda: _scheduler_publication_cycle(
             tiktok_recovery, (('poll_tiktok_pending', poll_tiktok_pending),))),
         _scheduler_lane('facebook_confirmation_cycle', lambda: _scheduler_publication_cycle(
@@ -3240,6 +3254,7 @@ async def scheduler_loop():
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        _PUBLISH_LANE_WAKES.clear()
 
 
 
@@ -3458,7 +3473,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.46',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.47',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -6614,7 +6629,7 @@ def mark_job(ident:str, user: dict = Depends(require_core)):
 
 @app.post('/api/jobs/run-now',dependencies=[Depends(require_core)])
 async def run_now():
-    _PUBLISH_WAKE.set()
+    _signal_publication_lanes()
     return {'ok':True,'queued':True}
 
 
@@ -6780,11 +6795,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.46'
+        subtitle = 'BY SOLVETEC · V23.47'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.46',
+        'version': '23.47',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7707,11 +7722,11 @@ def _legal_shell(title: str, body_html: str, lang: str = "de") -> HTMLResponse:
     links = ' · '.join(f'<a href="{path}{suffix}">{label}</a>' for path, label in zip(paths, labels[1:]))
     return HTMLResponse(
         f'''<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.46">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.47">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.46" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.47" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
     )
 
 
