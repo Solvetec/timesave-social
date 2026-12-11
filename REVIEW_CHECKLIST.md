@@ -301,3 +301,5 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ### V23.90
 - Verify owner-only updates, blank-name rejection, owner role protection, session and reviewer grant revocation on deactivation. PostgreSQL concurrency and live UI checks remain open.
+
+- V23.91: TikTok token response validation tested locally; verify real login and refresh on the deployed app.

@@ -1,3 +1,7 @@
+## V23.91 – TikTok credential response validation
+
+- Validate token fields and expiry before initial account lookup or refresh storage. Reject malformed credentials without disclosing their contents.
+
 ## V23.90 – Customer administration safeguards
 
 - Serialize account updates and reviewer grants on the user row; reject blank display names and explicit owner demotion. No billing changes.

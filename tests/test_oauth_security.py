@@ -28,6 +28,23 @@ class OAuthSecurityTests(unittest.TestCase):
             raw = m._create_user_session(db,self.uid)
         self.user = m.current_user(None,'Bearer '+raw)
 
+    def test_tiktok_token_fields_validation(self):
+        valid = {'access_token': 'access-test', 'refresh_token': 'refresh-test', 'expires_in': '7200'}
+        token, refresh, expiry = m._tiktok_token_fields(valid)
+        self.assertEqual((token, refresh), ('access-test', 'refresh-test'))
+        self.assertGreater(m._parse_utc(expiry), datetime.now(timezone.utc))
+        for field, value in [('access_token', None), ('access_token', ['secret']),
+                             ('access_token', 'secret\nheader'), ('refresh_token', ''),
+                             ('refresh_token', 123), ('expires_in', True),
+                             ('expires_in', 0), ('expires_in', -1),
+                             ('expires_in', 1.5), ('expires_in', 'bad'),
+                             ('expires_in', 10**30)]:
+            with self.subTest(field=field, value=value):
+                with self.assertRaises(RuntimeError) as err:
+                    m._tiktok_token_fields(dict(valid, **{field: value}))
+                self.assertNotIn('secret', str(err.exception))
+                self.assertNotIn('access-test', str(err.exception))
+
     def test_customer_admin_update_guards(self):
         owner = {'id': 'owner', 'role': 'admin'}
         with self.assertRaises(HTTPException) as e:

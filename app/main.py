@@ -2215,6 +2215,26 @@ async def refresh_tiktok(acc):
         return await _refresh_tiktok_current(latest)
 
 
+def _tiktok_token_fields(data):
+    """Reject malformed credentials before making requests or replacing stored tokens."""
+    token = data.get('access_token')
+    refresh = data.get('refresh_token')
+    raw_lifetime = data.get('expires_in', 7200)
+    if (not all(isinstance(v, str) and v and v.isascii() and
+                all(33 <= ord(c) <= 126 for c in v) for v in (token, refresh))
+            or isinstance(raw_lifetime, bool)
+            or not isinstance(raw_lifetime, (int, str))):
+        raise RuntimeError('TikTok hat keine gültigen Zugangsdaten geliefert.')
+    try:
+        lifetime = int(raw_lifetime)
+        if lifetime <= 0:
+            raise ValueError()
+        expiry = (datetime.now(timezone.utc) + timedelta(seconds=lifetime)).isoformat()
+    except (ValueError, OverflowError):
+        raise RuntimeError('TikTok hat keine gültige Token-Laufzeit geliefert.') from None
+    return token, refresh, expiry
+
+
 async def _refresh_tiktok_current(acc):
     expires=acc.get('expires_at')
     exp_dt = _parse_utc(expires)
@@ -2227,15 +2247,7 @@ async def _refresh_tiktok_current(acc):
         data=tiktok_response(await client.post('https://open.tiktokapis.com/v2/oauth/token/',data={
             'client_key':setting('tiktok_client_key'),'client_secret':setting('tiktok_client_secret'),
             'grant_type':'refresh_token','refresh_token':refresh}))
-    token=data.get('access_token')
-    new_refresh=data.get('refresh_token')
-    try:
-        lifetime=int(data.get('expires_in',7200))
-    except (ValueError, TypeError):
-        lifetime=0
-    if not token or not new_refresh or lifetime <= 0:
-        raise RuntimeError('TikTok hat keine gültige Token-Erneuerung geliefert.')
-    expiry=(datetime.now(timezone.utc)+timedelta(seconds=lifetime)).isoformat()
+    token, new_refresh, expiry = _tiktok_token_fields(data)
     with dbconn() as db:
         changed=db.execute('UPDATE connections SET access_enc=?,refresh_enc=?,expires_at=?,checked_at=?,status=? WHERE id=? AND access_enc=? AND refresh_enc=?',
                    (encrypt(token),encrypt(new_refresh),expiry,now(),'connected',acc['id'],acc['access_enc'],acc['refresh_enc']))
@@ -3532,7 +3544,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.90',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.91',lifespan=lifespan)
 
 
 @app.exception_handler(RequestValidationError)
@@ -4640,14 +4652,14 @@ async def oauth_callback(provider:str,state:str='',code:str='',error:str=''):
                 form['code_verifier']=oauth_session['pkce_verifier']
             async with httpx.AsyncClient(timeout=30) as client:
                 tok=tiktok_response(await client.post('https://open.tiktokapis.com/v2/oauth/token/',data=form))
+                token, refresh, exp = _tiktok_token_fields(tok)
                 user=tiktok_response(await client.get('https://open.tiktokapis.com/v2/user/info/',
-                    params={'fields':'open_id,display_name'},headers={'Authorization':'Bearer '+tok['access_token']}))
+                    params={'fields':'open_id,display_name'},headers={'Authorization':'Bearer '+token}))
             info=user.get('data',{}).get('user',{})
             if not info.get('open_id'):
                 return callback_page(False,'TikTok-Anmeldung erfolgreich, aber keine Konto-ID erhalten.')
-            exp=(datetime.now(timezone.utc)+timedelta(seconds=int(tok.get('expires_in',7200)))).isoformat()
             upsert_account('tiktok',info.get('display_name','TikTok'),info['open_id'],
-                tok['access_token'],tok.get('refresh_token',''),exp,
+                token,refresh,exp,
                 metadata={'scopes':tok.get('scope',''),'refresh_expires_in':tok.get('refresh_expires_in',0)}, owner_id=owner_id)
             return callback_page(True,'TikTok-Konto erfolgreich verbunden (video.publish & video.upload). Du kannst jetzt Videos sowie Foto-/Karussell-Beiträge direkt oder als Entwurf in deine TikTok-Inbox senden.')
         if provider=='threads':
@@ -6910,11 +6922,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.90'
+        subtitle = 'BY SOLVETEC · V23.91'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.90',
+        'version': '23.91',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7853,11 +7865,11 @@ def _legal_shell(title: str, body_html: str, lang: str = "de") -> HTMLResponse:
     links = ' · '.join(f'<a href="{path}{suffix}">{label}</a>' for path, label in zip(paths, labels[1:]))
     return HTMLResponse(
         f'''<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.90">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.91">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.90" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.91" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
     )
 
 
