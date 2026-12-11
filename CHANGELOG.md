@@ -1,3 +1,7 @@
+## V23.41 – Google / YouTube review preparation
+
+- Centralized existing Google scopes; bilingual local review inventory and scope consistency regression test. No publishing or permission changes. External verification and live tests remain open.
+
 ## V23.40 – TikTok-Prüfvorbereitung
 
 - Zentrale TikTok-OAuth-Scope-Liste und zweisprachige lokale Auditübersicht. Keine Änderung der Scopes oder Versandlogik. URL-Besitz und Audit bleiben extern zu prüfen.

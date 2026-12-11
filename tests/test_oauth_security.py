@@ -42,6 +42,18 @@ class OAuthSecurityTests(unittest.TestCase):
         self.assertEqual(inventory['unified_login_scopes'], 'external_configuration')
         self.assertEqual(inventory['approval'], 'not_checked')
 
+    def test_google_review_inventory_matches_oauth(self):
+        from unittest.mock import patch
+        from urllib.parse import urlsplit, parse_qs
+        with patch.object(m, 'setting', return_value='test-config'), patch.object(m, 'callback_url', return_value='https://example.invalid/oauth/google/callback'):
+            result = m.oauth_start('google', user=self.user)
+        inventory = m.google_review_inventory()
+        self.assertEqual(parse_qs(urlsplit(result['url']).query)['scope'][0].split(), inventory['scopes'])
+        self.assertEqual(inventory['oauth_verification'], 'not_checked')
+        self.assertEqual(inventory['api_audit'], 'not_checked')
+        self.assertEqual(inventory['publishing_status'], 'not_checked')
+        self.assertEqual(inventory['quota'], 'not_checked')
+
     def test_tiktok_review_inventory_matches_oauth(self):
         from unittest.mock import patch
         from urllib.parse import urlsplit, parse_qs

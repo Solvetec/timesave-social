@@ -1672,6 +1672,20 @@ async function v2294LoadReview() {
       row('Ohne Audit gelten TikTok-Beschränkungen. Keine öffentlichen Testveröffentlichungen versprechen.', 'Unaudited clients are subject to TikTok restrictions. Do not promise public test posts.');
       out.append(box);
     }
+    if (Array.isArray(data.google_review?.scopes)) {
+      const en = window.tsLanguage?.get() === 'en';
+      const box = document.createElement('details');
+      box.className = 'v18-subbox';
+      const row = (de, english) => box.append(v2291Node('p', en ? english : de, 'hint'));
+      box.append(v2291Node('summary', en ? 'Google / YouTube review' : 'Google- / YouTube-Prüfung'));
+      row('Angeforderte Berechtigungen (keine bestätigten Freigaben):', 'Requested scopes (not confirmed grants):');
+      for (const scope of data.google_review.scopes) box.append(v2291Node('p', scope, 'hint'));
+      row('Prüfvideo: Google-Zustimmung, Kanalauswahl, Videotitel, Beschreibung, Sichtbarkeit, Nutzerbestätigung und Upload-Ergebnis zeigen.', 'Review video: show Google consent, channel selection, video title, description, visibility, user confirmation and upload result.');
+      row('Testmodus: Google-Refresh-Tokens können nach sieben Tagen ablaufen. Kontoverbindung vor langfristiger Planung prüfen.', 'Testing mode: Google refresh tokens may expire after seven days. Check the connection before long-term scheduling.');
+      row('OAuth-Verifizierung, YouTube-API-Audit und Kontingent separat prüfen. Diese lokale Übersicht bestätigt keine Freigabe.', 'Check OAuth verification, YouTube API audit and quota separately. This local inventory does not confirm approval.');
+      row('Trennung der Verbindung und Datenlöschung demonstrieren; öffentliche Rechtstexte und Google-Berechtigungen abgleichen.', 'Demonstrate disconnect and data deletion; verify public legal pages and Google permissions.');
+      out.append(box);
+    }
     add(data.tiktok_video_media_configured ? 'TikTok-Video: HTTPS-Medienpräfix passt (externe Verifizierung und Videoabruf nicht geprüft).' : 'TikTok-Video: HTTPS-Medienbasis oder verifiziertes Medienpräfix fehlt bzw. passt nicht.');
     for (const p of data.providers) {
       const row = v2291Node('div', undefined, 'v18-subbox');
