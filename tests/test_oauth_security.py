@@ -171,3 +171,23 @@ class ValidationPrivacyTests(unittest.TestCase):
         response = TestClient(m.app).post('/api/auth/login', json={'password':'private-body-marker'})
         self.assertEqual(response.status_code, 422)
         self.assertNotIn('private-body-marker', response.text)
+
+
+class MalformedCredentialTests(unittest.TestCase):
+    def test_unicode_admin_header_is_rejected_not_crashed(self):
+        with self.assertRaises(HTTPException) as ctx:
+            m.current_user('invalid-é', None)
+        self.assertEqual(ctx.exception.status_code, 401)
+
+    def test_malformed_public_media_signature(self):
+        from fastapi.testclient import TestClient
+        from unittest.mock import patch
+        client = TestClient(m.app)
+        with patch.object(m, '_tiktok_verify_response', return_value=None):
+            for params in ({'exp':'9999999999','sig':'é'}, {'exp':'9'*5000,'sig':'0'*64}, {'exp':'²','sig':'0'*64}):
+                with self.subTest(params=str(params)[:80]):
+                    self.assertEqual(client.get('/public/media/test', params=params).status_code,403)
+
+    def test_unicode_verification_filename(self):
+        self.assertFalse(m._tiktok_verify_matches('é.txt','verify.txt'))
+        self.assertTrue(m._tiktok_verify_matches('verify.txt','verify'))

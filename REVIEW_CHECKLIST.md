@@ -219,3 +219,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ## V23.57 – Planning archive
 - Verify archive warnings and story order after deployment; no provider call or publishing side effect from archive. PostgreSQL and live UI checks pending.
+
+## V23.58 – Security regression
+- Verify malformed media credentials return 403 and invalid owner credentials return 401, without exposing secrets. Live deployment checks remain pending.

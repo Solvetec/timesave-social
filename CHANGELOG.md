@@ -1,3 +1,7 @@
+## V23.58 – Malformed credential handling
+
+- Reject malformed public media signatures and expiry values before comparison; support Unicode-safe constant-time comparisons for owner credentials and TikTok verification filenames. Add regression tests. No billing or publishing changes.
+
 ## V23.57 – Planning archive efficiency
 
 - Share bounded tenant-scoped reference loading between the background monitor and archive; avoid loading unrelated media and connections. Chunk story series queries and handle legacy NULL positions consistently.
