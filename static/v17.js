@@ -855,13 +855,25 @@ function v17RenderWeek() {
   const dateInput = $('v17WeekJump');
   if (dateInput) dateInput.value = monday.toLocaleDateString('sv-SE');
   const todayStr = nowDate.toLocaleDateString('sv-SE');
+  // Group once using local calendar dates; compare actual instants, not ISO offsets.
+  const weekDays = new Map();
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    weekDays.set(d.toLocaleDateString('sv-SE'), []);
+  }
+  for (const j of jobs) {
+    if (j.status === 'cancelled' || !j.due_at) continue;
+    const due = new Date(j.due_at);
+    if (!Number.isFinite(due.getTime())) continue;
+    weekDays.get(due.toLocaleDateString('sv-SE'))?.push(j);
+  }
   const daysHtml = [];
   for (let i = 0; i < 7; i++) {
     const d = new Date(monday);
     d.setDate(monday.getDate() + i);
     const key = d.toLocaleDateString('sv-SE');
-    const dayJobs = jobs.filter(j => j.status !== 'cancelled' && new Date(j.due_at).toLocaleDateString('sv-SE') === key)
-      .sort((a, b) => a.due_at.localeCompare(b.due_at));
+    const dayJobs = weekDays.get(key).sort((a, b) => Date.parse(a.due_at) - Date.parse(b.due_at));
     const chips = dayJobs.slice(0, 6).map(j =>
       `<div class="v17-week-chip ${esc(j.status)}" title="${esc(j.original_name)}">${new Date(j.due_at).toLocaleTimeString(tsMediaT('de-DE','en-GB'), { hour: '2-digit', minute: '2-digit' })} ${icon[j.platform] || ''} ${esc(j.original_name)}</div>`
     ).join('') + (dayJobs.length > 6 ? `<small>+ ${dayJobs.length - 6} ${tsMediaT("weitere","more")}</small>` : '');

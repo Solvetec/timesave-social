@@ -723,6 +723,13 @@
     });
   }
 
+  function compareDue(a, b) {
+    const left = Date.parse(a.due_at);
+    const right = Date.parse(b.due_at);
+    return (Number.isFinite(left) ? left : -Infinity) === (Number.isFinite(right) ? right : -Infinity)
+      ? 0 : (Number.isFinite(left) ? left : -Infinity) < (Number.isFinite(right) ? right : -Infinity) ? -1 : 1;
+  }
+
   function renderJobCardsV192() {
     if (typeof window.v1725RenderQueuePills === 'function') {
       try { window.v1725RenderQueuePills(); } catch (_) {}
@@ -772,15 +779,15 @@
 
     if (sortBy === 'due_asc') {
       const rank = (s) => (s === 'scheduled' ? 0 : s === 'awaiting_confirmation' ? 1 : s === 'needs_review' ? 2 : 3);
-      filtered.sort((a, b) => rank(a.status) - rank(b.status) || (a.due_at || '').localeCompare(b.due_at || ''));
+      filtered.sort((a, b) => rank(a.status) - rank(b.status) || compareDue(a, b));
     } else if (sortBy === 'due_old') {
-      filtered.sort((a, b) => (a.due_at || '').localeCompare(b.due_at || ''));
+      filtered.sort((a, b) => compareDue(a, b));
     } else if (sortBy === 'platform') {
-      filtered.sort((a, b) => (a.platform || '').localeCompare(b.platform || '') || (b.due_at || '').localeCompare(a.due_at || ''));
+      filtered.sort((a, b) => (a.platform || '').localeCompare(b.platform || '') || compareDue(b, a));
     } else if (sortBy === 'status') {
-      filtered.sort((a, b) => (a.status || '').localeCompare(b.status || '') || (b.due_at || '').localeCompare(a.due_at || ''));
+      filtered.sort((a, b) => (a.status || '').localeCompare(b.status || '') || compareDue(b, a));
     } else {
-      filtered.sort((a, b) => (b.due_at || '').localeCompare(a.due_at || ''));
+      filtered.sort((a, b) => compareDue(b, a));
     }
 
     const count = byId('tsArchiveCount');

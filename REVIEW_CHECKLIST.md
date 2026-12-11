@@ -270,3 +270,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ## V23.79 media library
 - Verify availability filter with missing and present media, both languages, pagination and session change on deployed devices. No automatic deletion.
+
+## V23.80 calendar
+- Local regression covers mixed offsets, cancelled and invalid calendar entries and unchanged records. Verify deployed calendar on mobile and desktop.

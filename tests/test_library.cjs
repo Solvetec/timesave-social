@@ -114,3 +114,21 @@ test('media availability combines with search, type and sort without modifying r
   assert.equal(JSON.stringify(sample),before);
  } finally {sample.pop();}
 });
+
+test('weekly calendar groups jobs once and orders mixed timezone offsets by instant',()=>{
+ const nodes={v17Week:{},v17WeekLabel:{},v17JobSummary:{}};
+ const now=new Date(); now.setHours(12,0,0,0);
+ const date=now.toLocaleDateString('sv-SE');
+ // Use same local day for the fixture in UTC or Europe/Berlin.
+ const jobs=[{status:'scheduled',due_at:date+'T12:00:00+02:00',original_name:'Earlier'},{status:'scheduled',due_at:date+'T11:00:00Z',original_name:'Later'},{status:'cancelled',due_at:now.toISOString(),original_name:'Cancelled fixture'},{status:'scheduled',due_at:'invalid',original_name:'Invalid fixture'}];
+ const c=vm.createContext({$:id=>nodes[id],v17State:{weekOffset:0},jobs,icon:{},esc:String,tsMediaT:(de,en)=>en});
+ vm.runInContext(src.slice(src.indexOf('function v17RenderWeek('),src.indexOf('function v17MontagePictures(')),c);
+ const before=JSON.stringify(jobs);vm.runInContext('v17RenderWeek()',c);
+ assert.match(nodes.v17Week.innerHTML,/Earlier/);assert.match(nodes.v17Week.innerHTML,/Later/);assert.ok(nodes.v17Week.innerHTML.indexOf('Earlier')<nodes.v17Week.innerHTML.indexOf('Later'));
+ assert.doesNotMatch(nodes.v17Week.innerHTML,/Cancelled fixture|Invalid fixture/);assert.equal(JSON.stringify(jobs),before);
+ const code=fs.readFileSync('static/planning-tools.js','utf8');
+ vm.runInContext(code.slice(code.indexOf('  function compareDue('),code.indexOf('  function renderJobCardsV192(')),c);
+ assert.equal(vm.runInContext('compareDue(jobs[0],jobs[1])',c),-1);
+ assert.equal(vm.runInContext('compareDue(jobs[1],jobs[0])',c),1);
+ assert.equal(vm.runInContext('compareDue(jobs[3],jobs[3])',c),0);
+});

@@ -1,3 +1,7 @@
+## V23.80 – Calendar grouping and chronological ordering
+
+- Group weekly jobs in one pass by local date, skip invalid dates and sort by actual timestamp, including mixed UTC offsets. Archive sorting also compares actual timestamps. No stored dates are changed.
+
 ## V23.79 – Media availability filter
 
 - Filter the library by available or missing files, combined with existing search, type and sorting. Reset the filter on session change; preserve records and publication references. Normalize each searched filename once per filter pass.
