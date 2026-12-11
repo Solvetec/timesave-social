@@ -225,3 +225,5 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ## V23.59 – Navigation accessibility
 - Verify mobile menu keyboard focus, Escape, backdrop, navigation and desktop resize; check narrow-screen labels in both languages.
+
+- V23.60: Check English backup confirmations, storage status labels and trim feedback in a live browser. Backup/API behavior unchanged.

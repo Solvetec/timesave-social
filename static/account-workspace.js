@@ -37,13 +37,13 @@ async function v1723LoadStorage() {
     if ($('v1723StorageStatus')) $('v1723StorageStatus').textContent = st.message || '';
     if ($('v1723StorageNumbers')) {
       $('v1723StorageNumbers').innerHTML =
-        `<span class="pill ${st.persisted ? 'green' : 'amber'}">${st.persisted ? 'Dauerhafter Medienordner konfiguriert' : 'Medien nicht dauerhaft gespeichert'}</span>` +
-        `<span class="pill ${st.database_persistent_configured ? 'green' : 'amber'}">Datenbank: ${st.database_persistent_configured ? 'dauerhaft konfiguriert' : 'flüchtig'}</span>` +
-        `<span class="pill">Medien: ${st.media_present} / ${st.media_count} (${v176FmtSize(st.media_bytes)})</span>` +
-        `<span class="pill ${st.production_storage_ready ? 'green' : 'amber'}">Produktivspeicher: ${st.production_storage_ready ? 'Konfiguration geprüft' : 'nicht vollständig konfiguriert'}</span>` +
-        `<span class="pill">Entwürfe: ${st.draft_count}</span>` +
-        `<span class="pill">Aufträge: ${st.job_count}</span>` +
-        (st.missing_count ? `<span class="pill red">Fehlende Dateien: ${st.missing_count}</span>` : '');
+        `<span class="pill ${st.persisted ? 'green' : 'amber'}">${st.persisted ? ts2343Text("Dauerhafter Medienordner konfiguriert") : ts2343Text("Medien nicht dauerhaft gespeichert")}</span>` +
+        `<span class="pill ${st.database_persistent_configured ? 'green' : 'amber'}">${ts2343Text("Datenbank:")} ${st.database_persistent_configured ? ts2343Text("dauerhaft konfiguriert") : ts2343Text("flüchtig")}</span>` +
+        `<span class="pill">${ts2343Text("Medien:")} ${st.media_present} / ${st.media_count} (${v176FmtSize(st.media_bytes)})</span>` +
+        `<span class="pill ${st.production_storage_ready ? 'green' : 'amber'}">${ts2343Text("Produktivspeicher:")} ${st.production_storage_ready ? ts2343Text("Konfiguration geprüft") : ts2343Text("nicht vollständig konfiguriert")}</span>` +
+        `<span class="pill">${ts2343Text("Entwürfe:")} ${st.draft_count}</span>` +
+        `<span class="pill">${ts2343Text("Aufträge:")} ${st.job_count}</span>` +
+        (st.missing_count ? `<span class="pill red">${ts2343Text("Fehlende Dateien:")} ${st.missing_count}</span>` : '');
     }
   } catch (e) {
     if ($('v1723StorageStatus')) $('v1723StorageStatus').textContent = '⚠ ' + e.message;
@@ -54,18 +54,18 @@ let v1723BackupBusy = false;
 
 async function v1723Backup() {
   if (v1723BackupBusy) return;
-  if (!confirm('Dieses unverschlüsselte Archiv enthält Daten aller Kunden und den geheimen Schlüssel. Nur an einem geschützten Ort speichern. Backup erstellen?')) return;
+  if (!confirm(ts2343Text("Dieses unverschlüsselte Archiv enthält Daten aller Kunden und den geheimen Schlüssel. Nur an einem geschützten Ort speichern. Backup erstellen?"))) return;
   const btn = document.querySelector('button[onclick="v1723Backup()"]');
   const statusEl = $('v1723StorageStatus');
   const prevLabel = btn ? btn.textContent : '';
   v1723BackupBusy = true;
-  if (btn) { btn.disabled = true; btn.textContent = '⏳ Backup wird erstellt …'; }
-  if (statusEl) statusEl.textContent = '⏳ Erstelle vollständiges Backup-Archiv (Datenbank, Schlüssel & Medien) …';
+  if (btn) { btn.disabled = true; btn.textContent = ts2343Text("⏳ Backup wird erstellt …"); }
+  if (statusEl) statusEl.textContent = ts2343Text("⏳ Erstelle vollständiges Backup-Archiv (Datenbank, Schlüssel & Medien) …");
   try {
-    toast('Erstelle vollständiges Backup …');
+    toast(ts2343Text("Erstelle vollständiges Backup …"));
     const resp = await fetch('/api/storage/backup', { headers: { 'X-Admin-Token': auth } });
     if (!resp.ok) {
-      let msg = 'Backup fehlgeschlagen (HTTP ' + resp.status + ').';
+      let msg = ts2343Text("Backup fehlgeschlagen (HTTP {status}).",{status:resp.status});
       try { const b = await resp.json(); if (b.detail) msg = b.detail; } catch {}
       throw new Error(msg);
     }
@@ -84,8 +84,8 @@ async function v1723Backup() {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 15000);
     const note = missingCount > 0
-      ? '✓ Backup geladen: ' + filename + ' (' + missingCount + ' fehlende, leere oder ungültige Datei(en) wurden übersprungen – siehe BACKUP_HINWEIS.txt).'
-      : '✓ Vollständiges Backup heruntergeladen: ' + filename;
+      ? ts2343Text("✓ Backup geladen: {filename} ({count} fehlende, leere oder ungültige Datei(en) wurden übersprungen – siehe BACKUP_HINWEIS.txt).",{filename,count:missingCount})
+      : ts2343Text("✓ Vollständiges Backup heruntergeladen: {filename}",{filename});
     if (statusEl) statusEl.textContent = note;
     toast(note);
   } catch (e) {
@@ -93,14 +93,14 @@ async function v1723Backup() {
     toast(e.message, true);
   } finally {
     v1723BackupBusy = false;
-    if (btn) { btn.disabled = false; btn.textContent = prevLabel || '⬇ Komplettes Backup herunterladen'; }
+    if (btn) { btn.disabled = false; btn.textContent = prevLabel || ts2343Text("⬇ Komplettes Backup herunterladen"); }
   }
 }
 
 async function v1723ImportBackup() {
   const file = $('v1723ImportFile')?.files?.[0];
-  if (!file) { toast('Bitte zuerst eine Backup-ZIP-Datei auswählen.', true); return; }
-  if (!confirm('Backup jetzt in diese leere Cloud-Installation importieren? Die Automatik bleibt danach aus Sicherheitsgründen pausiert.')) return;
+  if (!file) { toast(ts2343Text("Bitte zuerst eine Backup-ZIP-Datei auswählen."), true); return; }
+  if (!confirm(ts2343Text("Backup jetzt in diese leere Cloud-Installation importieren? Die Automatik bleibt danach aus Sicherheitsgründen pausiert."))) return;
   try {
     const fd = new FormData();
     fd.append('file', file);
@@ -108,7 +108,7 @@ async function v1723ImportBackup() {
     if ($('v1723ImportFile')) $('v1723ImportFile').value = '';
     await refresh();
     await v1723LoadStorage();
-    toast(res.message || 'Backup wiederhergestellt.');
+    toast(res.message || ts2343Text("Backup wiederhergestellt."));
   } catch (e) {
     toast(e.message, true);
   }
@@ -301,7 +301,7 @@ $('v1724SetIn')?.addEventListener('click', () => {
   const remaining = Math.max(1, Math.round(((v177State.duration || start + 8) - start) * 10) / 10);
   if ($('v9VideoDuration') && Number($('v9VideoDuration').value) > remaining) $('v9VideoDuration').value = String(remaining);
   v2134RefreshTrim();
-  toast('Ausschnitt-Start auf ' + v177FmtClock(start) + ' gesetzt.');
+  toast(ts2343Text("Ausschnitt-Start auf {time} gesetzt.",{time:v177FmtClock(start)}));
 });
 
 $('v1724SetOut')?.addEventListener('click', () => {
@@ -309,10 +309,10 @@ $('v1724SetOut')?.addEventListener('click', () => {
   if (!vid || !v177State?.isVideo) return;
   const start = Number($('v9VideoTrim')?.value) || 0;
   const cur = Math.round(vid.currentTime * 10) / 10;
-  if (cur <= start + 0.9) { toast('Das Ende muss mindestens 1 Sekunde hinter dem Start liegen.', true); return; }
+  if (cur <= start + 0.9) { toast(ts2343Text("Das Ende muss mindestens 1 Sekunde hinter dem Start liegen."), true); return; }
   if ($('v9VideoDuration')) $('v9VideoDuration').value = String(Math.round((cur - start) * 10) / 10);
   v2134RefreshTrim();
-  toast('Ausschnitt-Ende auf ' + v177FmtClock(cur) + ' gesetzt.');
+  toast(ts2343Text("Ausschnitt-Ende auf {time} gesetzt.",{time:v177FmtClock(cur)}));
 });
 
 $('v1724TrimFull')?.addEventListener('click', () => {
@@ -320,7 +320,7 @@ $('v1724TrimFull')?.addEventListener('click', () => {
   const rem = Math.max(1, Math.round(((v177State?.duration || 8) - start) * 10) / 10);
   if ($('v9VideoDuration')) $('v9VideoDuration').value = String(rem);
   v2134RefreshTrim();
-  toast('Ganzen Rest ab Start gewählt (' + v177FmtClock(rem) + ').');
+  toast(ts2343Text("Ganzen Rest ab Start gewählt ({time}).",{time:v177FmtClock(rem)}));
 });
 
 
@@ -373,7 +373,7 @@ function v2149UpdateMix(){
   else{v2149Video.volume=Math.min(1,original*fade);v2149Video.muted=original===0;v2149Music.volume=Math.min(1,music*fade);}
   if(v2149MusicBlocked||v2149Video.paused||v2149Video.ended||v2149Video.seeking||!v2149MusicId||!v2149Music.getAttribute('src')||t>=duration){v2149Music.pause();return;}
   if(Number.isFinite(v2149Music.duration)&&v2149Music.duration>0){const target=t%v2149Music.duration;if(Math.abs(v2149Music.currentTime-target)>.35)v2149Music.currentTime=target;}
-  if(v2149Music.paused)v2149Music.play().catch(e=>{if(e.name==='NotAllowedError'&&!v2149MusicBlocked){v2149MusicBlocked=true;toast('Hintergrundton: Bitte Wiedergabe erneut starten.',true);}});
+  if(v2149Music.paused)v2149Music.play().catch(e=>{if(e.name==='NotAllowedError'&&!v2149MusicBlocked){v2149MusicBlocked=true;toast(ts2343Text("Hintergrundton: Bitte Wiedergabe erneut starten."),true);}});
 }
 async function v2149LoadMusic(){
   v2149MusicRequest?.abort();v2149Music.pause();v2149Music.removeAttribute('src');v2149Music.load();
@@ -440,7 +440,7 @@ function v1725Logout() {
   if ($('admin')) $('admin').value = '';
   if ($('appShell')) $('appShell').hidden = true;
   if ($('loginScreen')) $('loginScreen').hidden = false;
-  toast('Sicher aus diesem Browser-Tab abgemeldet.');
+  toast(ts2343Text("Sicher aus diesem Browser-Tab abgemeldet."));
 }
 
 const v1725PrevLogin = login;
@@ -773,7 +773,7 @@ function v1725VideoPreset(name) {
   if ($('v9VideoFade')) $('v9VideoFade').checked = p.fade;
   if (typeof v177SyncInputsToLayer === 'function') v177SyncInputsToLayer();
   v1725UpdateExportSummary();
-  toast('Video-Stil „' + name + '“ angewendet.');
+  toast(ts2343Text("Video-Stil „{name}“ angewendet.",{name}));
 }
 
 function v1725VideoReset() {
@@ -791,7 +791,7 @@ function v1725VideoReset() {
   if (typeof v1724ApplyPreviewTransform === 'function') v1724ApplyPreviewTransform();
   if (typeof v177SyncInputsToLayer === 'function') v177SyncInputsToLayer();
   v1725UpdateExportSummary();
-  toast('Video-Einstellungen auf Original zurückgesetzt.');
+  toast(ts2343Text("Video-Einstellungen auf Original zurückgesetzt."));
 }
 
 function v1725DuplicateLayer() {
@@ -807,7 +807,7 @@ function v1725DuplicateLayer() {
   v177State.activeIndex = v177State.layers.length - 1;
   v177LoadLayerToInputs();
   v1725UpdateExportSummary();
-  toast('Texteinblendung dupliziert (ab ' + safeStart + ' s).');
+  toast(ts2343Text("Texteinblendung dupliziert (ab {time} s).",{time:safeStart}));
 }
 
 // ±1s fine scrubbing buttons & keyboard shortcuts inside Video Studio
@@ -1062,7 +1062,7 @@ async function v18Register() {
     if ($('v2203RegConfirm')) $('v2203RegConfirm').value = ''; 
     if (typeof body.token !== 'string' || !body.token.trim()) throw new Error('Ungültige Serverantwort. Bitte melde dich erneut an.');
     await v18FinishSession(body.token);
-    toast('Willkommen im Studio, ' + (body.user?.display_name || '') + '!');
+    toast(ts2343Text("Willkommen im Studio, {name}!",{name:body.user?.display_name || ""}));
   } catch (e) {
     if ($('loginMessage')) $('loginMessage').textContent = e.message;
   } finally {

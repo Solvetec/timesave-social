@@ -1,3 +1,7 @@
+## V23.60 – Backup, storage and editor localization
+
+- Translate fixed backup warnings, storage labels and video editor feedback; preserve filenames, numeric values and server responses.
+
 ## V23.59 – Responsive navigation and keyboard accessibility
 
 - Keep background workspace inert while the mobile menu is open; move and restore keyboard focus, cycle Tab within the open menu, and handle desktop transitions. Improve wrapping on narrow screens. No billing or publishing changes.
