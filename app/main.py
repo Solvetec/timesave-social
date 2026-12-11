@@ -35,7 +35,7 @@ from urllib.parse import urlencode, urlsplit
 from zoneinfo import ZoneInfo
 
 import httpx
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
 from dotenv import load_dotenv
 from fastapi import FastAPI, UploadFile, File, Form, Header, Depends, HTTPException, Request, BackgroundTasks
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, StreamingResponse, Response
@@ -3512,7 +3512,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.80',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.81',lifespan=lifespan)
 
 
 @app.exception_handler(RequestValidationError)
@@ -3740,9 +3740,13 @@ async def remote_revoke_account(account, shared_youtube=False):
         return 'local', 'Diese Verbindung wurde lokal entfernt. Ein eventuell gemeinsamer Meta-/Telegram-Zugriff bleibt beim Anbieter bestehen.'
     if provider=='youtube' and shared_youtube:
         return 'local', 'Nur lokal getrennt, damit andere YouTube-Kanäle nicht ihre Google-Berechtigung verlieren.'
-    token=decrypt(account['access_enc'])
-    if provider=='youtube':
-        token=decrypt(account['refresh_enc']) or token
+    try:
+        # Prefer the refresh token for Google; an unreadable access token
+        # must not prevent revocation of a valid refresh token.
+        token=decrypt(account['refresh_enc']) if provider=='youtube' else ''
+        token=token or decrypt(account['access_enc'])
+    except (InvalidToken, ValueError, TypeError, AttributeError):
+        return 'failed', 'Lokal getrennt. Der externe Widerruf konnte nicht bestätigt werden. Bitte die App-Berechtigungen beim Anbieter kontrollieren.'
     if not token:
         return 'local', 'Lokal getrennt; beim Anbieter war kein Token zum Widerrufen vorhanden.'
     try:
@@ -3799,7 +3803,7 @@ async def disconnect(ident:str, user: dict = Depends(current_user)):
                 try:
                     if json.loads(item['metadata'] or '{}').get('source_channel_connection_id')==ident:
                         dependent.append(item['id'])
-                except (ValueError,TypeError): pass
+                except (ValueError,TypeError,AttributeError): pass
         other_google=db.execute("SELECT * FROM connections WHERE owner_id=? AND provider='youtube' AND id!=?",(owner_id, ident)).fetchall()
         shared_youtube=bool(other_google)
         mark_jobs_for_disconnection(db,[ident]+dependent,owner_id)
@@ -3816,13 +3820,15 @@ async def disconnect(ident:str, user: dict = Depends(current_user)):
             db.execute('DELETE FROM connections WHERE id=? AND owner_id=?',(key, owner_id))
         if account['provider'] in ('facebook','instagram'):
             try: user_id=json.loads(account['metadata'] or '{}').get('meta_user_id')
-            except (ValueError,TypeError): user_id=None
+            except (ValueError,TypeError,AttributeError): user_id=None
             if user_id:
                 remaining=False
                 for r in db.execute("SELECT metadata FROM connections WHERE owner_id=? AND provider IN ('facebook','instagram')", (owner_id,)):
                     try:
                         if json.loads(r['metadata'] or '{}').get('meta_user_id')==user_id:remaining=True;break
-                    except (ValueError,TypeError):pass
+                    except (ValueError,TypeError,AttributeError):
+                        # Unknown metadata: retain potentially shared session.
+                        remaining=True;break
                 if not remaining: db.execute('DELETE FROM meta_sessions WHERE owner_id=? AND user_id=?',(owner_id, user_id))
     if dependent:
         notice+=' Zugehörige Telegram-Profil-Story ebenfalls getrennt.'
@@ -4073,7 +4079,7 @@ def meta_status(user: dict = Depends(current_user)):
         accounts=[dict(r) for r in db.execute("SELECT provider,metadata,status FROM connections WHERE owner_id=? AND provider IN ('facebook','instagram')", (user['id'],))]
     for a in accounts:
         try: a['meta_auth'] = json.loads(a['metadata']).get('meta_auth','legacy_unverified')
-        except (ValueError,TypeError): a['meta_auth']='legacy_unverified'
+        except (ValueError,TypeError,AttributeError): a['meta_auth']='legacy_unverified'
         del a['metadata']
     return {'configured': bool(setting('meta_app_id') and setting('meta_app_secret')),
             'instagram_direct_configured':bool(setting('instagram_app_id') and setting('instagram_app_secret') and callback_url('instagram')),
@@ -6876,11 +6882,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.80'
+        subtitle = 'BY SOLVETEC · V23.81'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.80',
+        'version': '23.81',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7811,11 +7817,11 @@ def _legal_shell(title: str, body_html: str, lang: str = "de") -> HTMLResponse:
     links = ' · '.join(f'<a href="{path}{suffix}">{label}</a>' for path, label in zip(paths, labels[1:]))
     return HTMLResponse(
         f'''<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.80">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.81">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.80" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.81" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
     )
 
 

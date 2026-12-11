@@ -1,3 +1,7 @@
+## V23.81 – Resilient platform disconnection
+
+- Handle unreadable OAuth credentials without exposing secrets or blocking local disconnection. Prefer Google refresh tokens. Handle malformed connection metadata and conservatively retain potentially shared Meta sessions.
+
 ## V23.80 – Calendar grouping and chronological ordering
 
 - Group weekly jobs in one pass by local date, skip invalid dates and sort by actual timestamp, including mixed UTC offsets. Archive sorting also compares actual timestamps. No stored dates are changed.

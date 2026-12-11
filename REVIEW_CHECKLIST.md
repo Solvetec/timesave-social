@@ -273,3 +273,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ## V23.80 calendar
 - Local regression covers mixed offsets, cancelled and invalid calendar entries and unchanged records. Verify deployed calendar on mobile and desktop.
+
+### V23.81
+- Local regression coverage for unreadable OAuth credentials, malformed Meta metadata and Google refresh-token revocation. Live provider revocation remains to be verified.

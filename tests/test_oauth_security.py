@@ -78,6 +78,36 @@ class OAuthSecurityTests(unittest.TestCase):
                 self.assertNotIn('secret-value',notice)
                 post.assert_awaited_once()
 
+    def test_disconnect_unreadable_token_and_malformed_metadata(self):
+        import asyncio
+        from unittest.mock import patch
+        ident = m.upsert_account('tiktok','Test','broken','token',owner_id=self.uid)
+        with m.dbconn() as db:
+            db.execute('UPDATE connections SET access_enc=? WHERE id=?',('invalid-ciphertext',ident))
+        with patch.object(m.httpx,'AsyncClient') as client:
+            result = asyncio.run(m.disconnect(ident,self.user))
+            client.assert_not_called()
+        self.assertEqual(result['remote_revocation'],'failed')
+        self.assertNotIn('invalid-ciphertext',result['message'])
+        with m.dbconn() as db:
+            self.assertIsNone(db.execute('SELECT id FROM connections WHERE id=?',(ident,)).fetchone())
+        meta = m.upsert_account('facebook','Page','broken-meta','token',owner_id=self.uid)
+        with m.dbconn() as db:
+            db.execute('UPDATE connections SET metadata=? WHERE id=?',('[]',meta))
+        self.assertEqual(m.meta_status(self.user)['accounts'][0]['meta_auth'],'legacy_unverified')
+        self.assertTrue(asyncio.run(m.disconnect(meta,self.user))['ok'])
+
+    def test_google_revocation_prefers_valid_refresh_token(self):
+        import asyncio
+        from unittest.mock import patch, AsyncMock
+        import httpx
+        account = {'provider':'youtube','access_enc':'invalid','refresh_enc':m.encrypt('refresh-test')}
+        with patch.object(m.httpx,'AsyncClient') as client:
+            post = AsyncMock(return_value=httpx.Response(200))
+            client.return_value.__aenter__.return_value.post = post
+            self.assertEqual(asyncio.run(m.remote_revoke_account(account))[0],'revoked')
+            post.assert_awaited_once_with('https://oauth2.googleapis.com/revoke',data={'token':'refresh-test'})
+
     def test_meta_upload_uri_rejects_malformed_targets(self):
         valid = 'https://rupload.facebook.com/ig-api-upload/v23.0/123'
         self.assertEqual(m.instagram_upload_uri({'uri':valid}, '123'), valid)
