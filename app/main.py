@@ -2894,7 +2894,7 @@ def previous_story_status(db, job):
     """
     if not job['series_id'] or (job['position'] or 1) <= 1:
         return None
-    return db.execute('SELECT id,status,position FROM jobs WHERE owner_id=? AND series_id=? AND platform=? AND connection_id IS ? AND position=? AND due_at <= ? ORDER BY due_at DESC LIMIT 1',
+    return db.execute("SELECT id,status,position FROM jobs WHERE owner_id=? AND series_id=? AND platform=? AND connection_id IS ? AND COALESCE(position,1)=? AND due_at <= ? ORDER BY due_at DESC,CASE WHEN status IN ('published','published_manual') THEN 1 ELSE 0 END,id LIMIT 1",
         (job['owner_id'], job['series_id'], job['platform'], job['connection_id'],
          job['position']-1, job['due_at'])).fetchone()
 
@@ -3544,7 +3544,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.93',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.94',lifespan=lifespan)
 
 
 @app.exception_handler(RequestValidationError)
@@ -6714,7 +6714,7 @@ def list_jobs(user: dict = Depends(current_user)):
             chunk = series_ids[offset:offset+200]
             placeholders=','.join('?' for _ in chunk)
             for row in db.execute(
-                f'SELECT series_id,platform,connection_id,COALESCE(position,1) AS position,due_at,status FROM jobs WHERE owner_id=? AND series_id IN ({placeholders}) ORDER BY due_at DESC',
+                f"SELECT series_id,platform,connection_id,COALESCE(position,1) AS position,due_at,status FROM jobs WHERE owner_id=? AND series_id IN ({placeholders}) ORDER BY due_at DESC,CASE WHEN status IN ('published','published_manual') THEN 1 ELSE 0 END,id",
                 (owner_id, *chunk)):
                 key=(row['series_id'],row['platform'],row['connection_id'],row['position'])
                 candidates=series_lookup.setdefault(key,[])
@@ -6948,11 +6948,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.93'
+        subtitle = 'BY SOLVETEC · V23.94'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.93',
+        'version': '23.94',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7891,11 +7891,11 @@ def _legal_shell(title: str, body_html: str, lang: str = "de") -> HTMLResponse:
     links = ' · '.join(f'<a href="{path}{suffix}">{label}</a>' for path, label in zip(paths, labels[1:]))
     return HTMLResponse(
         f'''<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.93">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.94">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.93" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.94" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
     )
 
 

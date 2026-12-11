@@ -25,6 +25,26 @@ class DispatchRecoveryTests(unittest.TestCase):
     def recover(self):
         with m.dbconn() as db:
             m._recover_interrupted_jobs(db)
+    def test_story_predecessor_legacy_and_conflicting_same_time(self):
+        from unittest.mock import patch
+        first, duplicate, second = [self.job() for _ in range(3)]
+        with m.dbconn() as db:
+            for ident, position, status in ((first,None,'published'),(duplicate,1,'needs_review'),(second,2,'scheduled')):
+                db.execute("UPDATE jobs SET series_id=?,position=?,status=?,due_at=? WHERE id=?",(second,position,status,'2026-01-01T00:00:00+00:00',ident))
+            job=db.execute('SELECT * FROM jobs WHERE id=?',(second,)).fetchone()
+            self.assertEqual(m.previous_story_status(db,job)['id'],duplicate)
+        with patch.object(m,'_planning_file_ready',return_value=True):
+            items=m.list_jobs({'id':'recovery-test'})
+        self.assertEqual(next(x for x in items if x['id']==second)['waiting_for'],1)
+        with m.dbconn() as db:
+            db.execute('DELETE FROM jobs WHERE id=?',(duplicate,))
+            self.assertEqual(m.previous_story_status(db,job)['id'],first)
+            db.execute("UPDATE jobs SET status='needs_review' WHERE id=?",(first,))
+            self.assertEqual(m.previous_story_status(db,job)['status'],'needs_review')
+        with patch.object(m,'_planning_file_ready',return_value=True):
+            items=m.list_jobs({'id':'recovery-test'})
+        self.assertEqual(next(x for x in items if x['id']==second)['waiting_for'],1)
+
     def test_pre_dispatch_recovers_schedule(self):
         ident=self.job(); before=self.row(ident)
         self.assertEqual(self.claim(ident,'old'),1)

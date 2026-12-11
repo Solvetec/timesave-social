@@ -1,3 +1,7 @@
+## V23.94 – Consistent story predecessor ordering
+
+- Recognize legacy NULL positions as part one in dispatch; prefer unconfirmed predecessors at equal timestamps in both scheduler and archive, with deterministic ID ordering.
+
 ## V23.93 – Image import integrity
 
 - Decode image pixels before registration to reject truncated JPEGs; flatten transparent WebP onto white before JPEG conversion. Preserve original JPEG/PNG bytes and existing limits.
