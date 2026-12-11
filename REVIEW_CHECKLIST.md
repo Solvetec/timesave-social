@@ -45,3 +45,8 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ## V23.08 – Transport
 - Slider bei fehlendem Medium und Fehler deaktiviert, nach Metadaten wieder verfügbar; bei schnellen Sprüngen und Medienwechsel Uhr und tatsächliches Bild vergleichen. Tastatur, Touch und Maus sowie Abmeldung prüfen. Node-Tests simulieren Transportereignisse, kein realer Browsertest.
+
+### V23.09 – Langzeitplanung
+- TikTok: frische Medien-URLs, HEAD-Prüfung ohne Redirect, Token-Erneuerung aus aktuellem DB-Stand. Begrenzte Wiederholungen nur bei sicherem Fehler vor Veröffentlichung oder explizit fehlgeschlagenem Direct Post (interner Fehler, Pull-Fehler nur nach Erreichbarkeitsprüfung).
+- Instagram: Wiederholung von temporären Fehlern vor `media_publish`; bei unklarer finaler Antwort keine automatische Neuveröffentlichung.
+- Langzeittest mit realem Server (24/7, persistente Medien und Datenbank, stabiler Verschlüsselungsschlüssel) über 24 Stunden, 7 und 30 Tage bleibt erforderlich. Free-Render ist dafür ungeeignet.

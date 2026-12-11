@@ -6,6 +6,7 @@ channel posts, YouTube private videos, TikTok Direct Post photo/video (not Stori
 TikTok jobs remain awaiting_confirmation until TikTok confirms PUBLISH_COMPLETE.
 """
 from app.company import provider_html
+from app.publication_retry import SafePublicationRetry, retry_time, tiktok_retryable_failure
 import asyncio
 import hashlib
 import logging
@@ -923,6 +924,8 @@ def tiktok_response(response):
     if not isinstance(err,dict):
         err={'code':str(err)}
     code=err.get('code','ok')
+    if response.status_code == 429 and code == 'rate_limit_exceeded':
+        raise SafePublicationRetry('TikTok API-Limit erreicht; Anfrage abgelehnt.')
     if response.status_code>=400 or code not in ('ok', '', None):
         if str(code) == 'app_version_check_failed':
             raise RuntimeError('MANUAL: TikTok meldet eine veraltete App-Version oder blockiert den Foto-Direct-Post vor dem App-Audit (app_version_check_failed). Bitte TikTok-App auf dem Smartphone aktualisieren oder ein MP4-Video bzw. den Entwurf-Modus (TikTok-Inbox) verwenden.')
@@ -1729,6 +1732,8 @@ def instagram_api_error(response, phase: str) -> RuntimeError:
 
 
 def instagram_require_ok(response, phase: str):
+    if phase in ('Container erstellen', 'Videoverarbeitung', 'Token erneuern') and (response.status_code == 429 or response.status_code >= 500):
+        raise SafePublicationRetry('Instagram: Vorübergehender API-Fehler vor Veröffentlichung (HTTP %s).' % response.status_code)
     if response.status_code >= 400:
         raise instagram_api_error(response,phase)
     try:
@@ -1782,9 +1787,13 @@ async def instagram_upload_file(client: httpx.AsyncClient, token: str, uri: str,
         raise RuntimeError('Instagram: MP4 muss vor dem Versand unter 100 MB optimiert werden.')
     try:
         response = await asyncio.to_thread(instagram_binary_upload, uri, token, source)
+    except httpx.TransportError as exc:
+        raise SafePublicationRetry('Instagram: Videoübertragung vor Veröffentlichung unterbrochen.') from exc
     except (httpx.HTTPError, OSError) as exc:
         raise RuntimeError('Instagram: Direkter Videoupload zu Meta fehlgeschlagen ('+
                            type(exc).__name__+'). Bitte Verbindung prüfen.') from None
+    if response.status_code == 429 or response.status_code >= 500:
+        raise SafePublicationRetry('Instagram: Videoübertragung vor Veröffentlichung vorübergehend abgelehnt.')
     if response.status_code >= 400:
         raise InstagramTransferRejected(response)
     body = instagram_require_ok(response, 'Dateiübertragung')
@@ -1958,7 +1967,7 @@ async def refresh_instagram_direct_accounts_auto():
                     db.execute("UPDATE connections SET status='error',checked_at=? WHERE id=? AND access_enc=?", (now(),acc['id'],acc['access_enc']))
 
 
-async def publish_instagram(job, media, acc):
+async def _prepare_instagram(job, media, acc):
     is_video = media['mime']=='video/mp4'
     if media['mime'] not in {'image/jpeg','image/png','video/mp4'}:
         raise RuntimeError('MANUAL: Instagram erwartet JPG/PNG oder MP4.')
@@ -2005,6 +2014,8 @@ async def publish_instagram(job, media, acc):
         try:
             c = instagram_require_ok(await client.post(f'{endpoint}/{ig_id}/media',
                 headers={'Authorization':'Bearer '+token},data=data), 'Container erstellen')
+        except SafePublicationRetry:
+            raise
         except RuntimeError as exc:
             if is_video:
                 raise RuntimeError('Instagram: Video-Container nicht erstellt. '
@@ -2058,8 +2069,16 @@ async def publish_instagram(job, media, acc):
                                    'Vor Wiederholung im Instagram-Konto prüfen.')
             await asyncio.sleep(3 if poll_idx < 3 else 10)
         else:
-            raise RuntimeError('Instagram: Video/Story verarbeitet noch. '
-                               'Vor erneutem Versuch bei Instagram prüfen (Duplikat-Schutz).')
+            raise SafePublicationRetry('Instagram: Container vor Veröffentlichung noch nicht fertig.')
+        return endpoint, ig_id, token, mid, is_video
+
+
+async def publish_instagram(job, media, acc):
+    try:
+        endpoint, ig_id, token, mid, is_video = await _prepare_instagram(job, media, acc)
+    except httpx.TransportError as exc:
+        raise SafePublicationRetry("Instagram: Netzwerkfehler vor Veröffentlichung.") from exc
+    async with httpx.AsyncClient(timeout=httpx.Timeout(300,connect=30),follow_redirects=False) as client:
         pub = instagram_require_ok(await client.post(f'{endpoint}/{ig_id}/media_publish',
             headers={'Authorization':'Bearer '+token},data={'creation_id':mid}), 'Veröffentlichen')
         if not pub.get('id'):
@@ -2139,10 +2158,20 @@ async def publish_youtube(job, media, acc):
 
 
 # TikTok: official Login Kit and Content Posting API only. Stories are NOT supported.
+_TIKTOK_REFRESH_LOCK = asyncio.Lock()
+
 async def refresh_tiktok(acc):
+    async with _TIKTOK_REFRESH_LOCK:
+        latest = get_account(acc['id'], acc.get('owner_id') or 'owner')
+        if latest['provider'] != 'tiktok':
+            raise RuntimeError('TikTok-Konto wurde geändert.')
+        return await _refresh_tiktok_current(latest)
+
+
+async def _refresh_tiktok_current(acc):
     expires=acc.get('expires_at')
     exp_dt = _parse_utc(expires)
-    if exp_dt and exp_dt>datetime.now(timezone.utc)+timedelta(minutes=5):
+    if exp_dt and exp_dt>datetime.now(timezone.utc)+timedelta(minutes=20):
         return decrypt(acc['access_enc'])
     refresh=decrypt(acc.get('refresh_enc',''))
     if not refresh:
@@ -2168,11 +2197,23 @@ async def refresh_tiktok(acc):
     return token
 
 
+async def refresh_tiktok_accounts_auto():
+    with dbconn() as db:
+        rows=[dict(r) for r in db.execute("SELECT * FROM connections WHERE provider='tiktok' AND status='connected'")]
+    for acc in rows:
+        try:
+            await refresh_tiktok(acc)
+        except Exception as exc:
+            logger.warning('TikTok token maintenance: %s', type(exc).__name__)
+
+
 async def tiktok_creator_info(acc):
     token=await refresh_tiktok(acc)
     async with httpx.AsyncClient(timeout=30) as client:
         response=await client.post('https://open.tiktokapis.com/v2/post/publish/creator_info/query/',
             headers={'Authorization':'Bearer '+token})
+    if response.status_code == 429 or response.status_code >= 500:
+        raise SafePublicationRetry('TikTok-Kontoabfrage vorübergehend nicht verfügbar.')
     info=tiktok_response(response).get('data',{})
     if not isinstance(info,dict) or not isinstance(info.get('privacy_level_options'),list):
         raise RuntimeError('TikTok liefert keine gültigen Kontoberechtigungen.')
@@ -2293,6 +2334,19 @@ def tiktok_validate_duration(media, creator):
         raise RuntimeError(f'MANUAL: TikTok erlaubt für dieses Konto maximal {limit:g} Sekunden Video.')
 
 
+async def _check_tiktok_media_urls(urls):
+    async with httpx.AsyncClient(timeout=20, follow_redirects=False) as client:
+        for url in urls:
+            try:
+                response = await client.head(url)
+            except httpx.TransportError as exc:
+                raise SafePublicationRetry('TikTok-Medienadresse vor Versand vorübergehend nicht erreichbar.') from exc
+            if response.status_code == 429 or response.status_code >= 500:
+                raise SafePublicationRetry('TikTok-Medienserver vorübergehend nicht verfügbar.')
+            if response.status_code != 200 or not response.headers.get('content-type','').startswith(('image/jpeg','video/mp4')) or not response.headers.get('content-length','').isdigit() or int(response.headers['content-length']) <= 0:
+                raise RuntimeError('MANUAL: TikTok-Medienadresse liefert keine erreichbare Bild-/Videodatei. Domain und persistenten Speicher prüfen.')
+
+
 async def publish_tiktok(job,media,acc):
     if job['format']=='story':
         raise RuntimeError('MANUAL: TikTok-Stories werden von der offiziellen Posting-API nicht unterstützt.')
@@ -2306,7 +2360,10 @@ async def publish_tiktok(job,media,acc):
         raise RuntimeError('MANUAL: TikTok-Video braucht eine MP4-Datei.')
     video_url=tiktok_video_url(media) if job['format']=='video' else None
     is_inbox = (job.get('tiktok_post_mode') or 'direct') == 'inbox'
-    creator=await tiktok_creator_info(acc)
+    try:
+        creator=await tiktok_creator_info(acc)
+    except (httpx.TransportError, SafePublicationRetry) as exc:
+        raise SafePublicationRetry("TikTok-Kontoabfrage vor Veröffentlichung vorübergehend fehlgeschlagen.") from exc
     privacy=job.get('tiktok_privacy') or ''
     if not is_inbox and privacy not in creator['privacy_level_options']:
         raise RuntimeError('MANUAL: Gewählte TikTok-Sichtbarkeit wird für dieses Konto nicht angeboten. Bitte erneut bestätigen.')
@@ -2314,13 +2371,17 @@ async def publish_tiktok(job,media,acc):
         raise RuntimeError('MANUAL: TikTok-Partnerschaften dürfen nicht privat veröffentlicht werden.')
     if job['format']=='video':
         await asyncio.to_thread(tiktok_validate_duration, media, creator)
-    token=await refresh_tiktok(acc)
+    try:
+        token=await refresh_tiktok(acc)
+    except (httpx.TransportError, SafePublicationRetry) as exc:
+        raise SafePublicationRetry('TikTok-Token vor Veröffentlichung vorübergehend nicht verfügbar.') from exc
     heads={'Authorization':'Bearer '+token,'Content-Type':'application/json; charset=UTF-8'}
     title=(job.get('caption') or media['original_name'])[:2200]
     post_info={'privacy_level':privacy,'disable_comment':bool(creator['comment_disabled'] or job.get('tiktok_disable_comment'))}
     if job['format']=='post':
         photos,cover=tiktok_photo_items(job,media)
         urls=[tiktok_photo_url(photo) for photo in photos]
+        await _check_tiktok_media_urls(urls)
         headline=job.get('tiktok_photo_title') or (title.splitlines()[0] if title.splitlines() else media['original_name'])
         post_info.update(title=truncate_utf16(headline,90),description=truncate_utf16(title,4000),
                          auto_add_music=bool(job.get('tiktok_auto_music')),
@@ -2338,6 +2399,7 @@ async def publish_tiktok(job,media,acc):
                 headers=heads,json=request))
         pid=data.get('data',{}).get('publish_id')
     else:
+        await _check_tiktok_media_urls([video_url])
         source_info={'source':'PULL_FROM_URL','video_url':video_url}
         if is_inbox:
             request={'source_info':source_info}
@@ -2390,6 +2452,23 @@ async def poll_tiktok_pending():
             elif norm_state=='SEND_TO_USER_INBOX':
                 status='manual';message='TikTok hat einen Entwurf an die Inbox übergeben. Bitte in TikTok fertigstellen und anschließend manuell bestätigen.'
             elif norm_state=='FAILED':
+                attempts=int(job.get('retry_attempts') or 0)
+                safe_failure=tiktok_retryable_failure(norm_state, reason)
+                if reason in ('video_pull_failed','photo_pull_failed') and retry_time(attempts) and (job.get('tiktok_post_mode') or 'direct') == 'direct':
+                    try:
+                        primary=media_row(job['media_id'], job['owner_id'])
+                        urls=([tiktok_video_url(primary)] if job['format']=='video' else
+                              [tiktok_photo_url(photo) for photo in tiktok_photo_items(job,primary)[0]])
+                        await _check_tiktok_media_urls(urls)
+                        safe_failure=True
+                    except Exception:
+                        safe_failure=False
+                retry=retry_time(attempts) if safe_failure and (job.get('tiktok_post_mode') or 'direct') == 'direct' else None
+                if retry:
+                    with dbconn() as db:
+                        db.execute("UPDATE jobs SET status='scheduled',result=?,retry_at=?,retry_attempts=?,publish_id='',last_poll_at=NULL WHERE id=? AND owner_id=? AND status='awaiting_confirmation' AND publish_id IS ? AND connection_id IS ? AND last_poll_at IS ?",
+                            (f'TikTok bestätigt internen Fehler; neuer Versuch {attempts+1}/5.',retry,attempts+1,job['id'],job['owner_id'],job['publish_id'],job['connection_id'],job['last_poll_at']))
+                    continue
                 status='needs_review';message='TikTok-Veröffentlichung fehlgeschlagen: '+instagram_safe_detail(reason or norm_state)[:180]
             else:
                 state_label = norm_state or 'PROCESSING'
@@ -2832,6 +2911,15 @@ async def _process_due_unlocked():
                     db.execute("UPDATE jobs SET status='needs_review',result=? WHERE id=? AND status='processing'",
                                ('Veröffentlichung unterbrochen; Zielplattform vor erneutem Versuch prüfen.', ident))
                 raise
+            except SafePublicationRetry as exc:
+                next_retry_at = retry_time(attempts) if job['platform'] in ('instagram','tiktok') else None
+                if next_retry_at:
+                    attempts += 1
+                    status='scheduled'
+                    result=f'{exc} Automatischer Versuch {attempts}/5.'
+                else:
+                    status='needs_review'
+                    result='Sichere Wiederholungen ausgeschöpft. '+str(exc)
             except TelegramRetryLater as exc:
                 attempts += 1
                 if job['platform'] in ('telegram','telegram_story') and attempts <= 3:
@@ -2973,6 +3061,7 @@ async def _scheduler_maintenance_cycle(next_run=None):
     operations = (
         ('refresh_meta', refresh_meta_sessions_auto),
         ('refresh_instagram', refresh_instagram_direct_accounts_auto),
+        ('refresh_tiktok', refresh_tiktok_accounts_auto),
         ('refresh_threads', refresh_threads_accounts_auto),
         ('cleanup_sessions', lambda: asyncio.to_thread(_cleanup_expired_sessions)),
         ('cleanup_files', lambda: asyncio.to_thread(_cleanup_stale_files)),
@@ -3002,7 +3091,7 @@ async def _scheduler_maintenance_cycle(next_run=None):
         else:
             _scheduler_observe(name, 'completed')
             if next_run is not None:
-                next_run[name] = loop.time() + 86400
+                next_run[name] = loop.time() + (600 if name == "refresh_tiktok" else 86400)
 
 
 async def scheduler_loop():
@@ -3248,7 +3337,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.08',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.09',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -5904,6 +5993,8 @@ def _plan_for_owner(req:Plan, owner_id: str = 'owner', *, immediate: bool = Fals
         if t.provider not in allowed or t.format not in FORMATS:
             raise HTTPException(400,'Unbekannte Plattform oder Format')
         selected = media_row(t.media_id or req.media_id, owner_id)
+        if t.provider in ('instagram','tiktok') and not (MEDIA / selected['filename']).is_file():
+            raise HTTPException(409,'Originaldatei fehlt auf dem Server. Bitte vor der Planung erneut hochladen.')
         kind = 'video' if selected['mime']=='video/mp4' else 'image'
         if t.format not in allowed[t.provider][kind]:
             raise HTTPException(400,f'{t.provider}: Das Format {t.format} unterstützt kein {"MP4-Video" if kind=="video" else "Bild"}. Bitte Format oder Datei ändern.')
@@ -5918,6 +6009,8 @@ def _plan_for_owner(req:Plan, owner_id: str = 'owner', *, immediate: bool = Fals
                 raise HTTPException(400,'TikTok: Das erste Bild muss auch als Hauptmedium ausgewählt sein.')
             for mid in t.media_ids:
                 pic=media_row(mid, owner_id)
+                if not (MEDIA / pic['filename']).is_file():
+                    raise HTTPException(409,'TikTok-Foto fehlt auf dem Server. Bitte erneut hochladen.')
                 if pic['mime']!='image/jpeg':
                     raise HTTPException(400,'TikTok unterstützt hier nur JPG-Fotos; bitte PNG als JPG speichern.')
         if t.provider=='telegram_story':
@@ -6531,11 +6624,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.08'
+        subtitle = 'BY SOLVETEC · V23.09'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.08',
+        'version': '23.09',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7342,11 +7435,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.08">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.09">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.08" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.09" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 

@@ -1258,3 +1258,6 @@ Zentrale Anbieterinformationen, Impressum und Links, Anbieterfooter für System-
 - Finaler Veröffentlichungscheck zeigt Begleittext und Sichtbarkeit; zusätzlicher YouTube-Hinweis. TikTok-Zustimmung bei Inhaltsänderungen zurücksetzen.
 - Grundfunktion der Videovorschau aktualisiert alle vier Seitenverhältnisse.
 - Docker-Build-Kontext bereinigt; alle geladenen historischen JS-Module erhalten. Review-Checkliste ergänzt.
+
+## V23.09 – Langzeitplanung Instagram / TikTok
+Persistente begrenzte Retry-Termine (1, 5, 15, 60, 120 Minuten), keine Wiederholung unklarer finaler Veröffentlichungen. TikTok-Token aus aktuellem Datenbankstand mit prozesslokaler Sperre erneuern, regelmäßige Tokenpflege; Medien-HEAD-Prüfung vor TikTok-Init. Fehlende Originale bei Planung zurückweisen. Kein Wechsel des Render-Tarifs, keine Tarifberechnungsänderung. Offene Fehler aus Altversionen nicht automatisch erneut senden.
