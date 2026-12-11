@@ -22,8 +22,8 @@
  function applyMedia(){
   for(const el of document.querySelectorAll("[data-ts-l10n]")){
    const raw=el.dataset.tsL10n;let cached=mediaSpecs.get(el);if(!cached||cached.raw!==raw){cached={raw,spec:JSON.parse(raw)};mediaSpecs.set(el,cached);}const spec=cached.spec;
-   for(const node of el.childNodes){if(node.nodeType!==3)continue;const current=node.nodeValue.trim();const prior=mediaNodes.get(node);const de=prior && (current===prior || current===mediaPairs[prior])?prior:spec.text.includes(current)?current:null;if(!de)continue;mediaNodes.set(node,de);const next=language==="en"?mediaPairs[de]:de;if(next!==current)node.nodeValue=node.nodeValue.replace(current,next);}
-   for(const [attr,de] of Object.entries(spec.attrs)){const current=el.getAttribute(attr);if(current!==de&&current!==mediaPairs[de])continue;const next=language==="en"?mediaPairs[de]:de;if(current!==next)el.setAttribute(attr,next);}
+   for(const node of el.childNodes){if(node.nodeType!==3)continue;const current=node.nodeValue.trim();const prior=mediaNodes.get(node);const de=prior && (current===prior || current===mediaPairs[prior])?prior:spec.text.includes(current)?current:null;if(!de||!Object.hasOwn(mediaPairs,de))continue;mediaNodes.set(node,de);const next=language==="en"?mediaPairs[de]:de;if(next!==current)node.nodeValue=node.nodeValue.replace(current,next);}
+   for(const [attr,de] of Object.entries(spec.attrs)){if(!Object.hasOwn(mediaPairs,de))continue;const current=el.getAttribute(attr);if(current!==de&&current!==mediaPairs[de])continue;const next=language==="en"?mediaPairs[de]:de;if(current!==next)el.setAttribute(attr,next);}
   }
  }
  const reverse = Object.fromEntries(Object.entries(pairs).map(([de,en])=>[en,de]));

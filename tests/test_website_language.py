@@ -23,3 +23,20 @@ class WebsiteLanguage(unittest.TestCase):
         self.assertIn('Approval pending',en)
         c=json.loads((ROOT/'website-language.json').read_text())
         self.assertTrue(all(c['text'].values()))
+
+    def test_workspace_catalog_and_stable_option_values(self):
+        import re
+        catalog=json.loads((ROOT/'media-language.js').read_text().split('=',1)[1].strip().rstrip(';'))
+        class Marked(HTMLParser):
+            count=0
+            def handle_starttag(self,tag,attrs):
+                a=dict(attrs)
+                if 'data-ts-l10n' not in a:return
+                self.count+=1
+                spec=json.loads(a['data-ts-l10n'])
+                for key in spec['text']+list(spec['attrs'].values()):
+                    if not isinstance(catalog.get(key),str) or not catalog[key].strip():
+                        raise AssertionError('Missing translation: '+key)
+                if tag=='option' and 'value' not in a:
+                    raise AssertionError('Translated option without stable value')
+        parser=Marked(); parser.feed((ROOT/'index.html').read_text()); self.assertGreater(parser.count,500)

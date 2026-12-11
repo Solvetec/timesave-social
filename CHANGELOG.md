@@ -1,3 +1,7 @@
+## V23.33 – Übersetzungskontrolle und Planungsarchiv
+
+- Statische Beschriftungen in Entwürfen und Planungsarchiv sowie dynamische Archivkarten übersetzt. Technische Filterwerte, persönliche Inhalte und API-Meldungen unverändert. Veralteten Hinweis zu Wiederholungen in beiden Sprachen korrigiert. Automatische Prüfung markierter Übersetzungsschlüssel und stabiler Optionswerte; fehlende Übersetzungen werden nicht als undefined angezeigt. Weitere dynamische Texte und Live-Browsertests offen.
+
 ## V23.32 – Kameraübersetzung und Deployment-Dateilimit
 
 - Gezielte englische Kamerabeschriftungen und ausgewählte Statusmeldungen; Nutzerskripte, Gerätenamen und Dateinamen bleiben unverändert. Separate Browser-Testskripte aus dem Deployment ausgelagert. Weitere dynamische Systemmeldungen offen.

@@ -130,3 +130,7 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 ## V23.32
 - Kamera: englische Bedienoberfläche und ausgewählte Fehlermeldungen ergänzt; echte Geräte und vollständige dynamische Übersetzung noch prüfen.
 - Deployment: weniger als 100 Dateien; Browser-Testskripte separat.
+
+## V23.33 – Übersetzungskontrolle
+- Markierte UI-Texte auf vorhandene nichtleere Übersetzung und stabile Select-Werte prüfen. Im echten Browser DE/EN wechseln, Archivfilter und Nutzertexte unverändert prüfen; dynamische Resttexte separat abarbeiten. Keine vollständige englische Prüferoberfläche oder Freigabe behaupten.
+- Deployment-ZIP immer maximal 99 Dateien; lokale Browser-QA getrennt halten.

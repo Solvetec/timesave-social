@@ -2,6 +2,9 @@
 (function () {
   'use strict';
 
+  const en = () => window.tsLanguage?.get() === 'en';
+  const tr = (de, english) => en() ? english : de;
+  const locale = () => en() ? 'en-GB' : 'de-DE';
   const byId = (id) => document.getElementById(id);
   const escHtml = (v) =>
     typeof esc === 'function'
@@ -59,8 +62,8 @@
   function formatCompactDate(iso) {
     const d = new Date(iso);
     if (!Number.isFinite(d.getTime())) return iso || '';
-    const datePart = d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
-    const timePart = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    const datePart = d.toLocaleDateString(locale(), { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
+    const timePart = d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
     return datePart + ' · ' + timePart;
   }
 
@@ -134,21 +137,21 @@
     }
 
     const count = byId('tsArchiveCount');
-    if(count) count.textContent = `${filtered.length} von ${allJobs.length} Einträgen · ${Math.min(visibleLimit,filtered.length)} angezeigt`;
+    if(count) count.textContent = `${filtered.length} ${tr("von", "of")} ${allJobs.length} ${tr("Einträgen", "posts")} · ${Math.min(visibleLimit,filtered.length)} ${tr("angezeigt", "shown")}`;
     const reset = byId('tsArchiveReset');
     if(reset) reset.hidden = !(platform || state || query || selectedDayKey || sortBy !== 'due_desc');
     const more = byId('tsArchiveMore');
-    if(more) { more.hidden = filtered.length <= visibleLimit; more.textContent = `Weitere ${Math.min(pageSize,Math.max(0,filtered.length-visibleLimit))} anzeigen`; }
+    if(more) { more.hidden = filtered.length <= visibleLimit; more.textContent = tr(`Weitere ${Math.min(pageSize,Math.max(0,filtered.length-visibleLimit))} anzeigen`, `Show ${Math.min(pageSize,Math.max(0,filtered.length-visibleLimit))} more`); }
     const dayBanner = selectedDayKey
       ? `<div class="ts-archive-day">` +
-        `<span>📅 Tag: <b>${escHtml(new Date(selectedDayKey + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }))}</b></span>` +
-        `<button type="button" class="outline tiny" id="v192ClearDayFilter" style="min-height:26px!important;padding:2px 8px!important;">Alle Tage ✕</button></div>`
+        `<span>📅 ${tr("Tag", "Day")}: <b>${escHtml(new Date(selectedDayKey + 'T12:00:00').toLocaleDateString(locale(), { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }))}</b></span>` +
+        `<button type="button" class="outline tiny" id="v192ClearDayFilter" style="min-height:26px!important;padding:2px 8px!important;">${tr("Alle Tage ✕", "All days ✕")}</button></div>`
       : '';
 
     if (!filtered.length) {
       cardsRoot.innerHTML =
         dayBanner +
-        '<div class="v192-empty">Keine passenden Veröffentlichungen gefunden.</div>';
+        `<div class="v192-empty">${tr('Keine passenden Veröffentlichungen gefunden.', 'No matching posts found.')}</div>`;
       byId('v192ClearDayFilter')?.addEventListener('click', clearDayFilter);
       return;
     }
@@ -166,18 +169,18 @@
           let buttons = '';
           if (j.status === 'scheduled') {
             buttons =
-              `<button class="outline tiny" type="button" onclick="editJob('${escHtml(j.id)}')">✏️ Bearbeiten</button>` +
-              `<button class="outline tiny" type="button" onclick="jobAction('${escHtml(j.id)}','cancel')">Stornieren</button>`;
+              `<button class="outline tiny" type="button" onclick="editJob('${escHtml(j.id)}')">${tr('✏️ Bearbeiten', '✏️ Edit')}</button>` +
+              `<button class="outline tiny" type="button" onclick="jobAction('${escHtml(j.id)}','cancel')">${tr('Stornieren', 'Cancel')}</button>`;
           } else if (j.status === 'manual') {
             buttons =
-              `<button class="outline tiny" type="button" onclick="downloadMedia('${escHtml(j.media_id)}')">Bild ↓</button>` +
-              `<button class="outline tiny" type="button" onclick="jobAction('${escHtml(j.id)}','mark-published')">Erledigt ✓</button>`;
+              `<button class="outline tiny" type="button" onclick="downloadMedia('${escHtml(j.media_id)}')">${tr('Bild ↓', 'Download media ↓')}</button>` +
+              `<button class="outline tiny" type="button" onclick="jobAction('${escHtml(j.id)}','mark-published')">${tr('Erledigt ✓', 'Done ✓')}</button>`;
           } else if (j.status === 'needs_review') {
             buttons =
-              `<button class="danger tiny" type="button" onclick="jobAction('${escHtml(j.id)}','retry')">Erneut senden</button>` +
-              `<button class="outline tiny" type="button" onclick="v196DeleteJob('${escHtml(j.id)}')">🗑️ Entfernen</button>`;
+              `<button class="danger tiny" type="button" onclick="jobAction('${escHtml(j.id)}','retry')">${tr('Erneut senden', 'Retry')}</button>` +
+              `<button class="outline tiny" type="button" onclick="v196DeleteJob('${escHtml(j.id)}')">${tr('🗑️ Entfernen', '🗑️ Remove')}</button>`;
           } else if (j.status === 'cancelled') {
-            buttons = `<button class="outline tiny" type="button" onclick="v196DeleteJob('${escHtml(j.id)}')">🗑️ Entfernen</button>`;
+            buttons = `<button class="outline tiny" type="button" onclick="v196DeleteJob('${escHtml(j.id)}')">${tr('🗑️ Entfernen', '🗑️ Remove')}</button>`;
           }
 
           const pp = j.publication_progress;
@@ -188,12 +191,12 @@
                     ? 'value="' + Math.min(99, Number(pp.progress) || 0) + '"'
                     : ''
                 } style="width:100%;height:7px;accent-color:#7c3aed;"></progress><small>${escHtml(
-                  pp?.message || 'Wird verarbeitet …'
+                  pp?.message || tr('Wird verarbeitet …', 'Processing…')
                 )}</small></div>`
               : '';
 
           const waitingHtml = j.waiting_for
-            ? `<span class="pill amber">⏳ Karte ${escHtml(j.waiting_for)}</span>`
+            ? `<span class="pill amber">⏳ ${tr("Karte", "Card")} ${escHtml(j.waiting_for)}</span>`
             : '';
 
           const seriesHtml = j.series_id
@@ -201,10 +204,10 @@
             : '';
 
           const detailParts = [];
-          if (j.result) detailParts.push(`<div class="v192-job-result"><strong>Ergebnis</strong><span>${escHtml(j.result)}</span></div>`);
-          if (j.caption) detailParts.push(`<div><strong>Beitragstext</strong><span>${escHtml(j.caption)}</span></div>`);
+          if (j.result) detailParts.push(`<div class="v192-job-result"><strong>${tr('Ergebnis', 'Result')}</strong><span>${escHtml(j.result)}</span></div>`);
+          if (j.caption) detailParts.push(`<div><strong>${tr('Beitragstext', 'Caption')}</strong><span>${escHtml(j.caption)}</span></div>`);
           const extraHtml = detailParts.length
-            ? `<details class="ts-archive-details"><summary>Details &amp; Beitragstext</summary><div class="v192-job-extra">${detailParts.join('')}</div></details>`
+            ? `<details class="ts-archive-details"><summary>${tr('Details &amp; Beitragstext', 'Details &amp; caption')}</summary><div class="v192-job-extra">${detailParts.join('')}</div></details>`
             : '';
 
           const platName = provMap[j.platform]?.name || j.platform;
@@ -214,12 +217,12 @@
             `<article class="v192-job-card st-${escHtml(j.status)}">` +
             `<div class="v192-job-main">` +
             `<div class="v192-job-top">` +
-            `<span class="v192-job-time">Termin: ${escHtml(formatCompactDate(j.due_at))}</span>` +
-            (j.published_at && ['published','published_manual'].includes(j.status) ? `<span class="ts-archive-published">Online: ${escHtml(formatCompactDate(j.published_at))}</span>` : '') +
+            `<span class="v192-job-time">${tr("Termin", "Scheduled")}: ${escHtml(formatCompactDate(j.due_at))}</span>` +
+            (j.published_at && ['published','published_manual'].includes(j.status) ? `<span class="ts-archive-published">${tr("Online", "Published")}: ${escHtml(formatCompactDate(j.published_at))}</span>` : '') +
             `<span class="v192-job-plat">${iconMap[j.platform] || ''} ${escHtml(platName)}</span>` +
             `<span class="v192-job-fmt">${escHtml(fmtLabel)}</span>` +
             seriesHtml +
-            `<span class="pill ${escHtml(st[1])}">${escHtml(st[0])}</span>` +
+            `<span class="pill ${escHtml(st[1])}">${escHtml(en() ? ({scheduled:"Scheduled",processing:"Sending",awaiting_confirmation:"Platform processing",manual:"Manual action required",published:"Published automatically ✓",published_manual:"Marked as published ✓",needs_review:"Review required",cancelled:"Cancelled",failed:"Failed"}[j.status] || st[0]) : st[0])}</span>` +
             waitingHtml +
             `</div>` +
             `<div class="v192-job-title">${escHtml(j.original_name)}</div>` +
@@ -322,7 +325,7 @@
       busyBtn.addEventListener('click', () => {
         onlyBusyDays = !onlyBusyDays;
         busyBtn.classList.toggle('is-active', onlyBusyDays);
-        busyBtn.textContent = onlyBusyDays ? 'Alle 7 Tage' : 'Nur belegte Tage';
+        busyBtn.textContent = onlyBusyDays ? tr('Alle 7 Tage','All 7 days') : tr('Nur belegte Tage','Days with posts only');
         enhanceWeekCalendar();
       });
     }
@@ -332,6 +335,11 @@
     enhanceWeekCalendar();
   }
 
+  document.addEventListener('ts-language-change', () => {
+    const busyBtn=byId('v192WeekOnlyBusy');
+    if(busyBtn) busyBtn.textContent=onlyBusyDays ? tr('Alle 7 Tage','All 7 days') : tr('Nur belegte Tage','Days with posts only');
+    renderJobCardsV192();
+  });
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', hookV192);
   } else {
