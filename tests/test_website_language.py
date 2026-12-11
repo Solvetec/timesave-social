@@ -61,3 +61,24 @@ class WebsiteLanguage(unittest.TestCase):
         for key in keys:
             self.assertTrue(catalog.get(key),key)
             self.assertEqual(sorted(re.findall(r'\{[a-z]+\}',key)),sorted(re.findall(r'\{[a-z]+\}',catalog[key])),key)
+
+    def test_onboarding_and_edit_dialog_localization(self):
+        catalog=json.loads((ROOT/'media-language.js').read_text().split('=',1)[1].strip().rstrip(';'))
+        class Dialogs(HTMLParser):
+            def __init__(self):
+                super().__init__(); self.dialog=None; self.keys={}; self.options=[]
+            def handle_starttag(self,tag,attrs):
+                a=dict(attrs)
+                if tag=='dialog': self.dialog=a.get('id')
+                if self.dialog in ('jobEditor','v211WelcomeDialog'):
+                    if 'data-ts-l10n' in a:
+                        spec=json.loads(a['data-ts-l10n']); self.keys.setdefault(self.dialog,set()).update(spec['text']+list(spec['attrs'].values()))
+                    if tag=='option': self.options.append(a.get('value'))
+            def handle_endtag(self,tag):
+                if tag=='dialog': self.dialog=None
+        parser=Dialogs(); parser.feed((ROOT/'index.html').read_text())
+        for key in ('✏️ Geplante Veröffentlichung bearbeiten','Bild oder Video','Begleittext','Datum und Uhrzeit','Beitrag','Änderungen speichern'):
+            self.assertIn(key,parser.keys['jobEditor']); self.assertTrue(catalog[key])
+        for key in ('Willkommen! Dein persönlicher Schnellstart ✨','Anleitung später ansehen','✓ Einrichtung abschließen','Später fortfahren'):
+            self.assertIn(key,parser.keys['v211WelcomeDialog']); self.assertTrue(catalog[key])
+        self.assertEqual(parser.options,['story','post','reel','video'])

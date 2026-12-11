@@ -197,3 +197,7 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ## V23.49 – Planning performance
 - Verify long-term scheduled jobs, missing/restored media warnings and background scan duration on the persistent production-like database. No provider calls added. PostgreSQL startup/index creation and actual latency remain to be tested.
+
+## V23.50 – Language coverage
+- [x] Localized onboarding and scheduled-post editing labels; checked stable format values.
+- [ ] Verify language switching in a real browser, including remaining dynamic platform messages and reviewer workflows.

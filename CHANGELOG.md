@@ -1,3 +1,8 @@
+## V23.50 – Onboarding and scheduled-post editor localization
+
+- Localize 47 additional static UI elements, including the quick-start guide, scheduled-post edit dialog and selected connection/status labels. Preserve form values and publishing logic.
+- Add regression coverage for dialog localization and stable format values. Remaining dynamic messages and real browser tests are pending.
+
 ## V23.49 – Bounded planning database reads
 
 - Fetch referenced media and account records in tenant-scoped batches of at most 200 IDs; deduplicate repeated filesystem readiness checks within a batch.
