@@ -64,3 +64,17 @@ test('weekly calendar translates summaries without modifying scheduled jobs',()=
  const before=JSON.stringify(jobs);vm.runInContext('v17RenderWeek()',c);assert.match(nodes.v17JobSummary.innerHTML,/Scheduled: 1/);assert.match(nodes.v17Week.innerHTML,/Mein Bild\.jpg/);assert.match(nodes.v17Week.innerHTML,/No posts/);assert.equal(JSON.stringify(jobs),before);
  c.tsMediaT=(de,en)=>de;vm.runInContext('v17RenderWeek()',c);assert.match(nodes.v17JobSummary.innerHTML,/Geplant: 1/);assert.equal(JSON.stringify(jobs),before);
 });
+
+test('creative picker searches paths with multiple Unicode terms and preserves original entries',()=>{
+ const code=fs.readFileSync('static/creative-tools.js','utf8');
+ const c=vm.createContext({entries:[{path:'Urlaub/Cafe\u0301 Sommer 2026.jpg',mime:'image/jpeg'},{path:'Urlaub/Sommer 2026.mp4',mime:'video/mp4'},{path:'Winter/Café.jpg',mime:'image/jpeg'}]});
+ vm.runInContext(code.slice(code.indexOf('function tsPickerMatches('),code.indexOf('// Original module: v2139.js')),c);
+ const before=JSON.stringify(c.entries);
+ const count=(query,type)=>vm.runInContext(`tsPickerMatches(entries,${JSON.stringify(query)},${JSON.stringify(type)}).length`,c);
+ assert.equal(count('2026 CAFÉ Urlaub','image'),1);
+ assert.equal(count('sommer 2026',''),2);
+ assert.equal(count('sommer 2026','video'),1);
+ assert.equal(count('café winter','video'),0);
+ assert.equal(count('  ','image'),2);
+ assert.equal(JSON.stringify(c.entries),before);
+});

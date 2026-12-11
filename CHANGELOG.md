@@ -1,3 +1,7 @@
+## V23.61 – Creative media picker
+
+- Match multiple search terms across normalized file paths, count only media in the current folder subtree, and skip preview jobs aborted before execution. Preserve selections and original filenames.
+
 ## V23.60 – Backup, storage and editor localization
 
 - Translate fixed backup warnings, storage labels and video editor feedback; preserve filenames, numeric values and server responses.
