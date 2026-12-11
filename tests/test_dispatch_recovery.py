@@ -84,3 +84,55 @@ class ParallelDispatchTests(unittest.IsolatedAsyncioTestCase):
         finally:
             with m.dbconn() as db:
                 for ident in ids.values(): db.execute('DELETE FROM jobs WHERE id=?',(ident,))
+
+class LongRangeSchedulerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_month_queue_pagination_retry_and_restart(self):
+        from datetime import datetime, timedelta, timezone
+        from collections import Counter
+        from unittest.mock import patch
+        m.init_db()
+        base=datetime(2026,12,11,6,tzinfo=timezone.utc)
+        clock=[base]
+        owner='month-'+m.uuid.uuid4().hex
+        ids=[]; future=[]; seen=Counter()
+        with m.dbconn() as db:
+            for i in range(250):
+                ident=f'{owner}-{i:03}'
+                ids.append(ident)
+                due=base if i<220 else base+timedelta(days=i-219)
+                if i>=220: future.append(ident)
+                platform='instagram' if i<210 else 'tiktok'
+                db.execute('INSERT INTO jobs(id,media_id,platform,due_at,status,created_at,owner_id,position) VALUES(?,?,?,?,?,?,?,?)', (ident,ident,platform,due.isoformat(),'scheduled',base.isoformat(),owner,None if i%2==0 else 1))
+        async def send(job, media):
+            ident=job['id']; seen[ident]+=1
+            if ident==ids[0] and seen[ident]==1:
+                raise m.SafePublicationRetry('temporary')
+            return 'ok'
+        def states():
+            with m.dbconn() as db:
+                return {r['id']:r['status'] for r in db.execute('SELECT id,status FROM jobs WHERE owner_id=?',(owner,))}
+        try:
+            with patch.object(m,'CLOUD_MODE',False), patch.object(m,'now',side_effect=lambda:clock[0].isoformat()), patch.object(m,'retry_time',side_effect=lambda attempts:(clock[0]+timedelta(minutes=1)).isoformat()), patch.object(m,'media_row',return_value={}), patch.object(m,'dispatch',side_effect=send):
+                self.assertEqual(len([i for i in m._due_job_ids(base.isoformat(),'instagram') if i in ids]),210)
+                for _ in range(3):
+                    await m._process_due_unlocked('instagram')
+                await m._process_due_unlocked('tiktok')
+                self.assertEqual(len(seen),220)
+                self.assertEqual(states()[ids[0]],'scheduled')
+                self.assertTrue(all(states()[i]=='scheduled' for i in future))
+                await m._process_due_unlocked('instagram')
+                self.assertEqual(seen[ids[0]],1)
+                # Simulate restart before retry; retain the persisted retry deadline.
+                with m.dbconn() as db: m._recover_interrupted_jobs(db)
+                clock[0]+=timedelta(minutes=1)
+                await m._process_due_unlocked('instagram')
+                self.assertEqual(seen[ids[0]],2)
+                for day in range(1,31):
+                    clock[0]=base+timedelta(days=day)
+                    await m._process_due_unlocked('tiktok')
+                    self.assertEqual(states()[future[day-1]],'published')
+                    if day<30: self.assertEqual(states()[future[day]],'scheduled')
+                self.assertTrue(all(v=='published' for v in states().values()))
+                self.assertEqual(sum(seen.values()),251)
+        finally:
+            with m.dbconn() as db: db.execute('DELETE FROM jobs WHERE owner_id=?',(owner,))

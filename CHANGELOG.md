@@ -1,3 +1,8 @@
+## V23.56 – Long-range scheduler regression
+
+- Normalize legacy NULL story positions to 1 in due-job keyset pagination and predecessor checks; add matching partial index.
+- Exercise 250 persisted jobs (220 initially due, 30 over the following 30 simulated days), bounded pages, safe retry and restart recovery with mocked provider dispatch. No real platform or PostgreSQL load test.
+
 ## V23.55 – Text-only quick start
 
 - Remove setup video player, placeholder, download, backend video lookup and unused styles/translations. Preserve the three interactive setup steps and completion preference.

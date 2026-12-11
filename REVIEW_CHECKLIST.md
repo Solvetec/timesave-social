@@ -213,3 +213,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ## V23.54 – Dynamic localization
 - Verify both languages in the publishing destination cards, TikTok carousel and weekly calendar. Check media names, selected account, privacy and consent remain intact. Live browser verification remains required.
+
+## V23.56 – Scheduling regression
+- Local SQLite simulation covers 250 jobs, a 30-day simulated clock, legacy NULL positions, retry timing and duplicate prevention. Verify real 7/30-day publishing, persistent media, provider authorization and PostgreSQL on Render before production.

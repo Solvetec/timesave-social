@@ -641,3 +641,6 @@ Free bleibt unverändert nutzbar. Vor einem Wechsel zuerst ein vollständiges Ba
 ## V22.32 – Datensicherung
 
 Für Neon zusätzlich native PostgreSQL-Sicherungen und separate externe Kopien des Medienordners verwenden. Das App-Archiv ist ein SQLite-Datenexport und kein PostgreSQL-Restore. Es enthält den Schlüssel und vertrauliche Daten aller Kunden unverschlüsselt; niemals auf GitHub hochladen. Für konsistente Medienkopien Schreibvorgänge und Veröffentlichungen pausieren. Wiederherstellung nur in einer isolierten leeren Testinstallation erproben.
+
+### V23.56 – Langzeitplanung
+Beim Start wird ein zusätzlicher partieller Index für die Warteschlange angelegt. Bestehende Beiträge werden nicht umgeschrieben. Lokale Tests simulieren 30 Tage; ein dauerhaft aktiver Server und persistente Medien bleiben erforderlich.
