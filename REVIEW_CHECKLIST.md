@@ -156,3 +156,9 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - Check whether Meta Tech Provider access verification and Advanced Access are required for the selected permissions and business configuration; they are distinct from business verification. Do not claim approval based on local diagnostics.
 - Check public data deletion instructions, a real test-account deletion, externally granted permissions and retention separately; no automated Meta deletion callback is implemented by this version.
 - Official references: https://developers.facebook.com/docs/app-review/submission-guide/screen-recordings/ ; https://developers.facebook.com/docs/app-review/submission-guide/common-mistakes ; https://developers.facebook.com/docs/development/release/tech-providers/
+
+## V23.40 – TikTok audit preparation
+- Check the exact client used by Sandbox and Production, including registered callback and verified media URL property. Local configuration is not proof of ownership or approval. Demonstrate server-side PULL_FROM_URL, no automatic promotional watermarks, and accessible media.
+- Demonstrate creator nickname, current allowed privacy options without default selection, duration limit, editable caption, interaction restrictions, commercial disclosure and explicit consent. Show processing notice and actual status result. Test video and photo separately. Check scheduled posts after account changes; never silently change user privacy.
+- Demonstrate inbox only if requested video.upload scope is needed. Verify private-account and SELF_ONLY restrictions for unaudited direct posting. Prepare a genuine external customer workflow and reviewer account; no claim of audit success.
+- Official references: https://developers.tiktok.com/docs/en/content-sharing-guidelines ; https://developers.tiktok.com/docs/en/content-posting-api-reference-direct-post ; https://developers.tiktok.com/docs/en/content-posting-api-media-transfer-guide

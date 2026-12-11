@@ -1657,6 +1657,21 @@ async function v2294LoadReview() {
       box.append(v2291Node('p', en ? 'Verify every permission in the Developer Portal. No external approval has been checked.' : 'Jede Berechtigung im Developer-Portal abgleichen. Externe Freigaben wurden nicht geprüft.', 'hint'));
       out.append(box);
     }
+    if (Array.isArray(data.tiktok_review?.scopes)) {
+      const en = window.tsLanguage?.get() === 'en';
+      const box = document.createElement('details');
+      box.className = 'v18-subbox';
+      const row = (de, english) => box.append(v2291Node('p', en ? english : de, 'hint'));
+      box.append(v2291Node('summary', en ? 'TikTok review: configuration and audit' : 'TikTok-Prüfung: Konfiguration und Audit'));
+      row('Angeforderte Berechtigungen (keine bestätigten Freigaben):', 'Requested scopes (not confirmed grants):');
+      for (const scope of data.tiktok_review.scopes) box.append(v2291Node('p', scope, 'hint'));
+      row('Servermedien: PULL_FROM_URL. Sandbox und Production separat prüfen.', 'Server media: PULL_FROM_URL. Check Sandbox and Production separately.');
+      row('Medienpräfix: ' + (data.tiktok_review.media_prefix || 'Nicht angezeigt; Konfiguration prüfen.'), 'Media prefix: ' + (data.tiktok_review.media_prefix || 'Not displayed; check configuration.'));
+      row('Domainbesitz und Audit wurden nicht extern geprüft.', 'URL ownership and audit have not been verified externally.');
+      row('Prüfvideo: Konto, aktuelle Sichtbarkeit, Videodauer, Werbekennzeichnung, bearbeitbaren Inhalt, ausdrückliche Zustimmung und Veröffentlichungsstatus zeigen.', 'Review video: show account, current privacy options, video duration, commercial disclosure, editable content, explicit consent and publishing status.');
+      row('Ohne Audit gelten TikTok-Beschränkungen. Keine öffentlichen Testveröffentlichungen versprechen.', 'Unaudited clients are subject to TikTok restrictions. Do not promise public test posts.');
+      out.append(box);
+    }
     add(data.tiktok_video_media_configured ? 'TikTok-Video: HTTPS-Medienpräfix passt (externe Verifizierung und Videoabruf nicht geprüft).' : 'TikTok-Video: HTTPS-Medienbasis oder verifiziertes Medienpräfix fehlt bzw. passt nicht.');
     for (const p of data.providers) {
       const row = v2291Node('div', undefined, 'v18-subbox');

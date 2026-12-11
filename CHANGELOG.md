@@ -1,3 +1,7 @@
+## V23.40 – TikTok-Prüfvorbereitung
+
+- Zentrale TikTok-OAuth-Scope-Liste und zweisprachige lokale Auditübersicht. Keine Änderung der Scopes oder Versandlogik. URL-Besitz und Audit bleiben extern zu prüfen.
+
 ## V23.38 – Datenschutz und Löschdialog
 
 - Lokale signierte Medienlinks nach vorbereiteter Kontolöschung sperren; Instagram-JPEG nicht mehr zwischenspeichern. Englische Betreiber-Löschdialoge und Sitzungsprüfung ergänzt. Externe Cloud-Links und Backups bleiben separat zu behandeln.

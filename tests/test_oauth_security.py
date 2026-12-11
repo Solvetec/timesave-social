@@ -42,6 +42,23 @@ class OAuthSecurityTests(unittest.TestCase):
         self.assertEqual(inventory['unified_login_scopes'], 'external_configuration')
         self.assertEqual(inventory['approval'], 'not_checked')
 
+    def test_tiktok_review_inventory_matches_oauth(self):
+        from unittest.mock import patch
+        from urllib.parse import urlsplit, parse_qs
+        with patch.object(m, 'setting', return_value='test-config'), patch.object(m, 'callback_url', return_value='https://example.invalid/oauth/tiktok/callback'), patch.object(m, 'tiktok_desktop_login', return_value=False), patch.object(m, '_tiktok_video_media_prefix', return_value='https://app.example.invalid/public/media/'):
+            result = m.oauth_start('tiktok', user=self.user)
+            inventory = m.tiktok_review_inventory()
+        self.assertEqual(parse_qs(urlsplit(result['url']).query)['scope'][0].split(','), inventory['scopes'])
+        self.assertEqual(inventory['audit'], 'not_checked')
+        self.assertEqual(inventory['ownership'], 'not_checked')
+        self.assertEqual(inventory['media_prefix'], 'https://app.example.invalid/public/media/')
+
+    def test_tiktok_review_does_not_expose_signed_url(self):
+        from unittest.mock import patch
+        for value in ('https://app.example.invalid/public/media/?secret=123', 'https://user:secret@app.example.invalid/', 'https://app.example.invalid/private/secret/'):
+            with patch.object(m, '_tiktok_video_media_prefix', return_value=value):
+                self.assertEqual(m.tiktok_review_inventory()['media_prefix'], '')
+
     def test_valid_and_one_time(self):
         s = self.state()
         self.assertIsNone(m.consume_state('tiktok',s))
