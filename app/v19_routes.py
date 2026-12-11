@@ -132,9 +132,9 @@ def create_v19_router(deps: dict[str, Any]) -> APIRouter:
     router = APIRouter(prefix='/api/v19', tags=['v19'])
 
     current_user = deps['current_user']
-    require_core = deps.get('require_core', current_user)
+    require_core = deps['require_core']
     require_owner = deps['require_owner']
-    require_advanced_video = deps.get('require_advanced_video', current_user)
+    require_advanced_video = deps['require_advanced_video']
     media_row = deps['media_row']
     dbconn = deps['dbconn']
     now = deps['now']

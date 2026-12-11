@@ -98,3 +98,8 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 ### V23.24 – Datenschutz
 - Lokale Kontolöschung mit separater endgültiger Bestätigung prüfen.
 - Externe Token-Widerrufe, Cloud-Dateien, Backup-Aufbewahrung, Abrechnungsdaten und laufende Requests separat prüfen; keine vollständige Plattformfreigabe behaupten.
+
+### V23.25 – Zugriffskontrolle
+- [x] Lokale HTTP-Prüfung: ohne aktiven Zugang keine neuen Uploads, OAuth-Verbindungen oder geschützte V19-Aktionen; vorhandene eigene Medien und Zugangsstatus bleiben erreichbar.
+- [x] Befristete Prüferfreigabe, Ablauf, Widerruf, unbekannte Funktion und Wechsel des Inhaberschlüssels bei wartenden Medienaufträgen lokal prüfen.
+- [ ] Reale Prüferkonten, PostgreSQL, abgelaufene Abos und geplante Veröffentlichungen im Deployment prüfen. Die Tarifmatrix ist weiterhin identisch für Starter, Pro und Business; keine kommerzielle Tarifdifferenzierung behaupten.

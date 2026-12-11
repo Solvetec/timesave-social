@@ -1324,3 +1324,8 @@ Persistente begrenzte Retry-Termine (1, 5, 15, 60, 120 Minuten), keine Wiederhol
 ## V23.24 – Lokale Kontolöschung
 - Inhabergeschützter, zweistufiger Löschabschluss mit Schutz für Cloud-, Abrechnungs- und offene Auftragsdaten.
 - Lokale Medien, Vorschaubilder, Kontodaten und Sitzungen werden bei erfolgreichem Abschluss entfernt. Externe Widerrufe, Backups und Altdateien separat prüfen.
+
+## V23.25 – Serverseitige Zugriffskontrolle
+- Kernberechtigung als Voraussetzung aller geschützten Funktionsprüfungen; fehlende V19-Berechtigungsabhängigkeiten führen zum Startfehler statt zum Rückfall auf reine Anmeldung.
+- E-Mail-Inhabersitzungen benötigen ein aktives, nicht zur Löschung vorbereitetes Konto. Wartende Videoaufträge mit direktem Inhaberschlüssel werden nach Schlüsselwechsel abgelehnt. OAuth unterscheidet Inhaber-E-Mail-Sitzungen, gespeicherte Inhaberschlüssel-Sitzungen und direkte Schlüsselanmeldung.
+- HTTP-Regressionstests für fehlenden Zugang, Upload, OAuth, V19 und weiterhin erreichbare eigene Medien. Keine Änderung der Tarifmatrix oder Abrechnung.

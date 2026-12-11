@@ -742,6 +742,7 @@ def current_user(
             'role': 'admin',
             'auth_type': 'admin_token',
             'token_hash': '',
+            'admin_key_binding': _admin_session_owner(),
         }
     token_hash = hashlib.sha256(token.encode('utf-8')).hexdigest()
     with dbconn() as db:
@@ -788,6 +789,10 @@ def require_queued_access(user: dict, feature: str):
     uid = user['id']
     token_hash = user.get('token_hash')
     if user.get('auth_type') == 'admin_token' and uid == 'owner' and token_hash == '':
+        if user.get('admin_key_binding') != _admin_session_owner():
+            raise HTTPException(401, 'Inhaberschlüssel wurde geändert.')
+        if not ADMIN_TOKEN or ADMIN_TOKEN == 'change-this-to-a-long-random-secret':
+            raise HTTPException(401, 'Inhaberschlüssel nicht gültig.')
         require_tariff(dbconn, user, feature)
         return
     if not token_hash:
@@ -3422,7 +3427,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.24',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.25',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -4325,8 +4330,17 @@ def validate_oauth_session(oauth_session):
     if not owner_id or not binding:
         raise HTTPException(401, 'Bitte Kontoverbindung neu starten.')
     direct_owner = owner_id == 'owner' and bool(ADMIN_TOKEN) and secrets.compare_digest(binding, _admin_session_owner())
-    require_queued_access({'id': owner_id, 'auth_type': 'admin_token' if owner_id == 'owner' else 'session',
-                           'token_hash': '' if direct_owner else binding}, 'core')
+    auth_type = 'session'
+    if direct_owner:
+        auth_type = 'admin_token'
+    elif owner_id == 'owner':
+        with dbconn() as db:
+            remembered = db.execute('SELECT 1 FROM user_sessions WHERE token_hash=? AND user_id=?', (binding, _admin_session_owner())).fetchone()
+        if remembered:
+            auth_type = 'admin_token'
+    require_queued_access({'id': owner_id, 'auth_type': auth_type,
+                           'token_hash': '' if direct_owner else binding,
+                           'admin_key_binding': binding if direct_owner else None}, 'core')
     return owner_id
 
 @app.post('/api/oauth/{provider}/start')
@@ -6729,11 +6743,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.24'
+        subtitle = 'BY SOLVETEC · V23.25'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.24',
+        'version': '23.25',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7595,11 +7609,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.24">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.25">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.24" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.25" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 

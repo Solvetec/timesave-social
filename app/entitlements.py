@@ -36,8 +36,8 @@ def access(dbconn, user):
     # Billing snapshots alone must never reactivate a disabled/deleted account.
     uid = user.get('id')
     auth_type = user.get('auth_type')
-    if uid == 'owner':
-        return _result('owner' if auth_type in ('admin_token', 'session') else 'none')
+    if uid == 'owner' and auth_type == 'admin_token':
+        return _result('owner')
     if not isinstance(uid, str) or not uid.strip() or auth_type != 'session':
         return _result('none')
     with dbconn() as db:
@@ -46,6 +46,8 @@ def access(dbconn, user):
                 WHERE d.user_id=u.id AND d.prepared_at IS NOT NULL)''', (uid,)).fetchone()
     if not member:
         return _result('none')
+    if uid == 'owner':
+        return _result('owner')
     code = 'none'
     if os.getenv('PAYPAL_MODE','sandbox') == 'sandbox' and os.getenv('BILLING_ENABLED','').lower() == 'true':
         with dbconn() as db:
@@ -79,5 +81,6 @@ def access(dbconn, user):
     return _result(code)
 
 def require(dbconn, user, feature):
-    if feature not in access(dbconn,user)['features']:
+    features = access(dbconn, user)['features']
+    if 'core' not in features or feature not in features:
         raise HTTPException(403, 'Diese Funktion benötigt ein passendes aktives Testabo. Bitte Tarif und Zahlungsstatus im Abo-Menü prüfen.')
