@@ -1,3 +1,6 @@
+## V23.15 – WhatsApp gerätespezifisch
+- Mobil native Freigabe im Vordergrund; Desktop zwei Schritte (Datei speichern, WhatsApp Web öffnen). Zusatzfunktionen eingeklappt. Hidden-Regeln korrigiert.
+
 ## V23.14 – WhatsApp am Desktop
 - Desktop-spezifische Status-Anleitung, offizielle Desktop-App und authentifizierter Handy-QR im Teilen-Dialog. Mobile native Freigabe bleibt erhalten. QR-Ressourcen bei Schließen/Sitzungswechsel bereinigt. Keine automatische Status-Veröffentlichung.
 

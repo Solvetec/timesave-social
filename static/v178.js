@@ -14,12 +14,18 @@ async function v178OpenShare(mediaId,destination,caption=''){
   v178PreparedMediaId=mediaId;v178PreparedCaption=caption||'';v178DestinationMode=destination;v178Session=auth;
   const wa=destination!=='tiktok';
   const mobile=v178IsMobile();
+  const desktop=wa&&!mobile;
+  const primary=$('v178MobileActions'),pc=$('v178DesktopActions'),extras=$('v178Extras');
+  $('v178More').open=false;
+  primary.hidden=desktop;pc.hidden=!desktop;
   $('v178WaOpen').hidden=!wa;
-  $('v178Desktop').hidden=!wa||mobile;
+  $('v178Desktop').hidden=!desktop;
   $('v178QrButton').disabled=false;
-  $('v178WaOpen').textContent=mobile?'💚 WhatsApp öffnen':'💚 WhatsApp Web öffnen';
-  $('v178Save').textContent=wa&&!mobile?'⬇ Status-Datei speichern':'⬇ Datei speichern';
-  $('v178Help').textContent=wa&&!mobile?'Am PC: Datei speichern, WhatsApp Web öffnen, Status (Kreis-Symbol) → Status hinzufügen (+) → Foto/Video wählen. Alternativ per QR ans Handy.':wa?'Im Systemmenü WhatsApp auswählen, danach Mein Status (nicht einen Kontakt). Falls Mein Status fehlt: Datei speichern, WhatsApp öffnen und unter Aktuelles → Mein Status auswählen.':'Im Systemmenü TikTok auswählen und dort als Story veröffentlichen.';
+  $('v178WaOpen').textContent=mobile?'WhatsApp öffnen':'2 · WhatsApp Web öffnen ↗';
+  $('v178Save').textContent=desktop?'1 · Status-Datei speichern':'Datei speichern';
+  if(desktop){pc.append($('v178Save'),$('v178WaOpen'));extras.append($('v178Copy'),$('v178Desktop'));}
+  else{extras.append($('v178Save'),$('v178WaOpen'),$('v178Copy'),$('v178Desktop'));}
+  $('v178Help').textContent=desktop?'Datei speichern, WhatsApp Web öffnen und unter Status (+) die Datei auswählen.':wa?'Im Teilen-Menü WhatsApp → Mein Status auswählen.':'Im Teilen-Menü TikTok auswählen und dort als Story veröffentlichen.';
   $('v178Destination').textContent=destination==='tiktok'?'TikTok-Story teilen':'WhatsApp-Status teilen';
   $('v178Name').textContent=item?.original_name||mediaId;
   $('v178Status').textContent='Datei wird vorbereitet …';
@@ -35,9 +41,9 @@ async function v178OpenShare(mediaId,destination,caption=''){
     v178PreparedFile=file;v178ThumbUrl=URL.createObjectURL(file);
     const preview=$(mime.startsWith('video/')?'v178Video':'v178Preview');preview.src=v178ThumbUrl;preview.hidden=false;
     let supported=false;try{supported=!!(navigator.share&&navigator.canShare?.({files:[file]}));}catch{}
-    share.disabled=!supported;share.textContent=supported?(wa?'💚 Status-Datei teilen':'Jetzt teilen'):'Datei-Teilen nicht verfügbar';$('v178Save').disabled=false;
+    share.disabled=!supported;share.textContent=supported?(wa?'💚 Status-Datei teilen':'Jetzt teilen'):'Datei-Teilen nicht verfügbar';$('v178Save').disabled=false;if(!supported&&!desktop)$('v178More').open=true;
     $('v178Status').textContent=supported?(wa?(mobile?'Datei bereit. WhatsApp → Mein Status auswählen.':'Datei bereit. Das Systemmenü bietet Status nicht auf jedem PC an. Nutze alternativ WhatsApp Web.'):'Datei bereit. Wähle TikTok im Teilen-Menü.'):(wa?(mobile?'Datei bereit. Speichern und in WhatsApp unter Aktuelles → Mein Status auswählen.':'Datei bereit. Speichern und in WhatsApp Web im Status-Bereich hinzufügen.'):'Datei bereit. Speichere sie und öffne TikTok.');
-  }catch(e){if(!request.signal.aborted){$('v178Status').textContent='Datei konnte nicht vorbereitet werden: '+e.message;$('v178Save').disabled=false;}}
+  }catch(e){if(!request.signal.aborted){$('v178Status').textContent='Datei konnte nicht vorbereitet werden: '+e.message;$('v178Save').disabled=false;if(!desktop)$('v178More').open=true;}}
 }
 $('v178Dialog')?.addEventListener('close',()=>{if(!$('v178Dialog').open)v178Clear();});
 $('v178Close')?.addEventListener('click',v178Close);

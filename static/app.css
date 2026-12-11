@@ -3609,3 +3609,12 @@ html[data-theme="dark"] #storykit .v175-daybtn.selected{border-color:#d4b8ff!imp
 #v178Dialog .v178-desktop p{margin:0;line-height:1.5}
 #v178QrPanel{display:grid;gap:8px;justify-items:start}
 #v178QrImage{width:220px;max-width:100%;height:auto;background:white}
+
+/* V23.15: device-specific sharing; author display rules must respect hidden. */
+#v178Dialog [hidden]{display:none!important}
+#v178Dialog .v178-more{border:1px solid var(--ts-control-border);border-radius:12px;padding:10px 12px}
+#v178Dialog .v178-more summary{cursor:pointer;min-height:32px;display:list-item;font-size:13px;font-weight:650}
+#v178Dialog .v178-more[open] .v178-btns{margin-top:8px}
+#v178Dialog .v178-desktop{padding:0;border:0}
+#v178DesktopActions button:first-child{min-height:44px;background:var(--ts-accent,#7951bb);color:white}
+#v178Dialog button{white-space:normal;overflow-wrap:anywhere;min-height:44px}

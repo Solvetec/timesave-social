@@ -70,3 +70,5 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - Vor Einreichung echten Upload mit Smartphone/Desktop und vollständigen Veröffentlichungsablauf demonstrieren.
 
 - V23.14: WhatsApp-Status bleibt manuell; Desktop-Dateiübergabe und optionaler privater, zeitlich begrenzter QR-Link. Keine inoffizielle WhatsApp-Automation.
+
+- V23.15: Mobil und Desktop getrennte Freigabemenüs; Status weiterhin manuell bestätigen. Echte Geräte vor Einreichung testen.
