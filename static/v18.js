@@ -65,7 +65,7 @@ async function v2204Recover() {
   if (!email || !code || new_password.length<8 || new_password.length>200 || new_password!==$('v2204RecoveryConfirm')?.value) { $('loginMessage').textContent='Bitte E-Mail, Code und zwei übereinstimmende Passwörter (8–200 Zeichen) eingeben.'; return; }
   v2203AuthLock(true);
   try {
-    const resp=await fetch('/api/auth/recover',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,code,new_password})});
+    const resp=await fetch('/api/auth/recover',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,code,new_password,lang:window.tsLanguage?.get()||"de"})});
     const body=await resp.json().catch(()=>({}));
     if (!resp.ok || body.ok!==true) throw new Error(typeof body.detail==='string'?body.detail:'Passwort konnte nicht geändert werden.');
     v2203AuthLock(false); v18AuthTab('email'); $('v18LoginEmail').value=email; $('v18LoginPass').value=''; $('loginMessage').textContent='Passwort geändert. Bitte erneut anmelden.';
@@ -127,7 +127,7 @@ async function v18Register() {
     const resp = await fetch('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ invite_code, display_name, email, password }),
+      body: JSON.stringify({ invite_code, display_name, email, password,lang:window.tsLanguage?.get()||"de" }),
     });
     const body = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(typeof body.detail === 'string' ? body.detail : 'Registrierung fehlgeschlagen.');
@@ -536,7 +536,7 @@ async function v2205RequestMail() {
   button.disabled = true;
   try {
     const email = $('v2204RecoveryEmail').value.trim();
-    const response = await fetch('/api/auth/recovery-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email})});
+    const response = await fetch('/api/auth/recovery-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,lang:window.tsLanguage?.get()||"de"})});
     const data = await response.json();
     $('loginMessage').textContent = response.ok ? data.message : 'Bitte überprüfe deine E-Mail-Adresse oder versuche es später erneut.';
   } catch { $('loginMessage').textContent = 'Verbindung fehlgeschlagen. Bitte später erneut versuchen.'; }

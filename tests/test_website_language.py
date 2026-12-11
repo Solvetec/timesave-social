@@ -15,11 +15,11 @@ class WebsiteLanguage(unittest.TestCase):
     def test_links_and_anchors(self):
         de,en=Page('website.html'),Page('website-en.html')
         self.assertEqual((de.lang,en.lang),('de','en'))
-        self.assertEqual(set(de.links)-{'/?lang=en'},{x.replace('/login?lang=en','/login') for x in en.links}-{'/?lang=de'})
+        self.assertEqual(set(de.links)-{'/?lang=en'},{x.replace('?lang=en','') if x != '/?lang=en' else x for x in en.links}-{'/?lang=de'})
         self.assertEqual(de.ids,en.ids)
     def test_english_notice_and_catalog(self):
         en=(ROOT/'website-en.html').read_text()
-        self.assertIn('legal documents are currently available in German',en)
+        self.assertIn('Some workspace features and messages are still available only in German',en)
         self.assertIn('Approval pending',en)
         c=json.loads((ROOT/'website-language.json').read_text())
         self.assertTrue(all(c['text'].values()))

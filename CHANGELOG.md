@@ -1,3 +1,7 @@
+## V23.30 – Internationalisierung Teil 5
+
+- Englische Fassungen der fünf öffentlichen Rechts- und Kontaktseiten, Sprachwechsel und sprachgerechte Links. Fünf System-E-Mail-Vorlagen in Deutsch und Englisch; Sprache wird beim jeweiligen Vorgang mitgegeben. Keine rechtliche Neubewertung, keine Änderung der Löschlogik. Weitere dynamische Arbeitsbereichstexte noch offen.
+
 ## V23.29 – Internationalisierung Teil 4
 
 - Veröffentlichungsoberfläche, TikTok-Einwilligungen, YouTube-Sichtbarkeit und abschließender Prüfungsdialog auf Deutsch/Englisch. Ausgewählte dynamische Validierungs- und Statusmeldungen sowie TikTok-Richtlinienhinweise übersetzt; technische Werte und Nutzereingaben bleiben unverändert. Weitere dynamische Zielkarten, WhatsApp, Kamera, serverseitige Meldungen und Rechtstexte noch nicht vollständig übersetzt.

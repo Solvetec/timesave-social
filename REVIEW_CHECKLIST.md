@@ -119,3 +119,7 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - [x] Statische Haupt-Veröffentlichungsoberfläche, TikTok-Einwilligung und YouTube-Sichtbarkeit übersetzt.
 - [x] Isolierter Browsercheck: Sprachwechsel erhält Sichtbarkeitswert, Begleittext und Zustimmung.
 - [ ] Dynamische Zielkarten, Plattformmeldungen, vollständige englische Prüferabläufe und Live-API-Tests abschließen.
+
+### V23.30 – English legal pages and transactional emails
+- Verify all five public pages in both languages on the production domain; review legal completeness and configured operator details before submission. Translation does not certify legal compliance.
+- Verify actual email delivery in both languages; the local tests mock the provider. Remaining untranslated workspace messages must be reviewed before claiming full English support.

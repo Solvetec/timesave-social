@@ -11,21 +11,28 @@ EVENTS = {'welcome': ('Willkommen bei TimeSave Social', 'Dein Konto wurde erstel
           'verify': ('Bestätige deine E-Mail-Adresse', 'Dein Bestätigungscode ist 30 Minuten gültig.'),
           'test': ('TimeSave Social – Test-E-Mail', 'Die E-Mail-Anbindung funktioniert.')}
 
+EVENTS_EN = {
+    'welcome': ('Welcome to TimeSave Social', 'Your account has been created. Welcome!'),
+    'password_changed': ('Your password has been changed', 'Your password has been changed. If you did not make this change, contact support.'),
+    'recovery': ('Your recovery code', 'Your one-time code is valid for 30 minutes.'),
+    'verify': ('Verify your email address', 'Your verification code is valid for 30 minutes.'),
+    'test': ('TimeSave Social – test email', 'Email delivery is working.')}
+
 def enabled(env, event):
     return (event in EVENTS and env('MAIL_ENABLED').lower() in ('1','true','yes')
             and bool(env('MAIL_API_KEY').strip()) and bool(env('MAIL_FROM').strip())
             and env('MAIL_'+event.upper(), 'true').lower() in ('1','true','yes'))
 
-def send(env, event, recipient, code=None):
+def send(env, event, recipient, code=None, lang="de"):
     if not enabled(env,event):
         return 'disabled'
     if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', recipient):
         return 'invalid'
-    subject, body = EVENTS[event]
+    subject, body = (EVENTS_EN if lang == "en" else EVENTS)[event]
     if event in ('recovery','verify'):
         if not code:
             return 'invalid'
-        body += '\n\n'+code+'\n\nFalls du keinen Code angefordert hast, ignoriere diese Nachricht.'
+        body += '\n\n'+code+'\n\n'+('If you did not request a code, ignore this message.' if lang == 'en' else 'Falls du keinen Code angefordert hast, ignoriere diese Nachricht.')
     provider = ' · '.join(v for v in (env('OPERATOR_NAME','Solvetec').strip(), env('OPERATOR_OWNER').strip(), env('OPERATOR_ADDRESS').strip(), env('CONTACT_EMAIL').strip()) if v)
     body += '\n\n'+provider
     logo = env('MAIL_LOGO_URL').strip()

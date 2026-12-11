@@ -6,6 +6,7 @@ channel posts, YouTube private videos, TikTok Direct Post photo/video (not Stori
 TikTok jobs remain awaiting_confirmation until TikTok confirms PUBLISH_COMPLETE.
 """
 from app.company import provider_html
+from app import legal_en
 from app.publication_retry import SafePublicationRetry, retry_time, tiktok_retryable_failure
 import asyncio
 import hashlib
@@ -3427,7 +3428,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.29',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.30',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -3483,12 +3484,16 @@ async def application_shell():
     return FileResponse(ROOT/'static'/'index.html')
 
 @app.get('/contact', include_in_schema=False)
-def public_contact():
+def public_contact(lang: str = "de"):
+    if lang == "en":
+        return _legal_shell(*legal_en.page("contact", _ts_env), lang="en")
     return _legal_shell('Kontakt und Anbieterinformationen', provider_html(_ts_env) + '<p>Fragen zur Anwendung, zum Konto oder zum Datenschutz bitte an die angegebene Kontaktadresse richten. Bitte sende keine Passwörter oder Bestätigungscodes.</p>')
 
 @app.get('/impressum', include_in_schema=False)
 @app.get('/legal/impressum', include_in_schema=False)
-def legal_impressum():
+def legal_impressum(lang: str = "de"):
+    if lang == "en":
+        return _legal_shell(*legal_en.page("impressum", _ts_env), lang="en")
     return _legal_shell('Impressum', '<h2>Angaben gemäß § 5 DDG</h2>' + provider_html(_ts_env))
 
 def _managed_domain_setting(key):
@@ -6745,11 +6750,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.29'
+        subtitle = 'BY SOLVETEC · V23.30'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.29',
+        'version': '23.30',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -6766,6 +6771,7 @@ class AuthLoginRequest(BaseModel):
 
 
 class AuthRegisterRequest(BaseModel):
+    lang: str = Field("de", pattern="^(de|en)$")
     email: str = Field(min_length=3, max_length=160)
     display_name: str = Field(min_length=1, max_length=80)
     password: str = Field(min_length=8, max_length=200)
@@ -6773,12 +6779,14 @@ class AuthRegisterRequest(BaseModel):
 
 
 class PasswordRecoveryRequest(BaseModel):
+    lang: str = Field("de", pattern="^(de|en)$")
     email: str = Field(min_length=3, max_length=160)
     code: str = Field(min_length=1, max_length=128)
     new_password: str = Field(min_length=8, max_length=200)
 
 
 class ChangePasswordRequest(BaseModel):
+    lang: str = Field("de", pattern="^(de|en)$")
     current_password: str = Field(min_length=1, max_length=200)
     new_password: str = Field(min_length=8, max_length=200)
 
@@ -6949,7 +6957,7 @@ def auth_register(req: AuthRegisterRequest, response: Response, background_tasks
                 raise HTTPException(409, 'Einladung wurde bereits verwendet oder ist abgelaufen.')
         token = _create_user_session(db, uid)
     if background_tasks is not None and system_mail.enabled(_ts_env,'welcome'):
-        background_tasks.add_task(_send_mail,'welcome',email)
+        background_tasks.add_task(_send_mail,'welcome',email,None,req.lang)
     _remember_cookie(response)
     return {
         'token': token,
@@ -7040,6 +7048,7 @@ def _limit_recovery(request: Request):
 
 
 class MailRecoveryRequest(BaseModel):
+    lang: str = Field("de", pattern="^(de|en)$")
     email: str = Field(min_length=3, max_length=160)
 
 
@@ -7047,7 +7056,7 @@ def _limit_mail_recovery(request: Request):
     _limit_auth_attempt(request, 'mail_recovery', 8)
 
 
-def _mail_recovery_worker(email):
+def _mail_recovery_worker(email, lang="de"):
     if not system_mail.enabled(_ts_env,'recovery'):
         return
     raw = secrets.token_urlsafe(32)
@@ -7068,7 +7077,7 @@ def _mail_recovery_worker(email):
         db.execute('INSERT INTO mail_recovery_cooldown(user_id,next_at) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET next_at=excluded.next_at',(uid,(current+timedelta(minutes=5)).isoformat()))
         db.execute('DELETE FROM password_recovery WHERE user_id=?',(uid,))
         db.execute('INSERT INTO password_recovery(user_id,code_hash,expires_at) VALUES(?,?,?)',(uid,digest,(current+timedelta(minutes=30)).isoformat()))
-    result = _send_mail('recovery',email,raw)
+    result = _send_mail('recovery',email,raw,lang)
     if result in ('disabled','invalid'):
         with dbconn() as db:
             db.execute('DELETE FROM password_recovery WHERE user_id=? AND code_hash=?',(uid,digest))
@@ -7077,12 +7086,12 @@ def _mail_recovery_worker(email):
 @app.post('/api/auth/recovery-email', dependencies=[Depends(_limit_mail_recovery)])
 def auth_recovery_email(req: MailRecoveryRequest, background_tasks: BackgroundTasks):
     email = _clean_email(req.email)
-    background_tasks.add_task(_mail_recovery_worker,email)
+    background_tasks.add_task(_mail_recovery_worker,email,req.lang)
     return {'ok':True,'message':'Falls ein berechtigtes Konto existiert und E-Mail-Versand aktiv ist, erhältst du einen Code. Prüfe auch den Spamordner oder wende dich an den Inhaber.'}
 
 
-def _send_mail(event, email, code=None):
-    status = system_mail.send(_ts_env, event, email, code)
+def _send_mail(event, email, code=None, lang="de"):
+    status = system_mail.send(_ts_env, event, email, code, lang)
     try:
         with dbconn() as db:
             db.execute('INSERT INTO mail_history(id,event,status,created_at) VALUES(?,?,?,?)',
@@ -7133,7 +7142,7 @@ def email_verification_request(request: Request, user: dict = Depends(current_us
         db.execute('DELETE FROM email_verification WHERE user_id=?',(user['id'],))
         db.execute('INSERT INTO email_verification(user_id,email,code_hash,expires_at,next_at) VALUES(?,?,?,?,?)',
                    (user['id'],user['email'],digest,(current+timedelta(minutes=30)).isoformat(),(current+timedelta(minutes=5)).isoformat()))
-    return {'status':_send_mail('verify',user['email'],raw)}
+    return {'status':_send_mail('verify',user['email'],raw,request.headers.get('X-TimeSave-Language','de'))}
 
 
 class EmailVerificationCode(BaseModel):
@@ -7177,7 +7186,7 @@ def admin_mail_test(req: MailRecoveryRequest, request: Request, admin: dict = De
     if admin.get('id') != 'owner':
         raise HTTPException(403,'Nur für den Inhaber.')
     _limit_auth_attempt(request,'mail_test',5)
-    status = _send_mail('test',_clean_email(req.email))
+    status = _send_mail('test',_clean_email(req.email),lang=request.headers.get('X-TimeSave-Language',req.lang))
     return {'status':status}
 
 
@@ -7217,12 +7226,12 @@ def auth_recover(req: PasswordRecoveryRequest, response: Response, background_ta
         db.execute('DELETE FROM user_sessions WHERE user_id=?',(uid,))
     _remember_cookie(response)
     if background_tasks is not None and system_mail.enabled(_ts_env,'password_changed'):
-        background_tasks.add_task(_send_mail,'password_changed',email)
+        background_tasks.add_task(_send_mail,'password_changed',email,None,req.lang)
     return {'ok':True, 'message':'Passwort geändert. Bitte erneut anmelden.'}
 
 
 @app.post('/api/auth/password')
-def auth_change_password(req: ChangePasswordRequest, user: dict = Depends(current_user), background_tasks: BackgroundTasks = None):
+def auth_change_password(req: ChangePasswordRequest, request: Request, user: dict = Depends(current_user), background_tasks: BackgroundTasks = None):
     if user.get('auth_type') != 'session':
         raise HTTPException(400, 'Beim Login per ADMIN_TOKEN wird das Passwort über Render → Environment verwaltet.')
     with dbconn() as db:
@@ -7235,7 +7244,7 @@ def auth_change_password(req: ChangePasswordRequest, user: dict = Depends(curren
         db.execute('DELETE FROM user_sessions WHERE user_id=? AND token_hash<>?', (user['id'], user['token_hash']))
         db.execute('DELETE FROM password_recovery WHERE user_id=?', (user['id'],))
     if background_tasks is not None and system_mail.enabled(_ts_env,'password_changed') and user.get('email'):
-        background_tasks.add_task(_send_mail,'password_changed',user['email'])
+        background_tasks.add_task(_send_mail,'password_changed',user['email'],None,request.headers.get('X-TimeSave-Language',req.lang))
     return {'ok': True, 'message': 'Passwort geändert. Andere Anmeldungen wurden beendet.'}
 
 
@@ -7606,21 +7615,28 @@ def admin_delete_invite(code: str, admin: dict = Depends(require_admin)):
     return {'ok': True}
 
 
-def _legal_shell(title: str, body_html: str) -> HTMLResponse:
+def _legal_shell(title: str, body_html: str, lang: str = "de") -> HTMLResponse:
     import html as _h
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
+    language = 'en' if lang == 'en' else 'de'
+    labels = ('Back to', 'Legal notice', 'Contact', 'Privacy policy', 'Terms of service', 'Data deletion') if language == 'en' else ('Zurück zu', 'Impressum', 'Kontakt', 'Datenschutz', 'Nutzungsbedingungen', 'Datenlöschung')
+    suffix = '?lang=en' if language == 'en' else ''
+    paths = ('/impressum', '/contact', '/legal/privacy', '/legal/terms', '/legal/data-deletion')
+    links = ' · '.join(f'<a href="{path}{suffix}">{label}</a>' for path, label in zip(paths, labels[1:]))
     return HTMLResponse(
-        f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.29">
+        f'''<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.30">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.29" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.30" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
     )
 
 
 @app.get('/legal/privacy')
-def legal_privacy():
+def legal_privacy(lang: str = "de"):
+    if lang == "en":
+        return _legal_shell(*legal_en.page("privacy", _ts_env), lang="en")
     import html as _h
     op = _h.escape(_ts_env('OPERATOR_NAME') or 'Solvetec')
     mail = _h.escape(_ts_env('CONTACT_EMAIL') or '')
@@ -7641,7 +7657,9 @@ def legal_privacy():
 
 
 @app.get('/legal/terms')
-def legal_terms():
+def legal_terms(lang: str = "de"):
+    if lang == "en":
+        return _legal_shell(*legal_en.page("terms", _ts_env), lang="en")
     import html as _h
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     op = _h.escape(_ts_env('OPERATOR_NAME') or 'Solvetec')
@@ -7655,7 +7673,9 @@ def legal_terms():
 
 
 @app.get('/legal/data-deletion')
-def legal_data_deletion():
+def legal_data_deletion(lang: str = "de"):
+    if lang == "en":
+        return _legal_shell(*legal_en.page("deletion", _ts_env), lang="en")
     import html as _h
     mail = _h.escape(_ts_env('CONTACT_EMAIL') or '')
     return _legal_shell('Anleitung zur Datenlöschung', f'''
