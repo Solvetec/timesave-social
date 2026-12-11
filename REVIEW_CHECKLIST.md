@@ -222,3 +222,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ## V23.58 – Security regression
 - Verify malformed media credentials return 403 and invalid owner credentials return 401, without exposing secrets. Live deployment checks remain pending.
+
+## V23.59 – Navigation accessibility
+- Verify mobile menu keyboard focus, Escape, backdrop, navigation and desktop resize; check narrow-screen labels in both languages.

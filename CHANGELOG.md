@@ -1,3 +1,7 @@
+## V23.59 – Responsive navigation and keyboard accessibility
+
+- Keep background workspace inert while the mobile menu is open; move and restore keyboard focus, cycle Tab within the open menu, and handle desktop transitions. Improve wrapping on narrow screens. No billing or publishing changes.
+
 ## V23.58 – Malformed credential handling
 
 - Reject malformed public media signatures and expiry values before comparison; support Unicode-safe constant-time comparisons for owner credentials and TikTok verification filenames. Add regression tests. No billing or publishing changes.

@@ -1727,20 +1727,39 @@ async function v2294LoadReview() {
   const toggle = $('v182MenuToggle');
   const backdrop = $('v182MenuBackdrop');
   if (!sidebar || !navigation || !toggle || !backdrop) return;
+  const main = $('v182Main');
   const setOpen = (open, restoreFocus = false) => {
+    const focusInMenu = navigation.contains(document.activeElement);
     open = Boolean(open && mediaQuery.matches);
     sidebar.classList.toggle('v182-menu-open', open);
     toggle.setAttribute('aria-expanded', String(open));
     toggle.innerHTML = open ? '<span aria-hidden="true">✕</span> Menü' : '<span aria-hidden="true">☰</span> Menü';
     backdrop.hidden = !open;
-    if (restoreFocus && mediaQuery.matches) toggle.focus();
+    if (main) main.inert = open;
+    if (open) (navigation.querySelector('.nav[aria-current=page]') || navigation.querySelector('.nav.active') || navigation.querySelector('.nav'))?.focus();
+    else if ((restoreFocus || focusInMenu) && mediaQuery.matches) toggle.focus();
   };
   toggle.addEventListener('click', () => setOpen(!sidebar.classList.contains('v182-menu-open')));
   backdrop.addEventListener('click', () => setOpen(false, true));
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && sidebar.classList.contains('v182-menu-open')) setOpen(false, true);
   });
-  mediaQuery.addEventListener('change', () => setOpen(false));
+  mediaQuery.addEventListener('change', () => {
+    const toggleFocused = document.activeElement === toggle;
+    setOpen(false);
+    if (!mediaQuery.matches && toggleFocused) (navigation.querySelector('.nav.active') || navigation.querySelector('.nav'))?.focus();
+  });
+  navigation.addEventListener('keydown', e => {
+    if (e.key !== 'Tab' || !sidebar.classList.contains('v182-menu-open')) return;
+    const controls = [...navigation.querySelectorAll('button:not(:disabled), select:not(:disabled), a[href]')].filter(el => el.getClientRects().length);
+    if (!controls.length) return;
+    if ((!e.shiftKey && document.activeElement === controls.at(-1)) || (e.shiftKey && document.activeElement === controls[0])) { e.preventDefault(); toggle.focus(); }
+  });
+  toggle.addEventListener('keydown', e => {
+    if (e.key !== 'Tab' || !sidebar.classList.contains('v182-menu-open')) return;
+    const controls = [...navigation.querySelectorAll('button:not(:disabled), select:not(:disabled), a[href]')].filter(el => el.getClientRects().length);
+    if (controls.length) { e.preventDefault(); controls[e.shiftKey ? controls.length - 1 : 0].focus(); }
+  });
   // One set of actual controls; compact disclosure on narrow screens only.
   const actions = $('tsWorkspaceActions');
   const actionToggle = $('tsWorkspaceToggle');
