@@ -3150,16 +3150,19 @@ def _cleanup_expired_sessions():
         db.execute('DELETE FROM email_verification WHERE verified_at IS NULL AND expires_at <= ? AND next_at <= ?', (now(), now()))
 
 
-async def _scheduler_maintenance_cycle(next_run=None):
+async def _scheduler_maintenance_cycle(next_run=None, *, local=False):
     operations = (
         ('refresh_meta', refresh_meta_sessions_auto),
         ('refresh_instagram', refresh_instagram_direct_accounts_auto),
         ('refresh_tiktok', refresh_tiktok_accounts_auto),
         ('refresh_threads', refresh_threads_accounts_auto),
-        ('cleanup_sessions', lambda: asyncio.to_thread(_cleanup_expired_sessions)),
-        ('cleanup_files', lambda: asyncio.to_thread(_cleanup_stale_files)),
-        ('cleanup_studio_history', lambda: asyncio.to_thread(_video_journal.cleanup)),
     )
+    if local:
+        operations = (
+            ('cleanup_sessions', lambda: asyncio.to_thread(_cleanup_expired_sessions)),
+            ('cleanup_files', lambda: asyncio.to_thread(_cleanup_stale_files)),
+            ('cleanup_studio_history', lambda: asyncio.to_thread(_video_journal.cleanup)),
+        )
     loop = asyncio.get_running_loop()
     for name, operation in operations:
         if next_run is not None and loop.time() < next_run.get(name, 0):
@@ -3243,6 +3246,7 @@ async def _planning_background_cycle():
 
 async def scheduler_loop():
     maintenance_next = {}
+    local_maintenance_next = {}
     slots = asyncio.Semaphore(2)
     tiktok_recovery = {}
     facebook_recovery = {}
@@ -3250,6 +3254,10 @@ async def scheduler_loop():
     async def maintenance():
         if not MIGRATION_ACTIVE:
             await _scheduler_maintenance_cycle(maintenance_next)
+
+    async def local_maintenance():
+        if not MIGRATION_ACTIVE:
+            await _scheduler_maintenance_cycle(local_maintenance_next, local=True)
 
     # Independent recurring passes: a slow upload must not delay the next scan
     # of another platform. Each lane has its own wake and error backoff.
@@ -3267,6 +3275,7 @@ async def scheduler_loop():
         _scheduler_lane('facebook_confirmation_cycle', lambda: _scheduler_publication_cycle(
             facebook_recovery, (('poll_facebook_video_pending', poll_facebook_video_pending),))),
         _scheduler_lane('maintenance_cycle', maintenance),
+        _scheduler_lane('local_maintenance_cycle', local_maintenance),
         _scheduler_lane('planning_preflight_cycle', _planning_background_cycle, interval=60),
     ]
     tasks = [asyncio.create_task(lane) for lane in lanes]
@@ -3495,7 +3504,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.76',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.77',lifespan=lifespan)
 
 
 @app.exception_handler(RequestValidationError)
@@ -6859,11 +6868,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.76'
+        subtitle = 'BY SOLVETEC · V23.77'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.76',
+        'version': '23.77',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7794,11 +7803,11 @@ def _legal_shell(title: str, body_html: str, lang: str = "de") -> HTMLResponse:
     links = ' · '.join(f'<a href="{path}{suffix}">{label}</a>' for path, label in zip(paths, labels[1:]))
     return HTMLResponse(
         f'''<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.76">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.77">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.76" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.77" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
     )
 
 

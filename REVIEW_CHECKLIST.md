@@ -263,3 +263,5 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - V23.75: verify media library at 320/360/390px, long names, filter controls and preview close button on Android/iOS; desktop layout unchanged.
 
 - V23.76: verify video render feedback in both languages; real browser and platform checks remain pending.
+
+- V23.77: Local maintenance independence, paused publishing, migration guard and retry timing covered by local regression tests; real long-running Render monitoring pending.

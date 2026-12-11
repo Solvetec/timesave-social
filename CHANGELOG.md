@@ -1,3 +1,7 @@
+## V23.77 – Independent local maintenance
+
+- Run local session, temporary file and studio history cleanup independently of provider token refresh, retaining existing retry intervals and migration guard.
+
 ## V23.76 – Video feedback localization
 
 - Localize video render validation, progress, completion and preview errors in the selected language. Preserve unknown server messages and user content.

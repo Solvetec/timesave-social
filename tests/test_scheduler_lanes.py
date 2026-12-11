@@ -19,7 +19,7 @@ class SchedulerLaneTests(unittest.IsolatedAsyncioTestCase):
         async def due(*args):
             await started.wait()
             published.set()
-        async def maintenance(*args):
+        async def maintenance(*args, **kwargs):
             maintained.set()
         async def fb():
             facebook.set()
@@ -70,3 +70,34 @@ class SchedulerLaneTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(asyncio.CancelledError):
                     await task
             self.assertFalse(m._PUBLISH_LANE_WAKES)
+
+    async def test_local_cleanup_runs_during_slow_provider_refresh(self):
+        entered = asyncio.Event()
+        cleaned = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        def cleanup():
+            loop.call_soon_threadsafe(cleaned.set)
+        async def slow_refresh():
+            entered.set()
+            await asyncio.Event().wait()
+        with patch.object(m,'CLOUD_MODE',False), patch.object(m,'MIGRATION_ACTIVE',False), patch.object(m,'refresh_meta_sessions_auto',slow_refresh), patch.object(m,'_cleanup_expired_sessions',cleanup), patch.object(m,'_cleanup_stale_files'), patch.object(m._video_journal,'cleanup'), patch.object(m,'_process_due_unlocked',AsyncMock()), patch.object(m,'poll_tiktok_pending',AsyncMock()), patch.object(m,'poll_facebook_video_pending',AsyncMock()), patch.object(m,'_planning_background_cycle',AsyncMock()):
+            task = asyncio.create_task(m.scheduler_loop())
+            try:
+                await asyncio.wait_for(asyncio.gather(entered.wait(), cleaned.wait()), 2)
+                self.assertFalse(task.done())
+            finally:
+                task.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+            self.assertFalse(m._PUBLISH_LANE_WAKES)
+
+    async def test_local_cleanup_respects_migration_and_backoff(self):
+        deadlines = {}
+        with patch.object(m,'CLOUD_MODE',True), patch.object(m,'cloud_publishing_enabled',return_value=False), patch.object(m,'MIGRATION_ACTIVE',False), patch.object(m,'_cleanup_expired_sessions',side_effect=RuntimeError('test')) as sessions, patch.object(m,'_cleanup_stale_files') as files, patch.object(m._video_journal,'cleanup') as history:
+            await m._scheduler_maintenance_cycle(deadlines, local=True)
+            await m._scheduler_maintenance_cycle(deadlines, local=True)
+            self.assertEqual((sessions.call_count, files.call_count, history.call_count), (1,1,1))
+            self.assertLess(deadlines['cleanup_sessions'], deadlines['cleanup_files'])
+            with patch.object(m,'MIGRATION_ACTIVE',True):
+                await m._scheduler_maintenance_cycle({}, local=True)
+            self.assertEqual((sessions.call_count, files.call_count, history.call_count), (1,1,1))
