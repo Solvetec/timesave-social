@@ -22,7 +22,7 @@ class BrandIconsTest(unittest.TestCase):
                 self.assertLess(min(y for x,y in gold), size*.25)
                 self.assertGreater(max(y for x,y in gold), size*.75)
         for entry in manifest['icons']:
-            self.assertTrue(entry['src'].endswith('?v=23.54'))
+            self.assertTrue(entry['src'].endswith('?v=23.55'))
     def test_favicon_sizes(self):
         with Image.open(ROOT/'static/icons/favicon.ico') as im:
             self.assertTrue({(16,16),(32,32),(48,48)} <= im.ico.sizes())

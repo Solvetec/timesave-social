@@ -115,33 +115,13 @@
     pending?.controller.abort();
   }
 
-  function stopVideo() {
-    const v = $o('v211Video');
-    if (v) v.pause();
-  }
   function closeGuide() {
-    stopVideo();
     const d = dialog();
     if (!d) return;
     if (d.open) d.close();
   }
   function renderGuide(status) {
     cachedStatus = status;
-    const url = status.video_url;
-    const video = $o('v211Video');
-    const placeholder = $o('v211VideoPlaceholder');
-    const download = $o('v211Download');
-    const downloadWrap = $o('v211DownloadWrap');
-    if (video && placeholder && download && downloadWrap) {
-      // A URL supplied by this endpoint is a server-controlled, same-origin asset.
-      video.hidden = !url;
-      placeholder.hidden = !!url;
-      if (url && video.getAttribute('src') !== url) video.setAttribute('src', url);
-      if (!url) video.removeAttribute('src');
-      downloadWrap.hidden = !url;
-      if (url) download.href = url;
-      else download.removeAttribute('href');
-    }
     const badge = $o('v211GuideStatus');
     if (badge) badge.textContent = status.completed ? tr("✓ Eingerichtet") : tr("◷ Noch offen");
   }
@@ -338,7 +318,6 @@
     $o('v211Later')?.addEventListener('click', postpone);
     $o('v211Complete')?.addEventListener('click', finish);
     dialog()?.addEventListener('cancel', (e) => { e.preventDefault(); postpone(); });
-    dialog()?.addEventListener('close', stopVideo);
     dialog()?.querySelectorAll('[data-v211-go]').forEach(btn => {
       btn.addEventListener('click', () => { closeGuide(); nav(btn.dataset.v211Go); });
     });

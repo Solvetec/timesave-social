@@ -82,3 +82,14 @@ class WebsiteLanguage(unittest.TestCase):
         for key in ('Willkommen! Dein persönlicher Schnellstart ✨','Anleitung später ansehen','✓ Einrichtung abschließen','Später fortfahren'):
             self.assertIn(key,parser.keys['v211WelcomeDialog']); self.assertTrue(catalog[key])
         self.assertEqual(parser.options,['story','post','reel','video'])
+
+    def test_setup_guide_without_video(self):
+        page=(ROOT/'index.html').read_text()
+        guide=page.split('id="v211WelcomeDialog"',1)[1].split('</dialog>',1)[0]
+        self.assertNotIn('<video',guide)
+        self.assertNotIn('download=',guide)
+        self.assertEqual(guide.count('data-v211-go='),3)
+        catalog=json.loads((ROOT/'media-language.js').read_text().split('=',1)[1].strip().rstrip(';'))
+        self.assertEqual(catalog['Erste Schritte'],'Getting started')
+        self.assertEqual(catalog['Einrichtung öffnen'],'Open setup guide')
+        self.assertNotIn('video_url',(ROOT/'v211.js').read_text())

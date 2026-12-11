@@ -23,7 +23,7 @@ services:
       - key: TIMESAVE_BRAND_NAME
         value: TimeSave Social
       - key: TIMESAVE_BRAND_SUBTITLE
-        value: BY SOLVETEC · V23.54
+        value: BY SOLVETEC · V23.55
       - key: TIMESAVE_OPERATOR_NAME
         value: Solvetec
       - key: TIMESAVE_CONTACT_EMAIL

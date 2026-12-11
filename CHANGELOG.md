@@ -1,3 +1,7 @@
+## V23.55 – Text-only quick start
+
+- Remove setup video player, placeholder, download, backend video lookup and unused styles/translations. Preserve the three interactive setup steps and completion preference.
+
 ## V23.52 – Camera device refresh and video transport
 
 - Ignore stale device enumeration results after camera generation changes or newer refresh requests. Commit pending scrub target on pointer cancellation or window blur; ignore slider events without a valid source.
