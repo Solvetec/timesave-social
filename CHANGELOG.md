@@ -1,3 +1,7 @@
+## V23.84 – Mobile camera setup and review
+
+- Responsive camera setup, native capture entry points and recording review actions; 44px touch targets, wrapping labels, single-column actions on narrow screens. Live viewfinder and capture logic unchanged.
+
 ## V23.83 – Media staging storage exhaustion
 
 - Report HTTP 507 for disk-full and quota errors during staging file creation, writes and final buffered flush/close. Preserve other I/O errors; no automatic deletion or quota changes.

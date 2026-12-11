@@ -3723,3 +3723,22 @@ html[data-theme="dark"] #v2320Preview{background:#201733;color:#fff;}
   #mediaHub .v17-hub-assets{grid-template-columns:minmax(0,1fr)!important;}
   #mediaHub .v17-asset-actions{grid-template-columns:repeat(2,minmax(0,1fr));}
 }
+
+/* V23.84: touch-friendly camera setup and recording review, outside the live viewfinder. */
+@media(max-width:600px){
+  #v197CameraStudio :is(.v197-cam-head>div,#v2154DeviceHome,.v197-device-details,.v197-cam-controls-grid,.v197-cam-controls-grid label,.v197-cam-result-info){min-width:0;max-width:100%;overflow-wrap:anywhere;}
+  #v197CameraStudio .v197-device-details summary{box-sizing:border-box;min-height:44px;overflow-wrap:anywhere;}
+  #v197CameraStudio .v197-cam-controls-grid{grid-template-columns:minmax(0,1fr);padding:8px;}
+  #v197CameraStudio .v197-cam-controls-grid select{box-sizing:border-box;min-width:0;max-width:100%;font-size:16px;}
+  #v197CameraStudio .v197-cam-actions{grid-template-columns:repeat(2,minmax(0,1fr));}
+  #v197CameraStudio :is(.v197-cam-actions,.v197-review-actions,.v197-cam-result-actions) button{min-width:0;white-space:normal;overflow-wrap:anywhere;min-height:44px;}
+  #v197CameraStudio .v197-native-fallback{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}
+  #v197CameraStudio .v197-native-fallback>span{grid-column:1/-1;overflow-wrap:anywhere;}
+  #v197CameraStudio .v197-native-btn{box-sizing:border-box;min-width:0;min-height:44px;justify-content:center;text-align:center;overflow-wrap:anywhere;}
+  #v197CameraStudio .v197-review{min-width:0;box-sizing:border-box;}
+  #v197CameraStudio .v197-review-actions,#v197CameraStudio .v197-cam-result-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;}
+  #v197CameraStudio.v2151-live .v197-native-fallback{display:none;}
+}
+@media(max-width:360px){
+  #v197CameraStudio :is(.v197-cam-actions,.v197-native-fallback,.v197-review-actions,.v197-cam-result-actions){grid-template-columns:minmax(0,1fr);}
+}

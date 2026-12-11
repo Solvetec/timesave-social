@@ -282,3 +282,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ### V23.83
 - Regression covers ENOSPC, EDQUOT and unrelated EIO during staging open/write/close. Real disk exhaustion and Render storage monitoring remain pending.
+
+## V23.84 – Mobile camera
+- Verify camera setup, native capture and review controls at 320–600px on Android/iOS; test actual camera permissions and recording separately.
