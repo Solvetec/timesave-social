@@ -652,6 +652,7 @@
   const en = () => window.tsLanguage?.get() === 'en';
   const tr = (de, english) => en() ? english : de;
   const locale = () => en() ? 'en-GB' : 'de-DE';
+  const publicationMessage = value => window.tsLanguage?.media(value) ?? value;
   const byId = (id) => document.getElementById(id);
   const escHtml = (v) =>
     typeof esc === 'function'
@@ -765,6 +766,7 @@
           j.original_name,
           j.caption,
           j.result,
+          publicationMessage(j.result),
           j.platform,
           getProviders()[j.platform]?.name,
           j.published_at ? new Date(j.published_at).toLocaleDateString('de-DE') : '',
@@ -845,7 +847,7 @@
                     ? 'value="' + Math.min(99, Number(pp.progress) || 0) + '"'
                     : ''
                 } style="width:100%;height:7px;accent-color:#7c3aed;"></progress><small>${escHtml(
-                  pp?.message || tr('Wird verarbeitet …', 'Processing…')
+                  publicationMessage(pp?.message) || tr('Wird verarbeitet …', 'Processing…')
                 )}</small></div>`
               : '';
 
@@ -858,7 +860,7 @@
             : '';
 
           const detailParts = [];
-          if (j.result) detailParts.push(`<div class="v192-job-result"><strong>${tr('Ergebnis', 'Result')}</strong><span>${escHtml(j.result)}</span></div>`);
+          if (j.result) detailParts.push(`<div class="v192-job-result"><strong>${tr('Ergebnis', 'Result')}</strong><span>${escHtml(publicationMessage(j.result))}</span></div>`);
           if (j.caption) detailParts.push(`<div><strong>${tr('Beitragstext', 'Caption')}</strong><span>${escHtml(j.caption)}</span></div>`);
           const extraHtml = detailParts.length
             ? `<details class="ts-archive-details"><summary>${tr('Details &amp; Beitragstext', 'Details &amp; caption')}</summary><div class="v192-job-extra">${detailParts.join('')}</div></details>`

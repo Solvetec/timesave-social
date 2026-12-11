@@ -132,3 +132,24 @@ test('weekly calendar groups jobs once and orders mixed timezone offsets by inst
  assert.equal(vm.runInContext('compareDue(jobs[1],jobs[0])',c),1);
  assert.equal(vm.runInContext('compareDue(jobs[3],jobs[3])',c),0);
 });
+
+test('publication feedback localizes known results without mutating job data',()=>{
+ const code=fs.readFileSync('static/planning-tools.js','utf8');
+ const catalog=JSON.parse(fs.readFileSync('static/media-language.js','utf8').split(/=(.*)/s)[1].trim().replace(/;$/,''));
+ let lang='en';const job={result:'Veröffentlichungsstatus unklar; Zielplattform vor erneutem Versuch prüfen.',caption:'Veröffentlichung wird vorbereitet …'};
+ const c=vm.createContext({window:{tsLanguage:{media:v=>lang==='en'&&Object.hasOwn(catalog,v)?catalog[v]:v}},job});
+ const start=code.indexOf('  const publicationMessage =');assert.ok(start>=0);
+ vm.runInContext(code.slice(start,code.indexOf('\n',start)),c);
+ const before=JSON.stringify(job);
+ assert.equal(vm.runInContext('publicationMessage(job.result)',c),'Publication status uncertain; check the destination platform before retrying.');
+ assert.equal(vm.runInContext('publicationMessage("Vor dem Versand unterbrochen; automatisch wieder eingeplant.")',c),'Interrupted before sending; automatically rescheduled.');
+ assert.equal(vm.runInContext('publicationMessage("Telegram: Upload läuft, Bestätigung steht aus …")',c),'Telegram: uploading, awaiting confirmation …');
+ assert.equal(vm.runInContext('publicationMessage("Provider detail <unknown>")',c),'Provider detail <unknown>');
+ assert.equal(vm.runInContext('publicationMessage(undefined)',c),undefined);
+ lang='de';assert.equal(vm.runInContext('publicationMessage(job.result)',c),job.result);
+ assert.equal(JSON.stringify(job),before);
+ assert.ok(code.includes('escHtml(publicationMessage(j.result))'));
+ assert.ok(code.includes('publicationMessage(pp?.message)'));
+ assert.ok(code.includes('escHtml(j.caption)'));
+ assert.ok(code.includes('publicationMessage(j.result),'));
+});

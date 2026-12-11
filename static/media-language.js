@@ -1101,5 +1101,13 @@ window.tsMediaLanguage = {
   "Neues MP4 im Fundus gespeichert. Original unverändert.": "New MP4 saved to your media library. Original unchanged.",
   "Videovorschau nicht erreichbar. Bitte Medium erneut auswählen.": "Video preview unavailable. Select the media again.",
   "Video gestaltet und als neues MP4 gespeichert. Original unverändert.": "Video edited and saved as a new MP4. Original unchanged.",
-  "MP4-Video erstellt; es ist ein Video-Beitrag, keine Story.": "MP4 created; this is a video post, not a story."
+  "MP4-Video erstellt; es ist ein Video-Beitrag, keine Story.": "MP4 created; this is a video post, not a story.",
+  "Vor dem Versand unterbrochen; automatisch wieder eingeplant.": "Interrupted before sending; automatically rescheduled.",
+  "Veröffentlichungsstatus unklar; Zielplattform vor erneutem Versuch prüfen.": "Publication status uncertain; check the destination platform before retrying.",
+  "Veröffentlichung wird vorbereitet …": "Preparing publication …",
+  "Telegram: Kontozugriff wird geprüft …": "Telegram: checking account access …",
+  "Telegram: Upload läuft, Bestätigung steht aus …": "Telegram: uploading, awaiting confirmation …",
+  "Telegram: Nach 3 sicheren Wiederholungen weiterhin nicht erreichbar. Bitte Verbindung prüfen.": "Telegram: still unreachable after 3 safe retries. Check the connection.",
+  "Konto während Versand/Verarbeitung getrennt. Direkt beim Anbieter prüfen, ob der Beitrag bereits veröffentlicht wurde.": "Account disconnected during sending or processing. Check directly with the provider whether the post has already been published.",
+  "Facebook Status-ID oder Konto fehlt; bitte vor Wiederholung direkt bei Facebook prüfen.": "Facebook status ID or account missing; check directly on Facebook before retrying."
 };

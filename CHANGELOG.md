@@ -1,3 +1,7 @@
+## V23.86 – Publication feedback localization
+
+- Localize known dispatch recovery, account disconnect and publication progress messages in the archive; search both original and displayed results. Preserve captions, raw job data and unknown provider messages.
+
 ## V23.85 – Scoped dispatch recovery
 
 - Recover the current dispatch claim after unexpected local processing or status-write errors: unsent jobs return to schedule; sent jobs require review. Never alter another active claim or replay an uncertain upload. If the database remains unavailable, startup recovery remains necessary.
