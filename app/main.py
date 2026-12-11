@@ -927,6 +927,9 @@ def tiktok_response(response):
     if response.status_code == 429 and code == 'rate_limit_exceeded':
         raise SafePublicationRetry('TikTok API-Limit erreicht; Anfrage abgelehnt.')
     if response.status_code>=400 or code not in ('ok', '', None):
+        if str(code) == 'url_ownership_unverified':
+            host = urlsplit(media_base()).hostname or 'nicht konfiguriert'
+            raise RuntimeError(f'MANUAL: TikTok HTTP 403 (url_ownership_unverified). Medienhost: {host}. Domain oder Medienpräfix in der tatsächlich verwendeten TikTok-App (Sandbox/Production) verifizieren; erneutes Senden allein hilft nicht.')
         if str(code) == 'app_version_check_failed':
             raise RuntimeError('MANUAL: TikTok meldet eine veraltete App-Version oder blockiert den Foto-Direct-Post vor dem App-Audit (app_version_check_failed). Bitte TikTok-App auf dem Smartphone aktualisieren oder ein MP4-Video bzw. den Entwurf-Modus (TikTok-Inbox) verwenden.')
         label=err.get('message') or code or 'Anfrage abgelehnt'
@@ -1732,7 +1735,7 @@ def instagram_api_error(response, phase: str) -> RuntimeError:
 
 
 def instagram_require_ok(response, phase: str):
-    if phase in ('Container erstellen', 'Videoverarbeitung', 'Token erneuern') and (response.status_code == 429 or response.status_code >= 500):
+    if phase in ('Container erstellen', 'Alternativer Video-Container', 'Videoverarbeitung', 'Token erneuern') and (response.status_code == 429 or response.status_code >= 500):
         raise SafePublicationRetry('Instagram: Vorübergehender API-Fehler vor Veröffentlichung (HTTP %s).' % response.status_code)
     if response.status_code >= 400:
         raise instagram_api_error(response,phase)
@@ -1792,7 +1795,7 @@ async def instagram_upload_file(client: httpx.AsyncClient, token: str, uri: str,
     except (httpx.HTTPError, OSError) as exc:
         raise RuntimeError('Instagram: Direkter Videoupload zu Meta fehlgeschlagen ('+
                            type(exc).__name__+'). Bitte Verbindung prüfen.') from None
-    if response.status_code == 429 or response.status_code >= 500:
+    if response.status_code == 429:
         raise SafePublicationRetry('Instagram: Videoübertragung vor Veröffentlichung vorübergehend abgelehnt.')
     if response.status_code >= 400:
         raise InstagramTransferRejected(response)
@@ -2030,31 +2033,31 @@ async def _prepare_instagram(job, media, acc):
             try:
                 await instagram_upload_file(client,token,upload_uri,MEDIA / media['filename'])
             except InstagramTransferRejected as upload_error:
-                # Do not blindly retry ambiguous requests. Only an explicitly
-                # rejected 4xx upload may switch to a *new* container, and only
-                # if the existing cloud media storage is configured.
-                if upload_error.status_code != 400 or not media_cloud_enabled():
-                    raise RuntimeError(str(upload_error)+
-                        ' Der Mediencontainer wurde erstellt, aber Meta hat die Binärdatei abgelehnt. '
-                        'Prüfe MP4/H.264/AAC; falls vorhanden, kann '
-                        'der vorhandene Google-Cloud-Speicher als alternativer Übertragungsweg genutzt werden.') from None
-                try:
-                    video_url=await asyncio.to_thread(gcs_signed_video_url,media)
-                    fallback_data={'media_type':data['media_type'],'video_url':video_url}
-                    if job['format']!='story':
-                        fallback_data['caption']=job['caption'] or ''
-                    fallback=instagram_require_ok(await client.post(f'{endpoint}/{ig_id}/media',
-                        headers={'Authorization':'Bearer '+token},data=fallback_data),
-                        'Alternativer Video-Container')
-                    if not fallback.get('id'):
-                        raise RuntimeError('Kein alternativer Mediencontainer zurückgegeben.')
-                    mid=fallback['id']
-                    # Signed URL is sent only to Meta, never to app responses/logs.
-                except Exception as fallback_exc:
-                    raise RuntimeError(str(upload_error)+' Alternative Übertragung über '
-                        'den eingerichteten Cloudspeicher ebenfalls fehlgeschlagen '
-                        '('+type(fallback_exc).__name__+'). Keine automatische '
-                        'Wiederholung eingeplant; bitte Fehler prüfen.') from None
+                # No media_publish has been called. A new container is safe;
+                # never publish the abandoned original container.
+                if upload_error.status_code != 400 and upload_error.status_code < 500:
+                    raise
+                if media_cloud_enabled() and not CLOUD_MODE:
+                    video_url = await asyncio.to_thread(gcs_signed_video_url, media)
+                else:
+                    if not media_base().startswith('https://'):
+                        if upload_error.status_code >= 500:
+                            raise SafePublicationRetry(str(upload_error)) from None
+                        raise
+                    video_url = secure_media_url(media['id'], minutes=360)
+                # Verify actual reachability before asking Meta to fetch it.
+                check = await client.head(video_url)
+                if check.status_code != 200 or not check.headers.get('content-type','').startswith('video/mp4') or check.headers.get('content-length') != str(video_path.stat().st_size):
+                    raise SafePublicationRetry('Instagram: Alternative MP4-Adresse vor Veröffentlichung nicht vollständig erreichbar.')
+                fallback_data={'media_type':data['media_type'],'video_url':video_url}
+                if job['format']!='story':
+                    fallback_data['caption']=job['caption'] or ''
+                fallback=instagram_require_ok(await client.post(f'{endpoint}/{ig_id}/media',
+                    headers={'Authorization':'Bearer '+token},data=fallback_data),
+                    'Alternativer Video-Container')
+                if not fallback.get('id'):
+                    raise SafePublicationRetry('Instagram: Alternativer Mediencontainer fehlt.')
+                mid=fallback['id']
         # The container may take several minutes to process. Do not publish early.
         for poll_idx in range(33):
             q = instagram_require_ok(await client.get(f'{endpoint}/{mid}',headers={'Authorization':'Bearer '+token},
@@ -3337,7 +3340,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.09',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.10',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -6624,11 +6627,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.09'
+        subtitle = 'BY SOLVETEC · V23.10'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.09',
+        'version': '23.10',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7435,11 +7438,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.09">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.10">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.09" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.10" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 

@@ -50,3 +50,7 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - TikTok: frische Medien-URLs, HEAD-Prüfung ohne Redirect, Token-Erneuerung aus aktuellem DB-Stand. Begrenzte Wiederholungen nur bei sicherem Fehler vor Veröffentlichung oder explizit fehlgeschlagenem Direct Post (interner Fehler, Pull-Fehler nur nach Erreichbarkeitsprüfung).
 - Instagram: Wiederholung von temporären Fehlern vor `media_publish`; bei unklarer finaler Antwort keine automatische Neuveröffentlichung.
 - Langzeittest mit realem Server (24/7, persistente Medien und Datenbank, stabiler Verschlüsselungsschlüssel) über 24 Stunden, 7 und 30 Tage bleibt erforderlich. Free-Render ist dafür ungeeignet.
+
+### V23.10 Transferprüfung
+- TikTok: URL Properties in der tatsächlich verwendeten App/Umgebung kontrollieren; Domain muss den effektiven Medienhost abdecken. Ein lokaler Präfix-Eintrag beweist keine externe Verifizierung.
+- Instagram: Binärfehler und HTTPS-Fallback mit echten Reels/Stories testen; nur den fertigen Container veröffentlichen. Kein Wiederholen eines unklaren media_publish.

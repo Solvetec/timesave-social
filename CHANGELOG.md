@@ -1261,3 +1261,8 @@ Zentrale Anbieterinformationen, Impressum und Links, Anbieterfooter für System-
 
 ## V23.09 – Langzeitplanung Instagram / TikTok
 Persistente begrenzte Retry-Termine (1, 5, 15, 60, 120 Minuten), keine Wiederholung unklarer finaler Veröffentlichungen. TikTok-Token aus aktuellem Datenbankstand mit prozesslokaler Sperre erneuern, regelmäßige Tokenpflege; Medien-HEAD-Prüfung vor TikTok-Init. Fehlende Originale bei Planung zurückweisen. Kein Wechsel des Render-Tarifs, keine Tarifberechnungsänderung. Offene Fehler aus Altversionen nicht automatisch erneut senden.
+
+## V23.10 – Instagram-Transfer und TikTok-Domain-Diagnose
+- Instagram: Bei abgelehnter Binärübertragung (HTTP 400/5xx) neuer Video-Container mit frisch signierter HTTPS-Adresse; HEAD prüft Typ und Größe. Kein Publish des verlassenen Containers.
+- TikTok: HTTP 403 url_ownership_unverified als manueller Konfigurationsfehler mit tatsächlichem Medienhost. Keine blinden Wiederholungen und kein Wechsel zu FILE_UPLOAD für Servermedien.
+- Live-API-Tests und persistenter 30-Tage-Betrieb weiterhin erforderlich.
