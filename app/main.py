@@ -3123,6 +3123,36 @@ async def _scheduler_lane(name, operation, *, wake=None, interval=12):
                 pass
 
 
+from app.planning_monitor import PlanningMonitor
+_planning_monitor = PlanningMonitor()
+
+
+def _planning_file_ready(filename):
+    try:
+        path = MEDIA / filename
+        return path.is_file() and path.stat().st_size > 0 and os.access(path, os.R_OK)
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+async def _planning_background_cycle():
+    if MIGRATION_ACTIVE:
+        return
+    _scheduler_observe('planning_preflight', 'running')
+    try:
+        # One bounded batch per tick. No provider requests or job writes.
+        await asyncio.to_thread(_planning_monitor.scan, dbconn, _planning_file_ready,
+                                _parse_utc, _tiktok_video_media_prefix, now)
+    except asyncio.CancelledError:
+        _scheduler_observe('planning_preflight', 'interrupted')
+        raise
+    except Exception as exc:
+        _scheduler_observe('planning_preflight', 'error', error=exc)
+        raise
+    else:
+        _scheduler_observe('planning_preflight', 'completed')
+
+
 async def scheduler_loop():
     maintenance_next = {}
     publication_recovery = {}
@@ -3141,6 +3171,7 @@ async def scheduler_loop():
         _scheduler_lane('facebook_confirmation_cycle', lambda: _scheduler_publication_cycle(
             facebook_recovery, (('poll_facebook_video_pending', poll_facebook_video_pending),))),
         _scheduler_lane('maintenance_cycle', maintenance),
+        _scheduler_lane('planning_preflight_cycle', _planning_background_cycle, interval=60),
     ]
     tasks = [asyncio.create_task(lane) for lane in lanes]
     try:
@@ -3367,7 +3398,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.16',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.17',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -6444,13 +6475,7 @@ def list_jobs(user: dict = Depends(current_user)):
     # the display-only waiting flags and copying the in-memory progress data.
     from app.planning_checks import planning_warnings
     from functools import lru_cache
-    @lru_cache(maxsize=4096)
-    def file_ready(filename):
-        try:
-            path = MEDIA / filename
-            return path.is_file() and path.stat().st_size > 0 and os.access(path, os.R_OK)
-        except (OSError, ValueError):
-            return False
+    file_ready = lru_cache(maxsize=4096)(_planning_file_ready)
     prefix_ok = True
     if any(j['status']=='scheduled' and j['platform']=='tiktok' for j in items):
         try:
@@ -6607,6 +6632,7 @@ def api_cloud_runtime(user: dict = Depends(current_user)):
     result = cloud_runtime_status(owner_id=None if is_owner else user['id'])
     if is_owner:
         result['scheduler_diagnostics'] = scheduler_diagnostics()
+        result['planning_preflight'] = _planning_monitor.snapshot()
         result['resource_diagnostics'] = runtime_metrics_snapshot()
         result['capacity_diagnostics'] = _capacity_monitor.summary()
         try:
@@ -6673,11 +6699,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.16'
+        subtitle = 'BY SOLVETEC · V23.17'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.16',
+        'version': '23.17',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7484,11 +7510,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.16">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.17">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.16" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.17" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 

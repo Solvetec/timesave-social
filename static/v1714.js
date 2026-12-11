@@ -45,7 +45,7 @@ async function v1714CloudRefresh() {
       const labels = {
         poll_tiktok_pending: 'TikTok-Prüfung', poll_facebook_video_pending: 'Facebook-Prüfung', process_due: 'Beitragsplanung',
         refresh_meta: 'Meta-Tokenpflege', refresh_instagram: 'Instagram-Tokenpflege', refresh_threads: 'Threads-Tokenpflege',
-        cleanup_sessions: 'Sitzungsbereinigung', cleanup_files: 'Dateibereinigung', cleanup_studio_history: 'Studio-Verlauf',
+        planning_preflight: 'Planungs-Vorabprüfung', refresh_tiktok: 'TikTok-Tokenpflege', cleanup_sessions: 'Sitzungsbereinigung', cleanup_files: 'Dateibereinigung', cleanup_studio_history: 'Studio-Verlauf',
         publication_cycle: 'Veröffentlichungsdienst (übergeordnet)', maintenance_cycle: 'Wartungsdienst (übergeordnet)'
       };
       const states = {running: 'Läuft', completed: 'Abgeschlossen', error: 'Fehler', interrupted: 'Unterbrochen'};
@@ -66,6 +66,8 @@ async function v1714CloudRefresh() {
         }
         statusBox.innerHTML += `<br>${esc(label)}: ${esc(line)}`;
       }
+      const preflight = rt.planning_preflight;
+      statusBox.innerHTML += preflight ? `<br><strong>Letzte vollständige Planungsprüfung:</strong> ${esc(stamp(preflight.completed_at))} · ${esc(preflight.checked)} geprüft · ${esc(preflight.warned)} mit Warnungen<br><small>Lokale Prüfung seit Prozessstart, keine Bestätigung der Plattformen. Details unter Planung &amp; Archiv.</small>` : '<br><small>Planungsprüfung: Noch kein vollständiger Durchlauf seit Prozessstart.</small>';
       const recent = Array.isArray(diag.recent_errors) ? diag.recent_errors : [];
       statusBox.innerHTML += `<details><summary>Fehlerverlauf (${esc(recent.length)}/${esc(diag.error_history_limit ?? 30)})</summary><small>Nur Fehler der Hintergrunddienste seit Prozessstart; keine Kundendaten. Ein abgeschlossener Durchlauf bestätigt keine einzelne Veröffentlichung.</small>` +
         (recent.length ? recent.map(item => `<br>${esc(stamp(item.at))} · ${esc(labels[item.operation] || 'Unbekannter Dienst')} · ${esc(categories[item.category] || 'Unbekannt')}`).join('') : '<br>Keine protokollierten Durchlauffehler.') + '</details>';

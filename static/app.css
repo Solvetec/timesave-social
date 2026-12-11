@@ -3619,5 +3619,5 @@ html[data-theme="dark"] #storykit .v175-daybtn.selected{border-color:#d4b8ff!imp
 #v178DesktopActions button:first-child{min-height:44px;background:var(--ts-accent,#7951bb);color:white}
 #v178Dialog button{white-space:normal;overflow-wrap:anywhere;min-height:44px}
 
-/* V23.16: original brand artwork must always fit without clipping. */
+/* V23.17: original brand artwork must always fit without clipping. */
 img.ts-official-logo { object-fit:contain!important; object-position:center; aspect-ratio:1; border-radius:6px!important; flex-shrink:0; clip-path:none!important; }

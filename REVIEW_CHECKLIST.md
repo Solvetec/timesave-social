@@ -72,3 +72,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - V23.14: WhatsApp-Status bleibt manuell; Desktop-Dateiübergabe und optionaler privater, zeitlich begrenzter QR-Link. Keine inoffizielle WhatsApp-Automation.
 
 - V23.15: Mobil und Desktop getrennte Freigabemenüs; Status weiterhin manuell bestätigen. Echte Geräte vor Einreichung testen.
+
+### V23.17 – Hintergrundprüfung
+- Lokale Prüfung geplanter Aufträge mit kundengebundenen Medien- und Kontoabfragen. Keine Provider-Aufrufe, keine automatische Veröffentlichung oder Änderung der Zustimmung. Vollständigen Durchlauf und Warnzahl in Betreiberdiagnose prüfen; Live-Tests und dauerhafte Benachrichtigungen noch offen.

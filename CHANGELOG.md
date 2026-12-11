@@ -1,3 +1,6 @@
+## V23.17 – Automatische Planungsprüfung
+- Separater Hintergrunddienst prüft alle geplanten Aufträge in Gruppen von 100 pro Minute, auch bei pausierter Veröffentlichung. Nur lokale Prüfungen, keine Änderungen an Aufträgen. Betreiberübersicht zeigt aggregiertes Ergebnis des letzten vollständigen Durchlaufs seit Prozessstart. Keine dauerhafte Warnhistorie oder Push-Nachrichten.
+
 ## V23.16 – Vollständiges Markenlogo
 - Originalmotiv unverändert mit zusätzlichem Sicherheitsrand in allen App-Icons; separates Maskable-Icon für Systemmasken. Logo-Darstellung ohne Zuschnitt auf Website, Login, App und Installationshinweis. Manifest- und Cache-Versionen vereinheitlicht. Keine Änderungen an Uploads, Tarifen oder Datenbank.
 
