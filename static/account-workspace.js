@@ -1600,11 +1600,11 @@ async function v2220DeletionCheck(uid) {
 }
 
 async function v2225ReviewAccess(uid,revoke) {
-  if(v18CurrentUser?.id !== 'owner' || !confirm(revoke ? 'Prüfzugang widerrufen?' : 'Dieses separate Benutzerkonto für 14 Tage kostenlos zur Plattformprüfung freischalten?')) return;
+  if(v18CurrentUser?.id !== 'owner' || !confirm(ts2343Text(revoke ? 'Prüfzugang widerrufen?' : 'Dieses separate Benutzerkonto für 14 Tage kostenlos zur Plattformprüfung freischalten?'))) return;
   try {
     const path='/api/admin/users/'+encodeURIComponent(uid)+'/review-access';
     if(revoke) await api(path,{method:'DELETE'}); else await json(path,{days:14});
-    await v18LoadUsers(); toast(revoke?'Prüfzugang widerrufen.':'Prüfzugang aktiviert.');
+    await v18LoadUsers(); toast(ts2343Text(revoke?'Prüfzugang widerrufen.':'Prüfzugang aktiviert.'));
   } catch(e) { toast(e.message,true); }
 }
 

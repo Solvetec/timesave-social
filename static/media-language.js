@@ -1073,5 +1073,19 @@ window.tsMediaLanguage = {
   "Produktivspeicher:": "Production storage:",
   "Entwürfe:": "Drafts:",
   "Aufträge:": "Jobs:",
-  "Fehlende Dateien:": "Missing files:"
+  "Fehlende Dateien:": "Missing files:",
+  "Die Anmeldung hat sich geändert. Bitte erneut versuchen.": "Your session has changed. Please try again.",
+  "Verbindung oder Antwort unterbrochen. Der Vorgang könnte bereits ausgeführt worden sein. Bitte Status prüfen, bevor du ihn wiederholst.": "The connection or response was interrupted. The operation may already have completed. Check its status before trying again.",
+  "Keine Internetverbindung. Bitte erneut versuchen, sobald du online bist.": "No internet connection. Try again when you are online.",
+  "Serverantwort nicht verfügbar. Bitte erneut versuchen.": "Server response unavailable. Please try again.",
+  "Serverantwort unterbrochen. Bitte zuerst den Status prüfen, bevor du den Vorgang wiederholst.": "Server response interrupted. Check the status before repeating the operation.",
+  "Internetverbindung unterbrochen. Laufende Vorgänge bitte nach der Verbindung prüfen.": "Internet connection lost. Check ongoing operations once reconnected.",
+  "Internetverbindung wieder verfügbar. Bitte bei Bedarf aktualisieren.": "Internet connection restored. Refresh if needed.",
+  "Prüfzugang widerrufen?": "Revoke reviewer access?",
+  "Dieses separate Benutzerkonto für 14 Tage kostenlos zur Plattformprüfung freischalten?": "Grant this separate user account free reviewer access for 14 days?",
+  "Prüfzugang widerrufen.": "Reviewer access revoked.",
+  "Prüfzugang aktiviert.": "Reviewer access activated.",
+  "Nur aktive reguläre Benutzerkonten sind zulässig.": "Only active regular user accounts are eligible.",
+  "Für Konten mit Löschanfrage nicht verfügbar.": "Unavailable for accounts with a deletion request.",
+  "Kundenverwaltung ist dem Inhaber vorbehalten.": "Customer management is restricted to the owner."
 };

@@ -48,7 +48,7 @@
   const link=document.querySelector('#loginScreen a[href="/"],#loginScreen a[href="/?lang=en"]'); if(link)link.href=language==='en'?'/?lang=en':'/';
  }
  function setLanguage(next){if(!['de','en'].includes(next))return;language=next;try{localStorage.setItem('timesave_language',next);const url=new URL(location.href);if(url.searchParams.has('lang')){url.searchParams.set('lang',next);history.replaceState(history.state,'',url);}}catch{}apply();document.dispatchEvent(new Event('ts-language-change'));}
- window.tsLanguage={get:()=>language,t:value=>translate(value,language),media:value=>language==="en"?(mediaPairs[value]||value):value,set:setLanguage};
+ window.tsLanguage={get:()=>language,t:value=>translate(value,language),media:value=>language==="en"&&Object.hasOwn(mediaPairs,value)?mediaPairs[value]:value,set:setLanguage};
  for(const select of document.querySelectorAll('[data-ts-language]'))select.addEventListener('change',()=>setLanguage(select.value));
  apply();
  document.dispatchEvent(new Event('ts-language-change'));

@@ -1,3 +1,7 @@
+## V23.66 – Connection and reviewer messages
+
+- Localize known API errors, connectivity warnings and reviewer access confirmations. Preserve unknown server messages and request/retry behavior.
+
 ## V23.65 – Accessible planning and review dialogs
 
 - Name native dialogs with their headings; label the planning editor close control in both languages. Bound planning and review dialogs to the visible viewport and enlarge mobile close targets. Full local browser navigation remains blocked by environment policy.

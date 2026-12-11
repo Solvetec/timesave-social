@@ -237,3 +237,5 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - V23.64: Verify storage counts and missing-file warnings on Render; local test covers regular, empty, missing, directory and symlink entries. Live resource measurements pending.
 
 - V23.65: verify planning and review dialog names, close controls, internal scrolling at 320px and desktop; full authenticated browser test remains open.
+
+- V23.66: verify English connection loss/recovery, uncertain write outcomes and reviewer grant/revoke messages in live browser; unknown provider errors remain unchanged.

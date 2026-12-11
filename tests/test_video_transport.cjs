@@ -18,3 +18,22 @@ test('metadata restores usable slider',()=>{const f=fixture();f.vid.handlers.err
 
 test("interrupted scrub commits latest target",()=>{const f=fixture();f.run("v177SliderTarget=67; v177FinishScrub()");assert.equal(f.vid.currentTime,67);});
 test("invalid source cannot enqueue slider input",()=>{const f=fixture();f.$("v9VideoSource").value="other";f.$("v177Scrubber").handlers.input();assert.equal(f.run("v177SliderTarget"),null);});
+
+// Run the actual shared API transport and localization catalog, without a network.
+test('API errors are localized without changing unknown messages or retrying writes',async()=>{
+ const html=fs.readFileSync('static/index.html','utf8');
+ const api=html.slice(html.indexOf('function tsApiMessage('),html.indexOf('const json=(url,obj'));
+ const handlers={},notices=[];let lang='en',calls=0,response;
+ const ctx=vm.createContext({auth:'A',navigator:{onLine:true},window:{addEventListener:(n,f)=>handlers[n]=f},toast:(...args)=>notices.push(args),fetch:async()=>{calls++;return response;}});
+ vm.runInContext(fs.readFileSync('static/media-language.js','utf8'),ctx);
+ ctx.window.tsLanguage={get:()=>lang,media:v=>lang==='en'&&Object.hasOwn(ctx.window.tsMediaLanguage,v)?ctx.window.tsMediaLanguage[v]:v};
+ vm.runInContext(api,ctx);
+ response={ok:false,status:400,json:async()=>({detail:'Nur aktive reguläre Benutzerkonten sind zulässig.'})};
+ await assert.rejects(vm.runInContext("api('/api/admin/users/A/review-access',{method:'POST'})",ctx),{message:'Only active regular user accounts are eligible.'});
+ lang='de';await assert.rejects(vm.runInContext("api('/api/admin/users/A/review-access',{method:'POST'})",ctx),{message:'Nur aktive reguläre Benutzerkonten sind zulässig.'});
+ lang='en';response={ok:false,status:400,json:async()=>({detail:'Provider detail: customer media 123'})};
+ await assert.rejects(vm.runInContext("api('/api/test',{method:'POST'})",ctx),{message:'Provider detail: customer media 123'});
+ response={ok:false,status:503,json:async()=>({})};
+ await assert.rejects(vm.runInContext("api('/api/test',{method:'POST'})",ctx),{message:'Server response interrupted. Check the status before repeating the operation.'});
+ assert.equal(calls,4);handlers.offline();handlers.online();assert.deepEqual(notices,[['Internet connection lost. Check ongoing operations once reconnected.',true],['Internet connection restored. Refresh if needed.']]);
+});
