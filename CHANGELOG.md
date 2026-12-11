@@ -1,3 +1,7 @@
+## V24.02 – Nonblocking platform multipart uploads
+
+- Move Telegram channel and Facebook feed video multipart disk reads and requests to a worker. Retain the publication slot until worker completion on cancellation; preserve retry and confirmation behavior.
+
 ## V24.01 – Google OAuth token integrity
 
 - Validate Google OAuth credentials and expiry before channel discovery or token storage. Preserve existing refresh tokens when omitted; persist valid rotated refresh tokens. Add regression coverage.

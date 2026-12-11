@@ -300,6 +300,14 @@ def _stream_binary_request(method: str, url: str, headers: dict, path: Path,
                               content=_iter_file_slice(path, offset, send_len))
 
 
+def _multipart_file_request(url, path, field, filename, mime, data, headers=None, timeout=300):
+    """Keep synchronous multipart disk reads off the scheduler event loop."""
+    with httpx.Client(timeout=httpx.Timeout(timeout, connect=30), follow_redirects=False) as client:
+        with path.open('rb') as source:
+            return client.post(url, data=data, headers=headers,
+                               files={field: (filename, source, mime)})
+
+
 def _atomic_save_jpeg(image: Image.Image, dest: Path, **save_kwargs) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(prefix='.img_', suffix='.jpg', dir=dest.parent, delete=False) as fh:
@@ -1413,12 +1421,10 @@ async def publish_telegram(job, media, acc):
     # timeout and HTTP 5xx are ambiguous: DO NOT retry (duplicate-post risk).
     for attempt in range(2):
         try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(300,connect=30),follow_redirects=False) as client:
-                with path.open('rb') as source:
-                    response = await client.post(endpoint,
-                        data={'chat_id':acc['external_id'], 'caption':(job['caption'] or '')[:1024],
-                              **({'supports_streaming':'true'} if method=='sendVideo' else {})},
-                        files={field:(name,source,mimetype)})
+            response = await finish_media_worker(
+                _multipart_file_request, endpoint, path, field, name, mimetype,
+                {'chat_id':acc['external_id'], 'caption':(job['caption'] or '')[:1024],
+                 **({'supports_streaming':'true'} if method=='sendVideo' else {})})
         except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
             if attempt == 0:
                 await asyncio.sleep(0.8)
@@ -1641,16 +1647,15 @@ async def publish_facebook_video(job, media, acc):
     video_format = job['format']
     if video_format in {'post','video'}:
         # Feed video: official Page video edge on graph-video.
-        async with httpx.AsyncClient(timeout=300) as client:
-            with path.open('rb') as file:
-                response = await client.post(f'https://graph-video.facebook.com/v26.0/{page}/videos',
-                    headers={'Authorization':'Bearer '+token},
-                    data={'description':job['caption'] or '', 'published':'true'},
-                    files={'source':(media['original_name'],file,'video/mp4')})
-            obj = require_ok(response)
-            if not obj.get('id'):
-                raise RuntimeError('Facebook hat keine Video-ID geliefert; vor Wiederholung bei Facebook prüfen.')
-            return {'status':'awaiting_confirmation','publish_id':str(obj['id']),'message':'Facebook-Videoupload angenommen. Meta verarbeitet das Video noch.'}
+        response = await finish_media_worker(
+            _multipart_file_request, f'https://graph-video.facebook.com/v26.0/{page}/videos',
+            path, 'source', media['original_name'], 'video/mp4',
+            {'description':job['caption'] or '', 'published':'true'},
+            {'Authorization':'Bearer '+token})
+        obj = require_ok(response)
+        if not obj.get('id'):
+            raise RuntimeError('Facebook hat keine Video-ID geliefert; vor Wiederholung bei Facebook prüfen.')
+        return {'status':'awaiting_confirmation','publish_id':str(obj['id']),'message':'Facebook-Videoupload angenommen. Meta verarbeitet das Video noch.'}
     if video_format not in {'story','reel'}:
         raise RuntimeError('MANUAL: Dieses Facebook-Videoformat ist nicht verfügbar.')
     endpoint = 'video_stories' if video_format=='story' else 'video_reels'
@@ -3558,7 +3563,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V24.01',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V24.02',lifespan=lifespan)
 
 
 @app.exception_handler(RequestValidationError)
@@ -6962,11 +6967,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V24.01'
+        subtitle = 'BY SOLVETEC · V24.02'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '24.01',
+        'version': '24.02',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7906,11 +7911,11 @@ def _legal_shell(title: str, body_html: str, lang: str = "de") -> HTMLResponse:
     links = ' · '.join(f'<a href="{path}{suffix}">{label}</a>' for path, label in zip(paths, labels[1:]))
     return HTMLResponse(
         f'''<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=24.01">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=24.02">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=24.01" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=24.02" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
     )
 
 

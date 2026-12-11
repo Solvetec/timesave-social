@@ -330,3 +330,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ### V24.01 Google OAuth
 - Local regression: malformed credentials do not overwrite stored tokens; refresh rotation and omission handled. Live Google consent and refresh remain to be verified.
+
+### V24.02 – Multipart publishing
+- Local mock-transport regression checks worker thread, multipart bytes, fields and confirmation for Telegram channel and Facebook feed video. Live platform and resource measurements pending.

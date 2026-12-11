@@ -28,6 +28,39 @@ class OAuthSecurityTests(unittest.TestCase):
             raw = m._create_user_session(db,self.uid)
         self.user = m.current_user(None,'Bearer '+raw)
 
+    def test_platform_multipart_worker(self):
+        import asyncio, threading
+        from unittest.mock import patch
+        path = m.MEDIA / (self.uid + '.mp4')
+        path.write_bytes(b'local-test-media')
+        main_thread = threading.get_ident()
+        seen = []
+        real_client = m.httpx.Client
+        def respond(request):
+            seen.append((threading.get_ident(), request.url.host, request.read(), request.headers))
+            return m.httpx.Response(200, json={'ok': True, 'result': {'message_id': 7}, 'id': 'fb7'})
+        def client(**kwargs):
+            self.assertFalse(kwargs['follow_redirects'])
+            return real_client(transport=m.httpx.MockTransport(respond), **kwargs)
+        job = {'format':'post', 'caption':'Test caption'}
+        acc = {'access_enc':'test', 'external_id':'123'}
+        media = {'mime':'video/mp4', 'filename':path.name, 'original_name':'test.mp4'}
+        try:
+            with patch.object(m.httpx,'Client',side_effect=client), patch.object(m,'decrypt',return_value='local-token'), patch.object(m,'telegram_ready_video',return_value=path):
+                self.assertIn('#7', asyncio.run(m.publish_telegram(job,media,acc)))
+                self.assertEqual(asyncio.run(m.publish_facebook_video(job,media,acc))['publish_id'],'fb7')
+            self.assertEqual([x[1] for x in seen], ['api.telegram.org','graph-video.facebook.com'])
+            for thread, host, body, headers in seen:
+                self.assertNotEqual(thread, main_thread)
+                self.assertIn(b'local-test-media',body)
+                self.assertIn(b'Test caption',body)
+                self.assertEqual(int(headers['content-length']),len(body))
+            self.assertIn(b'name="video"',seen[0][2])
+            self.assertIn(b'name="source"',seen[1][2])
+            self.assertEqual(seen[1][3]['authorization'],'Bearer local-token')
+        finally:
+            path.unlink(missing_ok=True)
+
     @unittest.skipUnless(m.shutil.which('ffmpeg') and m.shutil.which('ffprobe'), 'FFmpeg required')
     def test_studio_audio_detection_ignores_metadata(self):
         import asyncio, subprocess
