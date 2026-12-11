@@ -737,9 +737,18 @@
     throw last;
   }
 
+  let captureSession = 0;
+  function captureContext() {
+    const session = captureSession, token = typeof auth !== "undefined" ? auth : null;
+    return () => session === captureSession && token === (typeof auth !== "undefined" ? auth : null);
+  }
+
   async function permitCapture(mode) {
+    const current = captureContext();
     const feature = mode === 'video' ? 'camera_video' : 'core';
-    if (await window.tsCheckFeature?.(feature)) return true;
+    const allowed = await window.tsCheckFeature?.(feature);
+    if (!current()) return false;
+    if (allowed) return true;
     notify(mode === 'video' ? 'Direkte Videoaufnahme benötigt ein aktives Abonnement mit Aufnahmeberechtigung.' : 'Kamera benötigt ein aktives Abonnement.', true);
     return false;
   }
@@ -970,14 +979,15 @@
   }
 
   async function uploadCapturedFile(file, kind) {
-    if (!file || !await permitCapture(kind === 'video' ? 'video' : 'photo')) return;
+    const current = captureContext();
+    if (!file || camState.busy || !await permitCapture(kind === 'video' ? 'video' : 'photo') || !current() || camState.busy) return;
     camState.busy = true;
     syncCamUi();
     notify(kind === 'video' ? 'Video wird gespeichert & für Social Media optimiert …' : 'Foto wird in der Mediathek gespeichert …');
     try {
       let res;
       if (typeof v17TransmitMedia === 'function') {
-        res = await v17TransmitMedia(file, (txt) => notify(txt), true, kind === 'video');
+        res = await v17TransmitMedia(file, (txt) => { if(current()) notify(txt); }, true, kind === 'video');
       } else {
         const fd = new FormData();
         fd.append('file', file);
@@ -991,7 +1001,9 @@
         res = await r.json();
         if (!r.ok) throw new Error(res.detail || 'Upload fehlgeschlagen');
       }
+      if (!current()) return;
       if (typeof refresh === 'function') await refresh();
+      if (!current()) return;
       const newId = res && res.id ? res.id : '';
       const newName = (res && res.name) || file.name;
       if (newId && typeof v17State !== 'undefined') {
@@ -1006,13 +1018,12 @@
       if (camState.autoOpenEditor && newId) {
         stopStream();
         syncCamUi();
-        setTimeout(() => openEditorForCaptured(newId, kind), 220);
+        setTimeout(() => { if(current()) openEditorForCaptured(newId, kind); }, 220);
       }
     } catch (err) {
-      notify('Speichern fehlgeschlagen: ' + (err?.message || 'Unbekannter Fehler'), true);
+      if(current()) notify('Speichern fehlgeschlagen: ' + (err?.message || 'Unbekannter Fehler'), true);
     } finally {
-      camState.busy = false;
-      syncCamUi();
+      if(current()) { camState.busy = false; syncCamUi(); }
     }
   }
 
@@ -1192,9 +1203,10 @@
   async function handleNativeCaptureInput(inputEl, kind) {
     const file = inputEl && inputEl.files && inputEl.files[0];
     if (!file || camState.busy || camState.recording || camState.countingDown || camState.pendingFile) return;
-    if (!await permitCapture(kind === 'video' ? 'video' : 'photo')) { inputEl.value=''; return; }
-    reviewCapture(file, kind);
+    const current = captureContext(), generation = camState.generation;
     inputEl.value = '';
+    if (!await permitCapture(kind === 'video' ? 'video' : 'photo') || !current() || generation !== camState.generation || camState.busy || camState.recording || camState.countingDown || camState.opening || camState.pendingFile) return;
+    reviewCapture(file, kind);
   }
 
   function injectDirectAppButtons() {
@@ -1489,7 +1501,10 @@
   }
 
   document.addEventListener('ts-media-session-reset',()=>{
+    captureSession++;
     stopStream();
+    camState.busy=false;
+    for (const id of ['v197NativePhotoInput','v197NativeVideoInput']) { const input=byId(id); if(input)input.value=''; }
     if(byId('v197Review'))clearReview();
     camState.lastCaptured=null;
     const result=byId('v197CamResultBox');if(result)result.hidden=true;

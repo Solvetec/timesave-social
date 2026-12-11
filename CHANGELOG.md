@@ -1,3 +1,7 @@
+## V23.62 – Camera session isolation
+
+- Ignore stale camera permission and native capture results after session reset; guard upload progress, refresh, completion and delayed editor navigation. Release camera busy state on reset.
+
 ## V23.61 – Creative media picker
 
 - Match multiple search terms across normalized file paths, count only media in the current folder subtree, and skip preview jobs aborted before execution. Preserve selections and original filenames.

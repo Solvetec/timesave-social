@@ -229,3 +229,5 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - V23.60: Check English backup confirmations, storage status labels and trim feedback in a live browser. Backup/API behavior unchanged.
 
 - V23.61: Verify media picker multi-term search, folder counts, selection retention and preview cancellation on real devices.
+
+- V23.62: Verify camera upload and native picker during account switches, logout, and delayed editor navigation on real mobile devices. No upload replay or cancellation guarantee for requests already accepted by the server.
