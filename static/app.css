@@ -3657,3 +3657,27 @@ html[data-theme="dark"] #v2320Preview{background:#201733;color:#fff;}
 #v2322CameraProfile{margin:8px 0;font-size:.85rem;line-height:1.4;overflow-wrap:anywhere}
 #v197CameraStudio.v2151-live #v2322CameraProfile{display:none}
 @media (max-width:600px){#v197CameraStudio .v197-device-details select{min-height:44px;font-size:16px;max-width:100%}}
+
+/* V23.23: one workspace, device-specific controls without duplicated forms. */
+#tsWorkspaceActions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0}
+#tsWorkspaceActions[hidden],#tsWorkspaceToggle[hidden],.ts-publish-jumps[hidden]{display:none!important}
+.ts-upload-mobile-copy{display:none}
+.ts-publish-jumps{display:none}
+@media(max-width:860px){
+  #appShell .top{grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:8px}
+  #appShell .top>div:first-child{grid-column:1/-1}
+  #appShell .v182-top-actions #appStatus{justify-self:start;text-align:left;max-width:100%;margin:0}
+  #appShell #tsWorkspaceToggle{width:auto;min-height:44px!important;justify-self:end}
+  #tsWorkspaceActions{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));gap:7px}
+  #tsWorkspaceActions button{min-height:44px!important}
+  #publish .ts-publish-jumps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:8px 0 12px}
+  #publish .ts-publish-jumps button{min-height:44px;padding:7px 4px;font-size:12px;line-height:1.3}
+  #publish :is(#tsPublishMedia,#tsPublishTargets,#v171SendPanel){scroll-margin-top:100px}
+  .ts-upload-mobile-copy{display:inline}.ts-upload-desktop-copy{display:none}
+  #v182Navigation .nav{min-height:48px!important}
+}
+@media(min-width:861px){
+  #appShell .top>div:first-child{min-width:0}
+  #appShell .v182-top-actions{justify-content:flex-end;min-width:0}
+}
+@media(min-width:861px){@container (min-width:1081px){#publish .v17-pub-grid{grid-template-columns:minmax(0,.96fr) minmax(0,1.04fr)}}}

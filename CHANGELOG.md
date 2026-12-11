@@ -1,3 +1,7 @@
+## V23.23 – Responsive Arbeitsoberfläche
+
+- Mobile Kopfzeile mit aufklappbaren Systemaktionen, Desktop zeigt dieselben Bedienelemente direkt. Sprungmarken für Medien, Ziele und Zeitplan, ohne Formularzustand oder Veröffentlichungseinwilligung zu ändern. Mobiler Upload-Hinweis und großzügige Touch-Ziele.
+
 ## V23.22 – Kameraqualität und Bildrate
 
 - 24 oder 30 FPS als Aufnahmeziel, HD/Full HD weiterhin verfügbar. Tatsächliche Kamerabildrate begrenzt die Canvas-Aufnahme, Bitrate wird entsprechend angepasst. Zeitbasierte Frame-Steuerung ohne Aufholbursts. Kompakte Profilanzeige vor Kamerastart und größere mobile Auswahlfelder. Keine Änderung der Veröffentlichungslogik, Importkonvertierung oder Tarifberechnung.

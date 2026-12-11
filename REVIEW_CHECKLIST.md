@@ -91,3 +91,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ### V23.22 – Kamera
 - [ ] HD/Full HD und 24/30 FPS auf realen Mobil- und Desktop-Kameras prüfen, tatsächlich gespeicherte Auflösung, Bildrate und Ton kontrollieren. Kamera-/Mikrofonberechtigung, Abbruch, Abmeldung und ausdrückliche Veröffentlichungseinwilligung demonstrieren. Keine automatische Veröffentlichung durch Kameraaufnahme.
+
+### V23.23 – Responsive Oberfläche
+- [ ] Mobil und Desktop: Medien, Zielauswahl, Sichtbarkeit, Zustimmung und Vorschau vollständig demonstrieren. Sprungmarken ändern keine Eingaben und lösen keine Veröffentlichung aus. Abmelden und Systemaktionen bleiben erreichbar.

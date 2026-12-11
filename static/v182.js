@@ -21,6 +21,41 @@
     if (e.key === 'Escape' && sidebar.classList.contains('v182-menu-open')) setOpen(false, true);
   });
   mediaQuery.addEventListener('change', () => setOpen(false));
+  // One set of actual controls; compact disclosure on narrow screens only.
+  const actions = $('tsWorkspaceActions');
+  const actionToggle = $('tsWorkspaceToggle');
+  const jumps = document.querySelector('.ts-publish-jumps');
+  const syncActions = (open = false) => {
+    if (!actions || !actionToggle) return;
+    const mobile = mediaQuery.matches;
+    actionToggle.hidden = !mobile;
+    actions.hidden = mobile && !open;
+    actionToggle.setAttribute('aria-expanded', String(mobile && open));
+    actionToggle.textContent = mobile && open ? 'Weitere Aktionen ▴' : 'Weitere Aktionen ▾';
+    if (jumps) jumps.hidden = !mobile;
+  };
+  actionToggle?.addEventListener('click', () => syncActions(actions.hidden));
+  mediaQuery.addEventListener('change', () => {
+    const focusInside = actions?.contains(document.activeElement);
+    const toggleFocused = document.activeElement === actionToggle;
+    syncActions();
+    if (mediaQuery.matches && focusInside) actionToggle?.focus();
+    if (!mediaQuery.matches && toggleFocused) actions?.querySelector('button')?.focus();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && mediaQuery.matches && !actions?.hidden &&
+        (actions?.contains(document.activeElement) || document.activeElement === actionToggle)) {
+      syncActions(); actionToggle?.focus();
+    }
+  });
+  jumps?.addEventListener('click', e => {
+    const trigger = e.target.closest('button[data-ts-jump]');
+    if (!trigger || !jumps.contains(trigger)) return;
+    const destination = $(trigger.dataset.tsJump);
+    destination?.focus({preventScroll:true});
+    destination?.scrollIntoView({block:'start', behavior:'instant'});
+  });
+  syncActions();
   let mobileAccountsVisited = false;
   const previousNav = nav;
   nav = function(id) {
@@ -31,6 +66,7 @@
       if (typeof v1725AccountTab === 'function') v1725AccountTab('overview');
     }
     setOpen(false);
+    syncActions();
     const activeId = ['studio','videoStudio','v17Montage'].includes(id) ? 'studio' : id;
     navigation.querySelectorAll('.nav').forEach(b => {
       if (b.dataset.pane === activeId) b.setAttribute('aria-current','page');
@@ -48,7 +84,7 @@
     });
   }
   const previousLogout = v1725Logout;
-  v1725Logout = function() { setOpen(false); return previousLogout(); };
+  v1725Logout = function() { setOpen(false); syncActions(); return previousLogout(); };
 
   if (navigation && !document.getElementById('v205MenuQuick')) {
     const q = document.createElement('div');
