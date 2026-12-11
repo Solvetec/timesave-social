@@ -1,4 +1,4 @@
-/* Authored UI strings only. */
+/* Presentation-only localization catalog. */
 window.tsMediaLanguage = {
   "Deine Ideen.": "Your ideas.",
   "Deine Geschichten.": "Your stories.",
@@ -883,5 +883,9 @@ window.tsMediaLanguage = {
   "Rolle: {role} · {status} {date}": "Role: {role} · {status} {date}",
   "Neues Passwort für {name} (mindestens 8 Zeichen):": "New password for {name} (at least 8 characters):",
   "Neues Passwort für {name} gespeichert.": "New password saved for {name}.",
-  "Link in die Zwischenablage kopiert.": "Link copied to clipboard."
+  "Link in die Zwischenablage kopiert.": "Link copied to clipboard.",
+  "Ein Upload läuft bereits. Bitte zuerst abschließen.": "An upload is already in progress. Wait for it to finish.",
+  "Bitte zuerst anmelden.": "Sign in first.",
+  "Upload nicht bestätigt. Bitte zuerst die Mediathek aktualisieren und prüfen, bevor du erneut hochlädst.": "Upload not confirmed. Refresh and check the media library before uploading again.",
+  "Die Anmeldung hat sich geändert. Upload-Ergebnis wird nicht übernommen.": "The session has changed. The upload result will not be applied."
 };

@@ -429,7 +429,7 @@ if (v177Vid) {
 
 $('v177PlayPause')?.addEventListener('click', () => {
   if (!v177Vid || !v177State.isVideo) return;
-  if (v177Vid.paused) v177Vid.play().catch(e => toast('Wiedergabe nicht möglich: '+e.message,true));
+  if (v177Vid.paused) v177Vid.play().catch(e => toast(tsMediaT("Wiedergabe nicht möglich: ","Unable to play: ")+e.message,true));
   else v177Vid.pause();
 });
 // A single transport path for slider, buttons and keyboard. Ignore stale sources.
@@ -513,7 +513,7 @@ $('v177PhotoSeconds')?.addEventListener('input', () => { v177UpdateLengthPanels(
 
 $('v177AddLayer')?.addEventListener('click', () => {
   const start = v177State.isVideo && v177Vid ? Math.max(0,Math.round((v177Vid.currentTime-v177TrimOffset()) * 10) / 10) : 0;
-  if (v177State.layers.length >= 50) { toast('Maximal 50 Texte möglich.',true); return; }
+  if (v177State.layers.length >= 50) { toast(tsMediaT("Maximal 50 Texte möglich.","Up to 50 text overlays are supported."),true); return; }
   const limit = v177ClipLength();
   v177State.layers.push(v177MakeLayer(limit > 0 && start >= limit - 0.1 ? 0 : start, null));
   v177State.activeIndex = v177State.layers.length - 1;
@@ -659,10 +659,10 @@ $('v177StudioUpload')?.addEventListener('change', async ev => {
     if ($('v9VideoSource')) $('v9VideoSource').value = res.id;
     await v9ChooseVideoSource();
     if (st) st.textContent = '✓ ' + file.name + ' geladen' + (res.optimized ? ' (automatisch optimiert)' : '') + '.';
-    toast('Datei importiert und im Videoeditor geöffnet.');
+    toast(tsMediaT("Datei importiert und im Videoeditor geöffnet.","File imported and opened in the video editor."));
   } catch (e) {
     if (st) st.textContent = '⚠ ' + e.message;
-    toast(e.message, true);
+    toast(tsVideoExportMessage(e.message), true);
   } finally {
     ev.target.value = '';
   }
@@ -689,7 +689,7 @@ v9RenderVideo = async function(continuePlanning) {
   if(v2196PendingExport?.session!==session)v2196PendingExport=null;
   const pending=v2196PendingExport;
   const mid = $('v9VideoSource')?.value;
-  if (!mid && !pending) { toast('Bitte zuerst ein Bild oder Video auswählen.', true); return; }
+  if (!mid && !pending) { toast(tsMediaT("Bitte zuerst ein Bild oder Video auswählen.","Select an image or video first."), true); return; }
   v177SyncInputsToLayer();
   const mode = document.querySelector('input[name="v177LengthMode"]:checked')?.value || 'full';
   let seconds = null;
@@ -698,13 +698,13 @@ v9RenderVideo = async function(continuePlanning) {
     if (mode === 'trim') {
       startSeconds = Math.max(0, Number($('v9VideoTrim')?.value) || 0);
       seconds = Number($('v9VideoDuration')?.value);
-      if (!pending && v177State.duration > 0 && startSeconds + seconds > v177State.duration + 0.3) { toast('Der Ausschnitt liegt außerhalb des Originalvideos.', true); return; }
-      if (!pending && (!Number.isFinite(seconds) || seconds < 1)) { toast('Bitte eine gültige Ausschnitt-Länge (mind. 1 Sek.) eingeben.', true); return; }
+      if (!pending && v177State.duration > 0 && startSeconds + seconds > v177State.duration + 0.3) { toast(tsMediaT("Der Ausschnitt liegt außerhalb des Originalvideos.","The selected clip extends beyond the original video."), true); return; }
+      if (!pending && (!Number.isFinite(seconds) || seconds < 1)) { toast(tsMediaT("Bitte eine gültige Ausschnitt-Länge (mind. 1 Sek.) eingeben.","Enter a valid clip duration (at least 1 second)."), true); return; }
     }
   } else {
     seconds = Math.max(1, Number($('v177PhotoSeconds')?.value) || 8);
   }
-  if (!pending && v177State.isVideo && !(v177State.duration > 0)) { toast('Bitte warten, bis die Videodauer geladen ist.', true); return; }
+  if (!pending && v177State.isVideo && !(v177State.duration > 0)) { toast(tsMediaT("Bitte warten, bis die Videodauer geladen ist.","Wait for the video duration to load."), true); return; }
   const activeLayers = v177State.layers.filter(l => (l.title || '').trim() || (l.subtitle || '').trim() || (l.badge || '').trim());
   const payload = {
     media_id: mid,
@@ -736,7 +736,7 @@ v9RenderVideo = async function(continuePlanning) {
     if ($('v9RenderPlan')) $('v9RenderPlan').disabled = true;
     if ($('v9VideoProgress')) $('v9VideoProgress').textContent = '⏳ Dein MP4 wird gerendert. Bitte die Seite geöffnet lassen …';
     const bar = $('v184VideoBar'), info = $('v184VideoInfo');
-    bar.hidden=false; bar.value=0; info.textContent='Videoexport wird gestartet …';
+    bar.hidden=false; bar.value=0; info.textContent=tsMediaT("Videoexport wird gestartet …","Starting video export …");
     let started = pending;
     if (!started) {
       const job_id=v2198ExportId();
@@ -747,7 +747,7 @@ v9RenderVideo = async function(continuePlanning) {
         v2196ExportSession(session);
         if (!v2198StartUncertain(err)) {v2196PendingExport=null;throw err;}
         started={job_id};
-        info.textContent='Exportstart nicht bestätigt. Auftragsstatus wird geprüft …';
+        info.textContent=tsMediaT("Exportstart nicht bestätigt. Auftragsstatus wird geprüft …","Export start not confirmed. Checking job status …");
       }
     }
     v2196ExportSession(session);
@@ -762,12 +762,12 @@ v9RenderVideo = async function(continuePlanning) {
         v2196ExportSession(session);
         if (!v2196RetryablePoll(err)) {v2196PendingExport=null;throw new Error('Exportstatus nicht verfügbar. Bitte zuerst die Mediathek prüfen. '+err.message);}
         if (++failures >= 8) throw new Error('Exportstatus derzeit nicht erreichbar. Erneut auf Export klicken, um denselben Auftrag zu prüfen.');
-        info.textContent='Verbindung wird wiederhergestellt …'; continue;
+        info.textContent=tsMediaT("Verbindung wird wiederhergestellt …","Reconnecting …"); continue;
       }
       if(!res || !['queued','running','error','done'].includes(res.status))throw new Error('Unbekannter Exportstatus. Erneut auf Export klicken, um den Auftrag zu prüfen.');
       const progress=Number(res.progress);
       if(Number.isFinite(progress))bar.value=Math.max(Number(bar.value)||0,Math.min(100,Math.max(0,progress)));
-      info.textContent=bar.value+'% · '+String(res.message||'Videoexport');
+      info.textContent=bar.value+'% · '+tsVideoExportMessage(String(res.message||'Videoexport'));
       if (res.status==='error') {v2196PendingExport=null;throw new Error(res.message||'Videoexport fehlgeschlagen.');}
       if (res.status==='done') {v2196PendingExport=null;break;}
     }
@@ -780,17 +780,17 @@ v9RenderVideo = async function(continuePlanning) {
     if (continuePlanning) {
       nav('publish');
       v17SetKind('video');
-      toast('Fertiges MP4 erstellt und für die Veröffentlichung ausgewählt.');
+      toast(tsMediaT("Fertiges MP4 erstellt und für die Veröffentlichung ausgewählt.","MP4 created and selected for publishing."));
     } else {
       nav('mediaHub');
       v17HubKind('video');
-      toast('Neues MP4 in der Mediathek gespeichert. Original unverändert.');
+      toast(tsMediaT("Neues MP4 in der Mediathek gespeichert. Original unverändert.","New MP4 saved in the media library. Original unchanged."));
     }
   } catch (e) {
     if(auth!==session){v2196PendingExport=null;return;}
     if ($('v184VideoInfo')) $('v184VideoInfo').textContent = '⚠ ' + e.message;
     if ($('v9VideoProgress')) $('v9VideoProgress').textContent = '⚠ ' + e.message;
-    toast(e.message, true);
+    toast(tsVideoExportMessage(e.message), true);
   } finally {
     v177State.rendering = false;
     v9VideoBusy = false;
@@ -838,23 +838,23 @@ async function v2158Analyze(force = false) {
   if (!force && key === v2158Key && (v2158Request || v2158Result)) return;
   if (v2158Request) v2158Request.abort();
   v2158Request = null; v2158Result = null; v2158Key = key;
-  if (item?.mime !== 'video/mp4') { status.textContent = 'Kein Video ausgewählt.'; info.textContent = 'Video auswählen.'; return; }
+  if (item?.mime !== 'video/mp4') { status.textContent = tsMediaT("Kein Video ausgewählt.","No video selected."); info.textContent = tsMediaT("Video auswählen.","Select a video."); return; }
   const req = new AbortController(); v2158Request = req;
-  status.textContent = 'Tonspur wird geprüft …'; info.textContent = 'Videoinformationen werden gelesen …';
+  status.textContent = tsMediaT("Tonspur wird geprüft …","Checking audio track …"); info.textContent = tsMediaT("Videoinformationen werden gelesen …","Reading video information …");
   try {
     const r = await api('/api/media/' + encodeURIComponent(id) + '/analysis', {signal:req.signal});
     if (req.signal.aborted || v2158Key !== key || $('v9VideoSource')?.value !== id || auth + ':' + id !== key) return;
     v2158Result = r;
-    status.textContent = r.has_audio ? 'Tonspur vorhanden. Das bedeutet nicht zwingend, dass hörbarer Ton aufgenommen wurde.' : 'Keine Originaltonspur vorhanden. Hintergrundmusik kann weiterhin hinzugefügt werden.';
+    status.textContent = r.has_audio ? tsMediaT("Tonspur vorhanden. Das bedeutet nicht zwingend, dass hörbarer Ton aufgenommen wurde.","An audio track is present. This does not necessarily mean audible sound was recorded.") : tsMediaT("Keine Originaltonspur vorhanden. Hintergrundmusik kann weiterhin hinzugefügt werden.","No original audio track. You can still add background music.");
     const parts = [];
     if(r.width && r.height) parts.push(r.width+' × '+r.height+' px');
     if(r.fps) parts.push(r.fps+' FPS');
     if(r.duration) parts.push(v177FmtClock(r.duration));
     if(r.video_codec) parts.push(r.video_codec.toUpperCase());
     if(r.bytes) parts.push((r.bytes/1048576).toFixed(1)+' MiB');
-    parts.push(r.has_audio ? 'Ton: '+(r.audio_channels || '?')+' Kanal/Kanäle'+(r.audio_codec?' · '+r.audio_codec.toUpperCase():'') : 'Ohne Originalton');
+    parts.push(r.has_audio ? tsMediaT("Ton: ","Audio: ")+(r.audio_channels || '?')+tsMediaT(" Kanal/Kanäle"," channel(s)")+(r.audio_codec?' · '+r.audio_codec.toUpperCase():'') : tsMediaT("Ohne Originalton","No original audio"));
     info.textContent = parts.join(' · ');
-  } catch(e) { if(!req.signal.aborted && v2158Key===key){status.textContent='Tonspur unbekannt – Prüfung nicht möglich.';info.textContent=e.message;} }
+  } catch(e) { if(!req.signal.aborted && v2158Key===key){status.textContent=tsMediaT("Tonspur unbekannt – Prüfung nicht möglich.","Audio track unknown; could not check.");info.textContent=e.message;} }
   finally { if(v2158Request===req) v2158Request=null; }
 }
 const v2158PreviousChoose = v9ChooseVideoSource;
@@ -883,5 +883,15 @@ document.addEventListener('ts-media-session-reset',()=>{
   v177State.duration=0;v177State.isVideo=false;v177PaintKey=null;v2194BlurKey=null;
   const canvas=$('v2194BlurCanvas');if(canvas){canvas.hidden=true;canvas.width=1;canvas.height=1;}
   v177ShowPosition(0);if($('v177ClockTotal'))$('v177ClockTotal').textContent='0:00';
-  for(const id of ['v2158AudioStatus','v2158MediaInfo'])if($(id))$(id).textContent='Video auswählen.';
+  for(const id of ['v2158AudioStatus','v2158MediaInfo'])if($(id))$(id).textContent=tsMediaT("Video auswählen.","Select a video.");
 });
+
+// V23.45: presentation-only translation of known export messages.
+function tsVideoExportMessage(value){
+ const text=String(value??'');
+ if(globalThis.tsLanguage?.get()!=='en')return text;
+ const match=/^Video gerendert: (\d+(?:\.\d+)?) \/ (\d+(?:\.\d+)?) Sek\.$/.exec(text);
+ if(match)return `Video rendered: ${match[1]} / ${match[2]} sec.`;
+ const dict={"Wiedergabe nicht möglich: ": "Unable to play: ", "Maximal 50 Texte möglich.": "Up to 50 text overlays are supported.", "Datei importiert und im Videoeditor geöffnet.": "File imported and opened in the video editor.", "Bitte zuerst ein Bild oder Video auswählen.": "Select an image or video first.", "Der Ausschnitt liegt außerhalb des Originalvideos.": "The selected clip extends beyond the original video.", "Bitte eine gültige Ausschnitt-Länge (mind. 1 Sek.) eingeben.": "Enter a valid clip duration (at least 1 second).", "Bitte warten, bis die Videodauer geladen ist.": "Wait for the video duration to load.", "Videoexport wird gestartet …": "Starting video export …", "Exportstart nicht bestätigt. Auftragsstatus wird geprüft …": "Export start not confirmed. Checking job status …", "Verbindung wird wiederhergestellt …": "Reconnecting …", "Videoexport": "Video export", "Videoexport fehlgeschlagen.": "Video export failed.", "Fertiges MP4 erstellt und für die Veröffentlichung ausgewählt.": "MP4 created and selected for publishing.", "Neues MP4 in der Mediathek gespeichert. Original unverändert.": "New MP4 saved in the media library. Original unchanged.", "Kein Video ausgewählt.": "No video selected.", "Video auswählen.": "Select a video.", "Tonspur wird geprüft …": "Checking audio track …", "Videoinformationen werden gelesen …": "Reading video information …", "Tonspur vorhanden. Das bedeutet nicht zwingend, dass hörbarer Ton aufgenommen wurde.": "An audio track is present. This does not necessarily mean audible sound was recorded.", "Keine Originaltonspur vorhanden. Hintergrundmusik kann weiterhin hinzugefügt werden.": "No original audio track. You can still add background music.", "Ton: ": "Audio: ", " Kanal/Kanäle": " channel(s)", "Ohne Originalton": "No original audio", "Tonspur unbekannt – Prüfung nicht möglich.": "Audio track unknown; could not check.", "Exportauftrag nicht bestätigt. Bitte Mediathek prüfen, bevor du erneut exportierst.": "Export job not confirmed. Check the media library before exporting again.", "Exportstatus nicht verfügbar. Bitte zuerst die Mediathek prüfen. ": "Export status unavailable. Check the media library first. ", "Exportstatus derzeit nicht erreichbar. Erneut auf Export klicken, um denselben Auftrag zu prüfen.": "Export status currently unavailable. Click Export again to check the same job.", "Unbekannter Exportstatus. Erneut auf Export klicken, um den Auftrag zu prüfen.": "Unknown export status. Click Export again to check the job.", "Export abgeschlossen, aber Medien-ID fehlt. Bitte Mediathek prüfen.": "Export complete, but the media ID is missing. Check the media library.", "Video wurde erstellt. Mediathek konnte nicht aktualisiert werden. Bitte aktualisieren, nicht erneut exportieren.": "Video created, but the media library could not be refreshed. Refresh the page rather than exporting again.", "Videoencoder wird reserviert …": "Reserving video encoder …", "Video wird gerendert …": "Rendering video …", "MP4 wird finalisiert …": "Finalizing MP4 …", "Videosequenzen werden zusammengefügt …": "Joining video clips …", "Dein Video ist fertig und in der Mediathek gespeichert.": "Your video is ready and saved in the media library.", "Videoexport fehlgeschlagen. Bitte Render-Logs prüfen.": "Video export failed. Check the Render logs."};
+ return Object.hasOwn(dict,text)?dict[text]:text;
+}

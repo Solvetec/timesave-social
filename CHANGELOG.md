@@ -1,3 +1,8 @@
+## V23.45 – Media runtime localization
+
+- Localize upload queue progress, completion, known errors, library preview and video export/audio-analysis messages. Unknown provider messages remain unchanged.
+- No billing, scheduling or API changes.
+
 ## V23.44 – Creative workspace localization
 
 - Localize the media picker, carousel and image controls; preserve filenames and option values. Browser verification still required.

@@ -47,7 +47,7 @@ function v17TransmitMedia(file, onProgress, optimizeVideo = true, cameraVideo = 
         const pct = Math.min(99, Math.round((ev.loaded / ev.total) * 100));
         const bar = $('v176Progress');
         if (bar) { bar.hidden = false; bar.value = pct; }
-        if (onProgress) onProgress(pct < 99 ? pct + ' % übertragen …' : 'Wird auf dem Server geprüft / optimiert …');
+        if (onProgress) onProgress(pct < 99 ? pct + tsMediaT(' % übertragen …','% transferred …') : tsMediaT('Wird auf dem Server geprüft / optimiert …','Checking / optimizing on the server …'));
       };
       xhr.onload = () => {
         let body;
@@ -261,7 +261,7 @@ function v17ImportRender() {
     const icon = document.createElement('span'); icon.className='ts-upload-type'; icon.textContent = row.kind === 'video' ? '▶' : row.kind === 'image' ? '▧' : '!'; icon.setAttribute('aria-hidden','true');
     const info = document.createElement('div'); info.className='ts-upload-info';
     const name = document.createElement('strong'); name.textContent=row.file.name;
-    const detail = document.createElement('small'); detail.textContent=v176FmtSize(row.file.size)+' · '+(row.state==='failed'?row.note:(globalThis.tsLanguage?.media(row.note)||row.note));
+    const detail = document.createElement('small'); detail.textContent=v176FmtSize(row.file.size)+' · '+(row.state==='done'?tsMediaT('Gespeichert','Saved')+(row.optimized?tsMediaT(' · optimiert',' · optimized'):'')+(row.cloudPending?tsMediaT(' · Cloud-Synchronisierung ausstehend',' · Cloud sync pending'):''):(globalThis.tsLanguage?.media(row.note)||row.note));
     info.append(name,detail); item.append(icon,info);
     const remove=document.createElement('button'); remove.type='button'; remove.className='outline'; remove.textContent=tsMediaT('Entfernen','Remove'); remove.setAttribute('aria-label',tsMediaT(row.file.name+' entfernen','Remove '+row.file.name)); remove.disabled=v17Import.busy;
     remove.onclick=()=>{v17Import.rows=v17Import.rows.filter(r=>r!==row);v17ImportRender();}; item.append(remove); list.append(item);
@@ -271,7 +271,7 @@ function v17ImportReset() {
   v17Import.generation++; v17Import.rows=[]; v17Import.busy=false;
   if ($('tsUploadInput')) $('tsUploadInput').value='';
   if ($('tsUploadBatchProgress')) { $('tsUploadBatchProgress').hidden=true; $('tsUploadBatchProgress').value=0; }
-  if ($('v17FileStatus')) $('v17FileStatus').textContent='Dateien auswählen, prüfen und gemeinsam hochladen.';
+  if ($('v17FileStatus')) $('v17FileStatus').textContent=tsMediaT("Dateien auswählen, prüfen und gemeinsam hochladen.","Choose, review and upload files together.");
   v17ImportRender();
 }
 function v17ImportInit() {
@@ -287,7 +287,7 @@ function v17ImportInit() {
 }
 async function v17UploadFiles() {
   if (v17Import.busy || !auth) return;
-  if (v17ActiveTransfer) { toast('Ein anderer Medienupload läuft bereits. Bitte zuerst abschließen.',true); return; }
+  if (v17ActiveTransfer) { toast(tsMediaT("Ein anderer Medienupload läuft bereits. Bitte zuerst abschließen.","Another media upload is in progress. Wait for it to finish."),true); return; }
   const rows=v17Import.rows.filter(r=>r.state==='pending'); if(!rows.length)return;
   const session=auth, generation=v17Import.generation;
   const active=()=>auth===session && generation===v17Import.generation;
@@ -298,13 +298,13 @@ async function v17UploadFiles() {
     for (let i=0;i<rows.length;i++) {
       if(!active())return;
       const row=rows[i];row.state='sending';row.note='Wird übertragen …';v17ImportRender();
-      status.textContent=`Datei ${i+1} von ${rows.length}: ${row.file.name}`;
+      status.textContent=tsMediaT(`Datei ${i+1} von ${rows.length}: `,`File ${i+1} of ${rows.length}: `)+row.file.name;
       try {
-        const res=await v17TransmitMedia(row.file,msg=>{if(active()){status.textContent=`Datei ${i+1} von ${rows.length} · ${msg}`;} });
+        const res=await v17TransmitMedia(row.file,msg=>{if(active()){status.textContent=tsMediaT(`Datei ${i+1} von ${rows.length} · `,`File ${i+1} of ${rows.length} · `)+msg;} });
         if(!active())return;
         uploaded.push({id:res.id,kind:row.kind});
         if(res.optimized)lastOptId=res.id;
-        row.state='done';row.note='Gespeichert'+(res.optimized?' · optimiert':'')+(res.cloud==='pending'?' · Cloud-Synchronisierung ausstehend':'');
+        row.state='done';row.optimized=Boolean(res.optimized);row.cloudPending=res.cloud==='pending';row.note='Gespeichert'+(res.optimized?' · optimiert':'')+(res.cloud==='pending'?' · Cloud-Synchronisierung ausstehend':'');
       } catch(e) {
         if(!active())return;
         errors++;row.state='failed';row.note=e.message;
@@ -314,14 +314,14 @@ async function v17UploadFiles() {
       progress.value=Math.round((i+1)/rows.length*100);v17ImportRender();
     }
     if(uploaded.length){
-      try { await refresh(); } catch { if(active())status.textContent='Dateien gespeichert. Mediathek konnte nicht aktualisiert werden – bitte neu laden.'; return; }
+      try { await refresh(); } catch { if(active())status.textContent=tsMediaT("Dateien gespeichert. Mediathek konnte nicht aktualisiert werden – bitte neu laden.","Files saved. Could not refresh the media library; reload the page."); return; }
       if(!active())return;
       for(const u of uploaded){if(u.kind==='video')v17State.defaultVideo=u.id;else v17State.defaultImage=u.id;chosen=u.id;}
       const consent=$('v17TikTokConsent');if(consent)consent.checked=false;
       v17SetKind(uploaded[uploaded.length-1].kind);v17RenderSelectedTargets();
       if(lastOptId){v17State.lastOptimizedVideoId=lastOptId;const dl=$('v176LastDownload');if(dl){dl.hidden=false;dl.onclick=()=>downloadMedia(v17State.lastOptimizedVideoId);}}
     }
-    if(active()){const msg=`${uploaded.length} gespeichert${errors?` · ${errors} nicht bestätigt / fehlgeschlagen. Bitte Hinweise prüfen.`:''}`;status.textContent=msg;toast(msg,errors>0);}
+    if(active()){const msg=tsMediaT(`${uploaded.length} gespeichert`,`${uploaded.length} saved`)+(errors?tsMediaT(` · ${errors} nicht bestätigt / fehlgeschlagen. Bitte Hinweise prüfen.`,` · ${errors} unconfirmed / failed. Review the details.`):'');status.textContent=msg;toast(msg,errors>0);}
   } finally { if(active()){v17Import.busy=false;v17ImportRender();} }
 }
 v17ImportInit();
@@ -797,7 +797,7 @@ function v17RenderHub() {
   }));
   root.querySelectorAll('[data-hub-del]').forEach(b => b.addEventListener('click', async () => {
     if (!confirm(tsMediaT('Diese ungenutzte Datei dauerhaft aus der Mediathek löschen?','Permanently delete this unused file from the media library?'))) return;
-    try { const result = await api('/api/media/' + encodeURIComponent(b.dataset.hubDel), { method: 'DELETE' }); await refresh(); toast(result?.cleanup_pending ? 'Datei aus der Mediathek entfernt. Technische Dateibereinigung noch offen.' : 'Datei gelöscht.', Boolean(result?.cleanup_pending)); }
+    try { const result = await api('/api/media/' + encodeURIComponent(b.dataset.hubDel), { method: 'DELETE' }); await refresh(); toast(result?.cleanup_pending ? tsMediaT("Datei aus der Mediathek entfernt. Technische Dateibereinigung noch offen.","File removed from the media library. Storage cleanup is still pending.") : tsMediaT("Datei gelöscht.","File deleted."), Boolean(result?.cleanup_pending)); }
     catch (e) { toast(e.message, true); }
   }));
 }
@@ -859,7 +859,7 @@ function v17MontagePictures() {
   root.querySelectorAll('[data-m-thumb]').forEach(img => loadImageInto(img, img.dataset.mThumb));
   root.querySelectorAll('[data-montage-add]').forEach(card => {
     card.addEventListener('click', () => {
-      if (v17State.montageScenes.length >= 12) { toast('Maximal 12 Szenen pro Montage.', true); return; }
+      if (v17State.montageScenes.length >= 12) { toast(tsMediaT("Maximal 12 Szenen pro Montage.","A montage can contain up to 12 scenes."), true); return; }
       v17State.montageScenes.push({ media_id: card.dataset.montageAdd, seconds: 4, text: '' });
       v17RenderMontageTimeline();
     });
@@ -893,7 +893,7 @@ function v17RenderMontageTimeline() {
 }
 
 async function v17RenderMontage() {
-  if (v17State.montageScenes.length < 2) { toast('Bitte mindestens zwei Bilder in die Timeline legen.', true); return; }
+  if (v17State.montageScenes.length < 2) { toast(tsMediaT("Bitte mindestens zwei Bilder in die Timeline legen.","Add at least two images to the timeline."), true); return; }
   const btn = $('v17MontageRender'), info = $('v17MontageInfo');
   if (btn) btn.disabled = true;
   if ($('v183MontageProgress')) { $('v183MontageProgress').hidden=false; $('v183MontageProgress').value=0; }
@@ -1013,22 +1013,22 @@ async function v2320OpenPreview(id){
   const valid=()=>!request.signal.aborted&&auth===session&&dlg.open;
   try{
     if(item.mime==='video/mp4'){
-      body.textContent='Video wird geladen …';
+      body.textContent=tsMediaT("Video wird geladen …","Loading video …");
       const url=await v9StreamURL(id,request.signal);if(!valid())return;
       const video=document.createElement('video');video.controls=true;video.playsInline=true;video.preload='metadata';
-      video.addEventListener('error',()=>{if(valid())body.textContent='Video konnte nicht geladen werden. Vorschau erneut öffnen.';});
+      video.addEventListener('error',()=>{if(valid())body.textContent=tsMediaT("Video konnte nicht geladen werden. Vorschau erneut öffnen.","Could not load the video. Reopen the preview.");});
       body.replaceChildren(video);video.src=url;
     }else{
-      body.textContent='Bild wird geladen …';
+      body.textContent=tsMediaT("Bild wird geladen …","Loading image …");
       const blob=await tsPreviewBlob(id,session);if(!valid())return;
-      if(!blob)throw Error('Bildvorschau nicht verfügbar.');
+      if(!blob)throw Error(tsMediaT("Bildvorschau nicht verfügbar.","Image preview unavailable."));
       const img=document.createElement('img');img.alt=item.original_name;
       const url=URL.createObjectURL(blob);const release=()=>URL.revokeObjectURL(url);
       request.signal.addEventListener('abort',release,{once:true});
-      img.addEventListener('load',release,{once:true});img.addEventListener('error',()=>{release();if(valid())body.textContent='Bildvorschau nicht verfügbar.';},{once:true});
+      img.addEventListener('load',release,{once:true});img.addEventListener('error',()=>{release();if(valid())body.textContent=tsMediaT("Bildvorschau nicht verfügbar.","Image preview unavailable.");},{once:true});
       body.replaceChildren(img);img.src=url;
     }
-  }catch(e){if(valid())body.textContent='Vorschau nicht verfügbar. Bitte erneut versuchen.';}
+  }catch(e){if(valid())body.textContent=tsMediaT("Vorschau nicht verfügbar. Bitte erneut versuchen.","Preview unavailable. Try again.");}
 }
 document.addEventListener('ts-media-session-reset',()=>{
   v2320ClosePreview();$('v17HubAssets')?.replaceChildren();v17State.hubLimit=24;
