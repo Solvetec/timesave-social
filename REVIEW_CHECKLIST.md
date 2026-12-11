@@ -172,3 +172,9 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 ## V23.42 – Localization
 
 - Runtime and connection diagnostic labels translated; verify English and German in a live browser. Provider messages may remain in their original language.
+
+## V23.43 – Customer management localization
+- [x] Localized customer cards and invitation actions; preserve account names, notes and codes.
+- [x] Automated catalog and placeholder checks.
+- [ ] Verify language switching with real owner sessions, desktop and mobile browsers.
+- [ ] Complete remaining dynamic translations before review.

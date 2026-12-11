@@ -51,3 +51,13 @@ class WebsiteLanguage(unittest.TestCase):
             self.assertTrue(catalog.get(key),key)
         self.assertIn("confirmation = 'TESTAUTOMATIK_BESTAETIGT'",code)
         self.assertIn("confirmation = 'LOKALE APP GESTOPPT'",code)
+
+    def test_customer_management_catalog(self):
+        import re
+        catalog=json.loads((ROOT/'media-language.js').read_text().split('=',1)[1].strip().rstrip(';'))
+        code=(ROOT/'account-workspace.js').read_text()
+        keys=[json.loads(x) for x in re.findall(r'ts2343Text\(("(?:[^"\\]|\\.)*")',code)]
+        self.assertGreater(len(set(keys)),45)
+        for key in keys:
+            self.assertTrue(catalog.get(key),key)
+            self.assertEqual(sorted(re.findall(r'\{[a-z]+\}',key)),sorted(re.findall(r'\{[a-z]+\}',catalog[key])),key)

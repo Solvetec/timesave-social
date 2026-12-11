@@ -1,3 +1,9 @@
+## V23.43 – Customer management localization
+
+- Localize dynamic customer cards, invitation cards, account actions and recovery prompts.
+- Re-render cached owner-only customer lists on language changes; preserve user-provided values.
+- Validate translation keys and placeholders; retain 84 deployment files.
+
 ## V23.42 – Systemdiagnose / localization
 
 - English runtime diagnostics, scheduler states, connection setup and confirmation prompts. Provider messages remain unchanged. No API or billing changes.

@@ -1187,6 +1187,10 @@ async function v18ChangePassword() {
   }
 }
 
+function ts2343Text(key, values={}) {
+  const template=window.tsLanguage?.media(key)||key;
+  return template.replace(/\{([a-z]+)\}/g,(match,name)=>Object.hasOwn(values,name)?String(values[name]):match);
+}
 // 4. Admin User & Invite Management
 // Owner-only customer view. Keep the existing protected API; never cache customer data on disk.
 let v2291UsersState = null, v2291UsersRequest = 0, v2291UsersLimit = 25, v2291AdminClosing = false;
@@ -1214,7 +1218,7 @@ function v2291Node(tag, text, cls) {
 function v2291Date(value) {
   if (!value) return '–';
   const date = new Date(value);
-  return Number.isFinite(date.getTime()) ? date.toLocaleString('de-DE') : '–';
+  return Number.isFinite(date.getTime()) ? date.toLocaleString(window.tsLanguage?.get()==='en'?'en-GB':'de-DE') : '–';
 }
 function v2291ReviewActive(u, now) {
   return u.id !== 'owner' && u.role === 'user' && !!u.active && !u.deletion_requested_at && !u.deletion_prepared_at && Date.parse(u.reviewer_until) > now;
@@ -1244,28 +1248,28 @@ function v2291Action(label, callback, token, danger=false) {
 function v2291CustomerCard(u, token, now) {
   const card = v2291Node('article',undefined,'v18-user-row ts-customer-card');
   const info = v2291Node('div',undefined,'ts-customer-info');
-  const heading = v2291Node('strong',u.display_name || 'Ohne Namen');
+  const heading = v2291Node('strong',u.display_name || ts2343Text("Ohne Namen"));
   const badges = v2291Node('div',undefined,'ts-customer-badges');
   const protectedUser = u.id === 'owner';
   const blocked = !u.active || !!u.deletion_prepared_at;
-  badges.append(v2291Node('span',protectedUser?'Inhaber':u.role==='admin'?'Admin':'Mitglied','pill'),
-    v2291Node('span',blocked?'Gesperrt':'Konto aktiv',blocked?'pill red':'pill green'));
-  if (v2291ReviewActive(u,now)) badges.append(v2291Node('span','Prüfzugang aktiv','pill amber'));
-  if (u.deletion_requested_at || u.deletion_prepared_at) badges.append(v2291Node('span',u.deletion_prepared_at?'Löschung vorbereitet':'Löschanfrage','pill red'));
-  info.append(heading,badges,v2291Node('small',u.email || 'Keine E-Mail'),
-    v2291Node('small','Registriert: '+v2291Date(u.created_at)+' · Letzte Anmeldung: '+v2291Date(u.last_login_at)),
-    v2291Node('small',`${u.media_count ?? 0} Medien · ${u.connection_count ?? 0} Konten · ${u.scheduled_count ?? 0} geplant`));
-  if (u.deletion_requested_at) info.append(v2291Node('small','Löschanfrage: '+v2291Date(u.deletion_requested_at)));
-  if (u.reviewer_until) info.append(v2291Node('small',(v2291ReviewActive(u,now)?'Prüfzugang bis: ':'Prüfzugang nicht aktiv · hinterlegtes Ende: ')+v2291Date(u.reviewer_until)));
+  badges.append(v2291Node('span',protectedUser?ts2343Text("Inhaber"):u.role==='admin'?ts2343Text("Admin"):ts2343Text("Mitglied"),'pill'),
+    v2291Node('span',blocked?ts2343Text("Gesperrt"):ts2343Text("Konto aktiv"),blocked?'pill red':'pill green'));
+  if (v2291ReviewActive(u,now)) badges.append(v2291Node('span',ts2343Text("Prüfzugang aktiv"),'pill amber'));
+  if (u.deletion_requested_at || u.deletion_prepared_at) badges.append(v2291Node('span',u.deletion_prepared_at?ts2343Text("Löschung vorbereitet"):ts2343Text("Löschanfrage"),'pill red'));
+  info.append(heading,badges,v2291Node('small',u.email || ts2343Text("Keine E-Mail")),
+    v2291Node('small',ts2343Text("Registriert: ")+v2291Date(u.created_at)+ts2343Text(" · Letzte Anmeldung: ")+v2291Date(u.last_login_at)),
+    v2291Node('small',ts2343Text("{media} Medien · {accounts} Konten · {scheduled} geplant",{media:u.media_count ?? 0,accounts:u.connection_count ?? 0,scheduled:u.scheduled_count ?? 0})));
+  if (u.deletion_requested_at) info.append(v2291Node('small',ts2343Text("Löschanfrage: ")+v2291Date(u.deletion_requested_at)));
+  if (u.reviewer_until) info.append(v2291Node('small',(v2291ReviewActive(u,now)?ts2343Text("Prüfzugang bis: "):ts2343Text("Prüfzugang nicht aktiv · hinterlegtes Ende: "))+v2291Date(u.reviewer_until)));
   const actions = v2291Node('div',undefined,'row ts-customer-actions');
   const add = (label,fn,danger=false) => actions.append(v2291Action(label,fn,token,danger));
-  add('Passwort',()=>v18ResetUserPass(u.id,u.display_name || 'Benutzer'));
-  if (!protectedUser && u.active && u.role==='user') add('Einmalcode',()=>v2204IssueRecovery(u.id));
-  if (!protectedUser && u.deletion_requested_at) add(u.deletion_prepared_at?'Endgültige Löschung prüfen':'Löschung prüfen',()=>v2220DeletionCheck(u.id));
-  if (!protectedUser && u.active && u.role==='user' && !u.deletion_requested_at && !u.deletion_prepared_at) add('Prüfzugang (14 Tage)',()=>v2225ReviewAccess(u.id,false));
-  if (!protectedUser && u.reviewer_until) add('Prüfzugang widerrufen',()=>v2225ReviewAccess(u.id,true),true);
-  if (!protectedUser && !u.deletion_prepared_at) add(u.active?'Sperren':'Freischalten',()=>{
-    if (u.active && !confirm('Konto '+(u.display_name || u.email)+' wirklich sperren? Bestehende Sitzungen werden beendet.')) return;
+  add(ts2343Text("Passwort"),()=>v18ResetUserPass(u.id,u.display_name || ts2343Text("Benutzer")));
+  if (!protectedUser && u.active && u.role==='user') add(ts2343Text("Einmalcode"),()=>v2204IssueRecovery(u.id));
+  if (!protectedUser && u.deletion_requested_at) add(u.deletion_prepared_at?ts2343Text("Endgültige Löschung prüfen"):ts2343Text("Löschung prüfen"),()=>v2220DeletionCheck(u.id));
+  if (!protectedUser && u.active && u.role==='user' && !u.deletion_requested_at && !u.deletion_prepared_at) add(ts2343Text("Prüfzugang (14 Tage)"),()=>v2225ReviewAccess(u.id,false));
+  if (!protectedUser && u.reviewer_until) add(ts2343Text("Prüfzugang widerrufen"),()=>v2225ReviewAccess(u.id,true),true);
+  if (!protectedUser && !u.deletion_prepared_at) add(u.active?ts2343Text("Sperren"):ts2343Text("Freischalten"),()=>{
+    if (u.active && !confirm(ts2343Text("Konto {name} wirklich sperren? Bestehende Sitzungen werden beendet.",{name:u.display_name || u.email}))) return;
     return v18ToggleUserActive(u.id,!u.active);
   },!!u.active);
   card.append(info,actions);
@@ -1279,14 +1283,14 @@ function v2291RenderCustomers() {
   const customers=users.filter(u=>u.id!=='owner');
   const active=customers.filter(u=>u.active && !u.deletion_prepared_at).length;
   const summary=$('v2291CustomerSummary');
-  if (summary) summary.replaceChildren(...[['Kundenkonten',customers.length],['Konten aktiv',active],['Gesperrt',customers.length-active],['Aktive Prüfzugänge',customers.filter(u=>v2291ReviewActive(u,now)).length],['Löschanfragen',customers.filter(u=>u.deletion_requested_at || u.deletion_prepared_at).length]].map(([label,count])=>{
+  if (summary) summary.replaceChildren(...[[ts2343Text("Kundenkonten"),customers.length],[ts2343Text("Konten aktiv"),active],[ts2343Text("Gesperrt"),customers.length-active],[ts2343Text("Aktive Prüfzugänge"),customers.filter(u=>v2291ReviewActive(u,now)).length],[ts2343Text("Löschanfragen"),customers.filter(u=>u.deletion_requested_at || u.deletion_prepared_at).length]].map(([label,count])=>{
     const tile=v2291Node('div',undefined,'ts-customer-stat'); tile.append(v2291Node('strong',String(count)),v2291Node('span',label)); return tile;
   }));
   const matched=users.filter(u=>v2291CustomerMatches(u,query,filter,now));
   const visible=matched.slice(0,v2291UsersLimit);
   list.replaceChildren(...visible.map(u=>v2291CustomerCard(u,state.token,now)));
-  if (!visible.length) list.append(v2291Node('p',users.length?'Keine passenden Benutzer.':'Noch keine E-Mail-Benutzer angelegt.','hint'));
-  if ($('v2291CustomerCount')) $('v2291CustomerCount').textContent=`${visible.length} von ${matched.length} Treffern · ${users.length} Benutzer insgesamt`;
+  if (!visible.length) list.append(v2291Node('p',users.length?ts2343Text("Keine passenden Benutzer."):ts2343Text("Noch keine E-Mail-Benutzer angelegt."),'hint'));
+  if ($('v2291CustomerCount')) $('v2291CustomerCount').textContent=ts2343Text("{visible} von {matched} Treffern · {total} Benutzer insgesamt",{visible:visible.length,matched:matched.length,total:users.length});
   if ($('v2291CustomerMore')) $('v2291CustomerMore').hidden=visible.length>=matched.length;
 }
 function v2291FilterCustomers(reset=false) {
@@ -1304,13 +1308,13 @@ function v2291RenderInvites(invites,token) {
     const valid=Date.parse(inv.expires_at)>now;
     const card=v2291Node('div',undefined,'v18-user-row ts-customer-card');
     const info=v2291Node('div',undefined,'ts-customer-info');
-    info.append(v2291Node('strong',inv.note || 'Einladung'),v2291Node('code',inv.code),v2291Node('small',`Rolle: ${inv.role==='admin'?'Admin':'Mitglied'} · ${valid?'Gültig bis':'Abgelaufen / ungültig seit'} ${v2291Date(inv.expires_at)}`));
+    info.append(v2291Node('strong',inv.note || ts2343Text("Einladung")),v2291Node('code',inv.code),v2291Node('small',ts2343Text("Rolle: {role} · {status} {date}",{role:inv.role==='admin'?ts2343Text("Admin"):ts2343Text("Mitglied"),status:valid?ts2343Text("Gültig bis"):ts2343Text("Abgelaufen / ungültig seit"),date:v2291Date(inv.expires_at)})));
     const actions=v2291Node('div',undefined,'row ts-customer-actions');
-    if (valid) actions.append(v2291Action('Link kopieren',()=>v18CopyText((window.timesavePublicOrigin||location.origin)+'/?invite='+encodeURIComponent(inv.code)),token));
-    actions.append(v2291Action('Widerrufen',()=>v18RevokeInvite(inv.code),token,true));
+    if (valid) actions.append(v2291Action(ts2343Text("Link kopieren"),()=>v18CopyText((window.timesavePublicOrigin||location.origin)+'/?invite='+encodeURIComponent(inv.code)),token));
+    actions.append(v2291Action(ts2343Text("Widerrufen"),()=>v18RevokeInvite(inv.code),token,true));
     card.append(info,actions); return card;
   }));
-  if (!open.length) list.append(v2291Node('p','Keine offenen Einladungen in der geladenen Liste.','hint'));
+  if (!open.length) list.append(v2291Node('p',ts2343Text("Keine offenen Einladungen in der geladenen Liste."),'hint'));
 }
 async function v18LoadUsers() {
   const token=auth;
@@ -1319,16 +1323,16 @@ async function v18LoadUsers() {
   const current=()=>request===v2291UsersRequest && v2291OwnerSession(token);
   v2291UsersState=null;
   for (const id of ['v18InviteList','v2291CustomerSummary','v2291CustomerCount']) $(id)?.replaceChildren();
-  if ($('v18UserList')) $('v18UserList').textContent='Benutzerliste wird geladen …';
+  if ($('v18UserList')) $('v18UserList').textContent=ts2343Text("Benutzerliste wird geladen …");
   if ($('v2291CustomerMore')) $('v2291CustomerMore').hidden=true;
   if ($('v18OwnerClaimBox')) $('v18OwnerClaimBox').hidden=true;
   try {
     const data=await api('/api/admin/users');
     if (!current()) return;
-    v2291UsersState={token,users:Array.isArray(data.users)?data.users:[]};
+    v2291UsersState={token,users:Array.isArray(data.users)?data.users:[],invites:Array.isArray(data.invites)?data.invites:[]};
     if ($('v18OwnerClaimBox')) $('v18OwnerClaimBox').hidden=!!data.owner_claimed;
     v2291RenderCustomers();
-    v2291RenderInvites(Array.isArray(data.invites)?data.invites:[],token);
+    v2291RenderInvites(v2291UsersState.invites,token);
   } catch(e) {
     if (!current()) return;
     v2291UsersState=null;
@@ -1340,12 +1344,12 @@ async function v18ClaimOwner() {
   const display_name = ($('v18OwnerName')?.value || '').trim();
   const email = ($('v18OwnerEmail')?.value || '').trim();
   const password = $('v18OwnerPass')?.value || '';
-  if (!display_name || !email || password.length < 8) { toast('Bitte Name, E-Mail und Passwort (mind. 8 Zeichen) eingeben.', true); return; }
+  if (!display_name || !email || password.length < 8) { toast(ts2343Text("Bitte Name, E-Mail und Passwort (mind. 8 Zeichen) eingeben."), true); return; }
   try {
     await json('/api/admin/users', { display_name, email, password, role: 'admin', claim_owner: true });
     if ($('v18OwnerPass')) $('v18OwnerPass').value = '';
     await v18LoadUsers();
-    toast('Dein Admin-E-Mail-Login ist aktiv! Du kannst dich künftig per E-Mail & Passwort anmelden.');
+    toast(ts2343Text("Dein Admin-E-Mail-Login ist aktiv! Du kannst dich künftig per E-Mail & Passwort anmelden."));
   } catch (e) {
     toast(e.message, true);
   }
@@ -1355,14 +1359,14 @@ async function v18CreateUserDirect() {
   const display_name = ($('v18NewUserName')?.value || '').trim();
   const email = ($('v18NewUserEmail')?.value || '').trim();
   const password = $('v18NewUserPass')?.value || '';
-  if (!display_name || !email || password.length < 8) { toast('Bitte Name, gültige E-Mail und Startpasswort (mind. 8 Zeichen) eingeben.', true); return; }
+  if (!display_name || !email || password.length < 8) { toast(ts2343Text("Bitte Name, gültige E-Mail und Startpasswort (mind. 8 Zeichen) eingeben."), true); return; }
   try {
     await json('/api/admin/users', { display_name, email, password, role: 'user' });
     if ($('v18NewUserName')) $('v18NewUserName').value = '';
     if ($('v18NewUserEmail')) $('v18NewUserEmail').value = '';
     if ($('v18NewUserPass')) $('v18NewUserPass').value = '';
     await v18LoadUsers();
-    toast('Benutzerkonto angelegt. Starter-Funktionen benötigen eine gültige Freischaltung.');
+    toast(ts2343Text("Benutzerkonto angelegt. Starter-Funktionen benötigen eine gültige Freischaltung."));
   } catch (e) {
     toast(e.message, true);
   }
@@ -1379,12 +1383,12 @@ async function v18CreateInvite() {
     const fullUrl = res.invite_url.startsWith('http') ? res.invite_url : (location.origin + res.invite_url);
     if ($('v18InviteResult')) {
       const box=v2291Node('div',undefined,'v18-invite-link-box');
-      box.append(v2291Node('b','Einladungslink bereit:'),document.createElement('br'),v2291Node('code',fullUrl),document.createElement('br'),v2291Action('Link kopieren',()=>v18CopyText(fullUrl),token));
+      box.append(v2291Node('b',ts2343Text("Einladungslink bereit:")),document.createElement('br'),v2291Node('code',fullUrl),document.createElement('br'),v2291Action(ts2343Text("Link kopieren"),()=>v18CopyText(fullUrl),token));
       $('v18InviteResult').replaceChildren(box);
     }
     if ($('v18InviteNote')) $('v18InviteNote').value = '';
     await v18LoadUsers();
-    toast('Einladungslink erstellt.');
+    toast(ts2343Text("Einladungslink erstellt."));
   } catch (e) {
     toast(e.message, true);
   }
@@ -1394,7 +1398,7 @@ async function v18RevokeInvite(code) {
   try {
     await api('/api/admin/invites/' + encodeURIComponent(code), { method: 'DELETE' });
     await v18LoadUsers();
-    toast('Einladung widerrufen.');
+    toast(ts2343Text("Einladung widerrufen."));
   } catch (e) { toast(e.message, true); }
 }
 
@@ -1402,34 +1406,40 @@ async function v18ToggleUserActive(uid, active) {
   try {
     await json('/api/admin/users/' + encodeURIComponent(uid), { active }, 'PATCH');
     await v18LoadUsers();
-    toast(active ? 'Benutzer wieder freigeschaltet.' : 'Benutzer gesperrt und abgemeldet.');
+    toast(active ? ts2343Text("Benutzer wieder freigeschaltet.") : ts2343Text("Benutzer gesperrt und abgemeldet."));
   } catch (e) { toast(e.message, true); }
 }
 
 async function v2204IssueRecovery(uid) {
-  if (v18CurrentUser?.id!=='owner' || !confirm('Identität des Kunden geprüft? Ein neuer Code ersetzt den bisherigen. Nur über einen sicheren, verifizierten Kanal weitergeben.')) return;
+  if (v18CurrentUser?.id!=='owner' || !confirm(ts2343Text("Identität des Kunden geprüft? Ein neuer Code ersetzt den bisherigen. Nur über einen sicheren, verifizierten Kanal weitergeben."))) return;
   try {
     const res=await json('/api/admin/users/'+encodeURIComponent(uid)+'/recovery-code',{});
-    if (typeof res.code!=='string' || !res.code) throw new Error('Ungültige Serverantwort.');
-    prompt('Einmalcode (30 Minuten gültig). Nur dem verifizierten Kunden mitteilen:',res.code);
+    if (typeof res.code!=='string' || !res.code) throw new Error(ts2343Text("Ungültige Serverantwort."));
+    prompt(ts2343Text("Einmalcode (30 Minuten gültig). Nur dem verifizierten Kunden mitteilen:"),res.code);
   } catch(e) { toast(e.message,true); }
 }
 
 async function v18ResetUserPass(uid, name) {
-  const pw = prompt('Neues Passwort für ' + name + ' (mindestens 8 Zeichen):');
+  const pw = prompt(ts2343Text("Neues Passwort für {name} (mindestens 8 Zeichen):",{name}));
   if (!pw) return;
-  if (pw.length < 8) { toast('Passwort muss mindestens 8 Zeichen haben.', true); return; }
+  if (pw.length < 8) { toast(ts2343Text("Passwort muss mindestens 8 Zeichen haben."), true); return; }
   try {
     await json('/api/admin/users/' + encodeURIComponent(uid), { password: pw }, 'PATCH');
-    toast('Neues Passwort für ' + name + ' gespeichert.');
+    toast(ts2343Text("Neues Passwort für {name} gespeichert.",{name}));
   } catch (e) { toast(e.message, true); }
 }
 
 async function v18CopyText(text) {
-  try { await navigator.clipboard.writeText(text); toast('Link in die Zwischenablage kopiert.'); }
-  catch { prompt('Link kopieren:', text); }
+  try { await navigator.clipboard.writeText(text); toast(ts2343Text("Link in die Zwischenablage kopiert.")); }
+  catch { prompt(ts2343Text("Link kopieren:"), text); }
 }
 
+document.addEventListener('ts-language-change',()=>{
+  const state=v2291UsersState;
+  if (!state || !v2291OwnerSession(state.token)) return;
+  v2291RenderCustomers();
+  v2291RenderInvites(state.invites,state.token);
+});
 // 5. Initialize Theme + Check ?invite=CODE URL param + Smart Default Login Tab
 window.addEventListener('DOMContentLoaded', async () => {
   try {
