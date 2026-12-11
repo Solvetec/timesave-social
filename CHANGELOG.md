@@ -1,3 +1,6 @@
+## V23.16 – Vollständiges Markenlogo
+- Originalmotiv unverändert mit zusätzlichem Sicherheitsrand in allen App-Icons; separates Maskable-Icon für Systemmasken. Logo-Darstellung ohne Zuschnitt auf Website, Login, App und Installationshinweis. Manifest- und Cache-Versionen vereinheitlicht. Keine Änderungen an Uploads, Tarifen oder Datenbank.
+
 ## V23.15 – WhatsApp gerätespezifisch
 - Mobil native Freigabe im Vordergrund; Desktop zwei Schritte (Datei speichern, WhatsApp Web öffnen). Zusatzfunktionen eingeklappt. Hidden-Regeln korrigiert.
 
