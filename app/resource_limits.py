@@ -86,12 +86,18 @@ async def stage_media_upload(file, destination, media_dir, upper_bound):
     """Copy bounded chunks in a worker; no concurrent writes or full-file buffer."""
     def copy():
         total = 0
-        with destination.open('wb') as output:
-            while block := file.file.read(4 * 1024 * 1024):
-                total += len(block)
-                if total > upper_bound:
-                    raise HTTPException(413, 'Videos beim Import maximal 1 GB; Bilder maximal 15 MB.')
-                write_media_block(output, media_dir, block)
+        try:
+            with destination.open('wb') as output:
+                while block := file.file.read(4 * 1024 * 1024):
+                    total += len(block)
+                    if total > upper_bound:
+                        raise HTTPException(413, 'Videos beim Import maximal 1 GB; Bilder maximal 15 MB.')
+                    write_media_block(output, media_dir, block)
+        except OSError as exc:
+            # Buffered writes can fail only when the file is opened, flushed or closed.
+            if exc.errno in (errno.ENOSPC, errno.EDQUOT):
+                raise HTTPException(507, 'Nicht genügend freier Medienspeicher. Bitte später erneut versuchen.') from None
+            raise
         return total
 
     return await finish_media_worker(copy)

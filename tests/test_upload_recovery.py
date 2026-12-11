@@ -84,3 +84,30 @@ class UploadRecoveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await finish_media_worker(lambda: 42), 42)
         with self.assertRaisesRegex(ValueError, 'normal failure'):
             await finish_media_worker(lambda: (_ for _ in ()).throw(ValueError('normal failure')))
+
+    async def test_disk_exhaustion_at_open_or_close(self):
+        import errno, io
+        from unittest.mock import MagicMock
+        from starlette.datastructures import UploadFile
+        from app.resource_limits import stage_media_upload
+        from fastapi import HTTPException
+        for code in (errno.ENOSPC, errno.EDQUOT, errno.EIO):
+            for phase in ('open', 'write', 'close'):
+                with self.subTest(code=code, phase=phase):
+                    destination = MagicMock()
+                    handle = destination.open.return_value
+                    error = OSError(code, 'simulated filesystem error')
+                    if phase == 'open':
+                        destination.open.side_effect = error
+                    elif phase == 'write':
+                        handle.__enter__.return_value.write.side_effect = error
+                    else:
+                        handle.__exit__.side_effect = error
+                    with patch('app.resource_limits.require_media_disk_space'):
+                        if code == errno.EIO:
+                            with self.assertRaises(OSError):
+                                await stage_media_upload(UploadFile(io.BytesIO(b'x')), destination, '.', 10)
+                        else:
+                            with self.assertRaises(HTTPException) as exc:
+                                await stage_media_upload(UploadFile(io.BytesIO(b'x')), destination, '.', 10)
+                            self.assertEqual(exc.exception.status_code, 507)

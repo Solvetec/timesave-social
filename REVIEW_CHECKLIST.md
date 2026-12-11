@@ -279,3 +279,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ### V23.82
 - Verify audio duration during studio export; local FFmpeg slow-motion portrait test and truncated-audio regression. Live device and Render performance checks pending.
+
+### V23.83
+- Regression covers ENOSPC, EDQUOT and unrelated EIO during staging open/write/close. Real disk exhaustion and Render storage monitoring remain pending.

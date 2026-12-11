@@ -1,3 +1,7 @@
+## V23.83 – Media staging storage exhaustion
+
+- Report HTTP 507 for disk-full and quota errors during staging file creation, writes and final buffered flush/close. Preserve other I/O errors; no automatic deletion or quota changes.
+
 ## V23.82 – Video soundtrack verification
 
 - Reject exports with truncated or unverifiable audio tracks before registering them. Add real slow-motion portrait export coverage with trimmed source and audio fades.
