@@ -153,3 +153,17 @@ test('publication feedback localizes known results without mutating job data',()
  assert.ok(code.includes('escHtml(j.caption)'));
  assert.ok(code.includes('publicationMessage(j.result),'));
 });
+
+test('creative picker retains only available selections and respects single selection',()=>{
+ const code=fs.readFileSync('static/creative-tools.js','utf8');
+ const c=vm.createContext({entries:[{id:'a'},{id:'b'}]});
+ vm.runInContext(code.slice(code.indexOf('function tsPickerSelection('),code.indexOf('// Original module: v2139.js')),c);
+ const selected=expr=>Array.from(vm.runInContext(expr,c));
+ assert.deepEqual(selected("tsPickerSelection(entries,['missing','b','a','b'],true)"),['b','a']);
+ assert.deepEqual(selected("tsPickerSelection(entries,['missing','b','a'],false)"),['b']);
+ assert.deepEqual(selected("tsPickerSelection(entries,['missing'],false)"),[]);
+ assert.deepEqual(selected("tsPickerSelection(entries,[],true)"),[]);
+ assert.ok(code.includes('setFiles(Array.from(el.files||[]),true)'));
+ assert.ok(code.includes('generation!==pickerGeneration'));
+ assert.ok(code.includes("dlg.addEventListener('close',()=>{if(dlg.open)return;"));
+});

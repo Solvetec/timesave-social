@@ -317,3 +317,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ### V23.97
 - Regression: password-change attempts limited before hashing, HTTP 429 with Retry-After, valid change after window expires. Live proxy behavior still requires verification.
+
+### V23.98
+- Check existing file selection, unavailable media and stale picker results. Real mobile file picker tests pending.

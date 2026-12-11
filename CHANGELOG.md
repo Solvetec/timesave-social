@@ -1,3 +1,7 @@
+## V23.98 – Creative media picker usability
+
+- Preserve existing local selections on reopening; exclude unavailable selections; ignore stale native picker callbacks and delayed close events.
+
 ## V23.97 – Password change rate limiting
 
 - Apply the existing bounded authentication rate limiter to password changes before password verification: eight attempts per peer per five minutes.
