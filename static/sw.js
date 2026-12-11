@@ -1,12 +1,12 @@
 /* TimeSave Social V20.3 – PWA Service Worker (Network-First, OAuth/API-sicher) */
-const CACHE_NAME = 'timesave-social-shell-v23.30';
+const CACHE_NAME = 'timesave-social-shell-v23.31';
 const SHELL_ASSETS = [
-  '/manifest.webmanifest?v=23.30',
-  '/static/icons/icon-192.png?v=23.30',
-  '/static/icons/icon-512.png?v=23.30',
-  '/static/icons/apple-touch-icon.png?v=23.30',
-  '/static/icons/icon-maskable-512.png?v=23.30',
-  '/favicon.ico?v=23.30'
+  '/manifest.webmanifest?v=23.31',
+  '/static/icons/icon-192.png?v=23.31',
+  '/static/icons/icon-512.png?v=23.31',
+  '/static/icons/apple-touch-icon.png?v=23.31',
+  '/static/icons/icon-maskable-512.png?v=23.31',
+  '/favicon.ico?v=23.31'
 ];
 
 self.addEventListener('install', (event) => {

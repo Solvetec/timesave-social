@@ -1,3 +1,7 @@
+## V23.31 – Story-Freigabe und Sprachperformance
+
+- Deutsch/Englisch im mobilen und Desktop-Story-Freigabedialog, einschließlich QR-Hinweisen. Übersetzungsdefinitionen zwischengespeichert, DOM-Änderungen pro Animationsframe gebündelt. Kamera und weitere dynamische Meldungen noch offen.
+
 ## V23.30 – Internationalisierung Teil 5
 
 - Englische Fassungen der fünf öffentlichen Rechts- und Kontaktseiten, Sprachwechsel und sprachgerechte Links. Fünf System-E-Mail-Vorlagen in Deutsch und Englisch; Sprache wird beim jeweiligen Vorgang mitgegeben. Keine rechtliche Neubewertung, keine Änderung der Löschlogik. Weitere dynamische Arbeitsbereichstexte noch offen.

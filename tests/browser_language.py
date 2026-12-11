@@ -8,6 +8,8 @@ with sync_playwright() as p:
     page=browser.new_page(viewport={'width':390,'height':844})
     soup=BeautifulSoup((ROOT/'index.html').read_text(),'html.parser')
     for tag in soup.find_all(['script','link']): tag.decompose()
+    page.route('https://timesave.test/',lambda route: route.fulfill(status=200,content_type='text/html',body='<html></html>'))
+    page.goto('https://timesave.test/')
     page.set_content(str(soup))
     page.evaluate("Object.defineProperty(window,'localStorage',{value:{getItem:k=>window.savedLanguage||null,setItem:(k,v)=>window.savedLanguage=v}})")
     page.add_script_tag(path=str(ROOT/'media-language.js'))
