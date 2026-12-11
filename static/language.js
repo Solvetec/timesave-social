@@ -14,8 +14,17 @@
  'Bitte gib deinen Einladungscode ein.':'Enter your invitation code.','Bitte gib einen Namen mit höchstens 80 Zeichen ein.':'Enter a name of no more than 80 characters.','Bitte gib eine gültige E-Mail-Adresse ein.':'Enter a valid email address.','Das Passwort muss 8 bis 200 Zeichen lang sein.':'The password must be 8–200 characters long.','Die Passwörter stimmen nicht überein.':'Passwords do not match.','Bitte E-Mail, Code und zwei übereinstimmende Passwörter (8–200 Zeichen) eingeben.':'Enter your email, code and two matching passwords (8–200 characters).','Passwort konnte nicht geändert werden.':'Could not change the password.','Passwort geändert. Bitte erneut anmelden.':'Password changed. Please sign in again.','Bitte E-Mail und Passwort eingeben.':'Enter your email and password.','Anmeldung fehlgeschlagen.':'Sign-in failed.','Ungültige Serverantwort. Bitte melde dich erneut an.':'Invalid server response. Please sign in again.','Registrierung fehlgeschlagen.':'Registration failed.','Bitte Zugangsschlüssel eingeben.':'Enter your access key.','Bitte überprüfe deine E-Mail-Adresse oder versuche es später erneut.':'Check your email address or try again later.','Verbindung fehlgeschlagen. Bitte später erneut versuchen.':'Connection failed. Please try again later.',
  'Zu viele Anfragen. Bitte später erneut versuchen.':'Too many requests. Please try again later.','E-Mail oder Passwort ist falsch (oder Konto deaktiviert).':'Incorrect email or password, or the account is disabled.','Konto wurde zwischenzeitlich geändert. Bitte erneut anmelden.':'The account has changed. Please sign in again.','Bitte einen Namen eingeben.':'Enter a name.','Für die Registrierung wird ein Einladungscode benötigt.':'An invitation code is required to register.','Diese E-Mail-Adresse ist bereits registriert.':'This email address is already registered.','Einladungscode ist ungültig, bereits genutzt oder abgelaufen.':'The invitation code is invalid, already used or expired.','Einladung wurde bereits verwendet oder ist abgelaufen.':'The invitation has already been used or has expired.','Falls ein berechtigtes Konto existiert und E-Mail-Versand aktiv ist, erhältst du einen Code. Prüfe auch den Spamordner oder wende dich an den Inhaber.':'If an eligible account exists and email delivery is enabled, you will receive a code. Check your spam folder or contact the owner.','Wiederherstellungscode ungültig oder abgelaufen.':'The recovery code is invalid or expired.',
  'Veröffentlichung erstellen':'Create post','Tarot-Serie':'Tarot series','Bilder-Fundus':'Image library','Deine Verbindungen':'Your connections','Kalender & Archiv':'Calendar & archive','API-Einstellungen':'API settings','Upload & Veröffentlichen':'Upload & publish','Schnell-Publisher':'Quick publisher','Mediathek':'Media library','Kreativstudio · Bilder → Video':'Creative studio · Images → video','Bildstudio · Design & Vorlagen':'Image studio · Design & templates','Videostudio · Clips gestalten':'Video studio · Edit clips','Deine Mediathek':'Your media library','Plattformen & Konten':'Platforms & accounts','Tarot-Serienplanung':'Tarot series scheduling',
- 'Sprache / Language':'Sprache / Language','Die Arbeitsbereiche und Rechtstexte sind noch überwiegend auf Deutsch.':'Workspace features and legal documents are still mostly in German.'
+ 'Sprache / Language':'Sprache / Language','Einige Arbeitsbereiche, dynamische Meldungen und Rechtstexte sind noch auf Deutsch.':'Some workspace features, dynamic messages and legal documents are still in German.'
  };
+ const mediaPairs=window.tsMediaLanguage||{};
+ const mediaNodes=new WeakMap();
+ function applyMedia(){
+  for(const el of document.querySelectorAll("[data-ts-l10n]")){
+   const spec=JSON.parse(el.dataset.tsL10n);
+   for(const node of el.childNodes){if(node.nodeType!==3)continue;const current=node.nodeValue.trim();const prior=mediaNodes.get(node);const de=prior && (current===prior || current===mediaPairs[prior])?prior:spec.text.includes(current)?current:null;if(!de)continue;mediaNodes.set(node,de);const next=language==="en"?mediaPairs[de]:de;if(next!==current)node.nodeValue=node.nodeValue.replace(current,next);}
+   for(const [attr,de] of Object.entries(spec.attrs)){const current=el.getAttribute(attr);if(current!==de&&current!==mediaPairs[de])continue;const next=language==="en"?mediaPairs[de]:de;if(current!==next)el.setAttribute(attr,next);}
+  }
+ }
  const reverse = Object.fromEntries(Object.entries(pairs).map(([de,en])=>[en,de]));
  const translate=(value,lang)=>{ const core=value.trim(); const dict=lang==='en'?pairs:reverse; return Object.hasOwn(dict,core)?value.replace(core,dict[core]):value; };
  let language='de';
@@ -25,6 +34,7 @@
  const roots=()=>['#loginScreen','#v182Navigation','#v182MenuToggle','#v182MenuBackdrop','#pageTitle','#tsWorkspaceToggle','#tsWorkspaceActions','#tsLanguageNotice'].flatMap(s=>Array.from(document.querySelectorAll(s)));
  function apply(){
   document.documentElement.lang=language;
+  applyMedia();
   // Mark untranslated workspace content accurately during this staged rollout.
   for(const pane of document.querySelectorAll('#appShell .pane')) pane.lang='de';
   for(const root of roots()){
@@ -35,10 +45,11 @@
   for(const select of document.querySelectorAll('[data-ts-language]')) select.value=language;
   const link=document.querySelector('#loginScreen a[href="/"],#loginScreen a[href="/?lang=en"]'); if(link)link.href=language==='en'?'/?lang=en':'/';
  }
- function setLanguage(next){if(!['de','en'].includes(next))return;language=next;try{localStorage.setItem('timesave_language',next);const url=new URL(location.href);if(url.searchParams.has('lang')){url.searchParams.set('lang',next);history.replaceState(history.state,'',url);}}catch{}apply();}
- window.tsLanguage={get:()=>language,t:value=>translate(value,language),set:setLanguage};
+ function setLanguage(next){if(!['de','en'].includes(next))return;language=next;try{localStorage.setItem('timesave_language',next);const url=new URL(location.href);if(url.searchParams.has('lang')){url.searchParams.set('lang',next);history.replaceState(history.state,'',url);}}catch{}apply();document.dispatchEvent(new Event('ts-language-change'));}
+ window.tsLanguage={get:()=>language,t:value=>translate(value,language),media:value=>language==="en"?(mediaPairs[value]||value):value,set:setLanguage};
  for(const select of document.querySelectorAll('[data-ts-language]'))select.addEventListener('change',()=>setLanguage(select.value));
  apply();
+ document.dispatchEvent(new Event('ts-language-change'));
  try{localStorage.setItem('timesave_language',language);}catch{}
  const observer=new MutationObserver(apply);
  for(const root of roots())observer.observe(root,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['placeholder','title','aria-label']});

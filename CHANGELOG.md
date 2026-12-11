@@ -1,3 +1,7 @@
+## V23.28 – Internationalisierung Teil 3
+
+- Statische Übersetzungen für Dashboard, Mediathek, Upload-Panel und Kreativstudio (Bild, Video, Fotovideo); ausgewählte dynamische Upload- und Mediathektexte. Explizit markierte UI-Texte statt globaler Ersetzung; Dateinamen, Formulareingaben und technische Optionswerte bleiben unverändert. Teilübersetzung: dynamisch erzeugte Studio- und Kameraoberflächen, weitere Statusmeldungen, Veröffentlichungsdialoge und Rechtstexte noch offen.
+
 ## V23.27 – Internationalisierung Teil 2
 
 - Deutsch/Englisch für Anmeldeformulare, Einladung, Passwortwiederherstellung, Hauptnavigation und ausgewählte Authentifizierungsmeldungen. Sprachwahl lokal im Browser, englische Produktseite verlinkt auf englische Anmeldung. Arbeitsbereiche, Rechtstexte und E-Mails noch nicht vollständig übersetzt. Keine Änderung an Tarif- oder API-Logik.

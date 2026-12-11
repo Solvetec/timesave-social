@@ -10,6 +10,7 @@ with sync_playwright() as p:
     for tag in soup.find_all(['script','link']): tag.decompose()
     page.set_content(str(soup))
     page.evaluate("Object.defineProperty(window,'localStorage',{value:{getItem:k=>window.savedLanguage||null,setItem:(k,v)=>window.savedLanguage=v}})")
+    page.add_script_tag(path=str(ROOT/'media-language.js'))
     page.add_script_tag(path=str(ROOT/'language.js'))
     assert page.locator('#v18EmailLoginBtn').inner_text()=='Anmelden →'
     page.locator('#loginScreen [data-ts-language]').select_option('en')
@@ -27,5 +28,16 @@ with sync_playwright() as p:
     page.wait_for_function("document.querySelector('#pageTitle').textContent==='Schedule & archive'")
     page.evaluate("document.querySelector('#v2203RegHeading').textContent='Konto erstellen'")
     page.wait_for_function("document.querySelector('#v2203RegHeading').textContent==='Create account'")
+    assert page.locator('#dashboard h2').inner_text() == 'Your ideas.\nYour stories.'
+    assert page.locator('#v17HubSort option[value=big]').inner_text() == 'Largest first'
+    assert page.locator('#tsUploadChoose').inner_text() == 'Choose files'
+    assert page.locator('#studioFit option[value=contain]').inner_text() == 'Fit entire image'
+    page.evaluate("document.querySelector('#studioText').value='Entfernen'")
+    page.evaluate("document.querySelector('#v2320PreviewTitle').textContent='Entfernen'")
+    page.locator('#loginScreen [data-ts-language]').select_option('de')
+    assert page.locator('#studioText').input_value() == 'Entfernen'
+    assert page.locator('#v2320PreviewTitle').text_content() == 'Entfernen'
+    assert page.locator('#studioFit option[value=contain]').inner_text() == 'Ganzes Motiv zeigen'
+    assert page.locator('#tsUploadChoose').inner_text() == 'Dateien auswählen'
     browser.close()
 print('Language browser checks passed')

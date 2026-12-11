@@ -207,7 +207,7 @@ function v17RenderAssets() {
     const sel = m.id === activeId;
     return `<div class="v17-asset-card ${sel ? 'selected' : ''}" data-id="${esc(m.id)}">` +
       `<div class="v17-asset-thumb"><img data-v17-thumb="${esc(m.id)}" alt="Vorschau">` +
-      `<span class="v17-asset-badge">${m.mime === 'video/mp4' ? 'MP4' : 'BILD'}${m.missing ? ' · fehlt' : ''}</span></div>` +
+      `<span class="v17-asset-badge">${m.mime === 'video/mp4' ? 'MP4' : 'BILD'}${m.missing ? tsMediaT(' · fehlt',' · missing') : ''}</span></div>` +
       `<div class="v17-asset-name" title="${esc(m.original_name)}">${esc(m.original_name)}</div>` +
       `<div class="v17-asset-meta">${v176FmtSize(m.bytes)}</div></div>`;
   }).join('') || '<p class="v17-empty">Noch keine ' + (v17State.kind === 'video' ? 'Videos' : 'Bilder') + ' vorhanden.</p>';
@@ -219,6 +219,7 @@ function v17RenderAssets() {
 }
 
 // V23.13: a single, explicit import queue. Never replay an uncertain upload.
+function tsMediaT(de,en){return globalThis.tsLanguage?.get()==='en'?en:de;}
 const v17Import = { rows: [], busy: false, generation: 0 };
 function v17ImportKind(file) {
   const ext = (file.name || '').toLowerCase().split('.').pop();
@@ -249,20 +250,20 @@ function v17ImportAdd(files) {
 function v17ImportRender() {
   const list = $('tsUploadList'); if (!list) return;
   const rows = v17Import.rows, pending = rows.filter(r => r.state === 'pending');
-  $('tsUploadSummary').textContent = rows.length ? `${rows.length} Dateien · ${pending.length} bereit · ${v176FmtSize(pending.reduce((n,r)=>n+r.file.size,0))}` : 'Noch keine Dateien ausgewählt';
+  $('tsUploadSummary').textContent = rows.length ? `${rows.length} ${tsMediaT('Dateien','files')} · ${pending.length} ${tsMediaT('bereit','ready')} · ${v176FmtSize(pending.reduce((n,r)=>n+r.file.size,0))}` : tsMediaT('Noch keine Dateien ausgewählt','No files selected');
   $('tsUploadChoose').disabled = $('tsUploadInput').disabled = v17Import.busy;
   $('tsUploadClear').disabled = v17Import.busy || !rows.length;
   $('v17Upload').disabled = v17Import.busy || !pending.length;
-  $('v17Upload').textContent = v17Import.busy ? 'Upload läuft …' : pending.length ? `${pending.length} Datei${pending.length===1?'':'en'} hochladen` : 'Hochladen & übernehmen';
+  $('v17Upload').textContent = v17Import.busy ? tsMediaT('Upload läuft …','Uploading …') : pending.length ? tsMediaT(`${pending.length} Datei${pending.length===1?'':'en'} hochladen`,`Upload ${pending.length} file${pending.length===1?'':'s'}`) : tsMediaT('Hochladen & übernehmen','Upload & import');
   list.replaceChildren();
   for (const row of rows) {
     const item = document.createElement('div'); item.className = 'ts-upload-row'; item.dataset.state = row.state;
     const icon = document.createElement('span'); icon.className='ts-upload-type'; icon.textContent = row.kind === 'video' ? '▶' : row.kind === 'image' ? '▧' : '!'; icon.setAttribute('aria-hidden','true');
     const info = document.createElement('div'); info.className='ts-upload-info';
     const name = document.createElement('strong'); name.textContent=row.file.name;
-    const detail = document.createElement('small'); detail.textContent=v176FmtSize(row.file.size)+' · '+row.note;
+    const detail = document.createElement('small'); detail.textContent=v176FmtSize(row.file.size)+' · '+(row.state==='failed'?row.note:(globalThis.tsLanguage?.media(row.note)||row.note));
     info.append(name,detail); item.append(icon,info);
-    const remove=document.createElement('button'); remove.type='button'; remove.className='outline'; remove.textContent='Entfernen'; remove.setAttribute('aria-label',row.file.name+' entfernen'); remove.disabled=v17Import.busy;
+    const remove=document.createElement('button'); remove.type='button'; remove.className='outline'; remove.textContent=tsMediaT('Entfernen','Remove'); remove.setAttribute('aria-label',tsMediaT(row.file.name+' entfernen','Remove '+row.file.name)); remove.disabled=v17Import.busy;
     remove.onclick=()=>{v17Import.rows=v17Import.rows.filter(r=>r!==row);v17ImportRender();}; item.append(remove); list.append(item);
   }
 }
@@ -762,24 +763,24 @@ function v17RenderHub() {
   if (!$('mediaHub')?.classList.contains('active')) return;
   const items = v17SortMedia(v17State.hubKind, $('v17HubSearch')?.value, $('v17HubSort')?.value);
   const visible = items.slice(0,v17State.hubLimit);
-  if ($('v17HubCount')) $('v17HubCount').textContent = `${visible.length} von ${items.length} Medien angezeigt`;
+  if ($('v17HubCount')) $('v17HubCount').textContent = tsMediaT(`${visible.length} von ${items.length} Medien angezeigt`,`${visible.length} of ${items.length} media items shown`);
   if ($('v17HubMore')) $('v17HubMore').hidden = visible.length >= items.length;
   root.innerHTML = visible.map(m => {
     const isVid = m.mime === 'video/mp4';
     return `<div class="v17-asset-card">` +
-      `<button type="button" class="v17-asset-thumb ts-hub-preview" data-hub-preview="${esc(m.id)}" aria-label="Vorschau: ${esc(m.original_name)}" ${m.missing ? 'disabled' : ''}>${m.missing ? 'Datei fehlt' : `<img data-hub-thumb="${esc(m.id)}" alt="" decoding="async">`}` +
-      `<span class="v17-asset-badge">${isVid ? 'MP4' : 'BILD'}${m.missing ? ' · fehlt' : ''}</span></button>` +
+      `<button type="button" class="v17-asset-thumb ts-hub-preview" data-hub-preview="${esc(m.id)}" aria-label="${tsMediaT('Vorschau','Preview')}: ${esc(m.original_name)}" ${m.missing ? 'disabled' : ''}>${m.missing ? tsMediaT('Datei fehlt','File missing') : `<img data-hub-thumb="${esc(m.id)}" alt="" decoding="async">`}` +
+      `<span class="v17-asset-badge">${isVid ? 'MP4' : tsMediaT('BILD','IMAGE')}${m.missing ? tsMediaT(' · fehlt',' · missing') : ''}</span></button>` +
       `<div class="v17-asset-name" title="${esc(m.original_name)}">${esc(m.original_name)}</div>` +
-      `<div class="v17-asset-meta">${v176FmtSize(m.bytes)} · ${new Date(m.created_at).toLocaleDateString('de-DE')}</div>` +
+      `<div class="v17-asset-meta">${v176FmtSize(m.bytes)} · ${new Date(m.created_at).toLocaleDateString(tsMediaT('de-DE','en-GB'))}</div>` +
       `<div class="v17-asset-actions">` +
-      `<button type="button" class="tiny" data-hub-use="${esc(m.id)}" ${m.missing ? 'disabled' : ''}>Verwenden</button>` +
-      `<button type="button" class="outline tiny" data-hub-edit="${esc(m.id)}" data-hub-vid="${isVid ? '1' : '0'}" ${m.missing ? 'disabled' : ''}>Bearbeiten</button>` +
-      `<details class="ts-hub-options"><summary>Weitere Optionen</summary><div>` +
-      `<button type="button" class="outline tiny" data-hub-dl="${esc(m.id)}" ${m.missing ? 'disabled' : ''}>Herunterladen</button>` +
-      `<button type="button" class="outline tiny" data-hub-rename="${esc(m.id)}">Umbenennen</button>` +
-      `<button type="button" class="danger tiny" data-hub-del="${esc(m.id)}">Löschen</button></div></details>` +
+      `<button type="button" class="tiny" data-hub-use="${esc(m.id)}" ${m.missing ? 'disabled' : ''}>${tsMediaT('Verwenden','Use')}</button>` +
+      `<button type="button" class="outline tiny" data-hub-edit="${esc(m.id)}" data-hub-vid="${isVid ? '1' : '0'}" ${m.missing ? 'disabled' : ''}>${tsMediaT('Bearbeiten','Edit')}</button>` +
+      `<details class="ts-hub-options"><summary>${tsMediaT('Weitere Optionen','More options')}</summary><div>` +
+      `<button type="button" class="outline tiny" data-hub-dl="${esc(m.id)}" ${m.missing ? 'disabled' : ''}>${tsMediaT('Herunterladen','Download')}</button>` +
+      `<button type="button" class="outline tiny" data-hub-rename="${esc(m.id)}">${tsMediaT('Umbenennen','Rename')}</button>` +
+      `<button type="button" class="danger tiny" data-hub-del="${esc(m.id)}">${tsMediaT('Löschen','Delete')}</button></div></details>` +
       `</div></div>`;
-  }).join('') || '<p class="v17-empty">Keine Dateien gefunden.</p>';
+  }).join('') || `<p class="v17-empty">${tsMediaT('Keine Dateien gefunden.','No files found.')}</p>`;
   root.querySelectorAll('[data-hub-thumb]').forEach(img => loadImageInto(img, img.dataset.hubThumb));
   root.querySelectorAll('[data-hub-preview]').forEach(b=>b.addEventListener('click',()=>v2320OpenPreview(b.dataset.hubPreview))); 
   root.querySelectorAll('[data-hub-use]').forEach(b => b.addEventListener('click', () => { v17SelectDefault(b.dataset.hubUse); nav('publish'); }));
@@ -789,13 +790,13 @@ function v17RenderHub() {
   root.querySelectorAll('[data-hub-dl]').forEach(b => b.addEventListener('click', () => downloadMedia(b.dataset.hubDl)));
   root.querySelectorAll('[data-hub-rename]').forEach(b => b.addEventListener('click', async () => {
     const item = media.find(x => x.id === b.dataset.hubRename);
-    const next = prompt('Neuer Dateiname:', item?.original_name || '');
+    const next = prompt(tsMediaT('Neuer Dateiname:','New filename:'), item?.original_name || '');
     if (!next || !next.trim()) return;
-    try { await json('/api/media/' + encodeURIComponent(b.dataset.hubRename), { name: next.trim() }, 'PATCH'); await refresh(); toast('Dateiname geändert.'); }
+    try { await json('/api/media/' + encodeURIComponent(b.dataset.hubRename), { name: next.trim() }, 'PATCH'); await refresh(); toast(tsMediaT('Dateiname geändert.','Filename changed.')); }
     catch (e) { toast(e.message, true); }
   }));
   root.querySelectorAll('[data-hub-del]').forEach(b => b.addEventListener('click', async () => {
-    if (!confirm('Diese ungenutzte Datei dauerhaft aus der Mediathek löschen?')) return;
+    if (!confirm(tsMediaT('Diese ungenutzte Datei dauerhaft aus der Mediathek löschen?','Permanently delete this unused file from the media library?'))) return;
     try { const result = await api('/api/media/' + encodeURIComponent(b.dataset.hubDel), { method: 'DELETE' }); await refresh(); toast(result?.cleanup_pending ? 'Datei aus der Mediathek entfernt. Technische Dateibereinigung noch offen.' : 'Datei gelöscht.', Boolean(result?.cleanup_pending)); }
     catch (e) { toast(e.message, true); }
   }));
@@ -1034,3 +1035,6 @@ document.addEventListener('ts-media-session-reset',()=>{
   if($('v17HubSearch'))$('v17HubSearch').value='';
 });
 $('v2320Preview')?.addEventListener('cancel',e=>{e.preventDefault();v2320ClosePreview();});
+
+// Refresh presentation only, without modifying selected media or publication jobs.
+document.addEventListener('ts-language-change',()=>{v17ImportRender();v17RenderHub();});

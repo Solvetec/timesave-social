@@ -111,3 +111,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 ### Internationalisierung 23.27 (Teil 2)
 - [x] Englische Anmeldung und Hauptnavigation, lokale Sprachwahl, bekannte Authentifizierungsmeldungen.
 - [ ] Vollständige englische Arbeitsbereiche, E-Mails, Rechtstexte und dynamische Meldungen; reale Prüferstrecke testen.
+
+### V23.28 – Sprachabdeckung
+- Statische Medienoberflächen und ausgewählte dynamische Mediathek-/Upload-Aktionen übersetzt. Englische Prüferoberfläche weiterhin unvollständig; insbesondere Kamera, Veröffentlichungsbestätigung, Einwilligungen und dynamische Fehler vor Einreichung vollständig prüfen. Nutzerinhalte und API-Werte unverändert lassen.
