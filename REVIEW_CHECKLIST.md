@@ -1,4 +1,4 @@
-# TimeSave Social V23.06 – Freigabe-Checkliste
+# TimeSave Social V23.08 – Freigabe-Checkliste
 
 Stand: 2026-12-11. Keine Freigabe garantiert. Vor Einreichung auf realem Deployment prüfen.
 
@@ -42,3 +42,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - Hoch-, Quer- und Quadratformat beim WebM/MOV-Import und bei automatischer MP4-Kompression prüfen; keine erzwungene Hochskalierung und maximal 30 fps in diesen Pfaden. Studio-Exporte mit explizitem Format behalten ihre bisherige Behandlung.
 - Kurze und lange Clips inklusive Audio auf tatsächlichen Geräten prüfen; Ergebnis vor Veröffentlichung mit Vorschau vergleichen. Timeout bei Konvertierung führt zu HTTP 408, nicht zu einem allgemeinen Serverfehler.
 - Lokale echte FFmpeg-Testencodes: `python -m unittest discover -s tests -v`. Render-RAM und echte Provider-Uploads separat prüfen.
+
+## V23.08 – Transport
+- Slider bei fehlendem Medium und Fehler deaktiviert, nach Metadaten wieder verfügbar; bei schnellen Sprüngen und Medienwechsel Uhr und tatsächliches Bild vergleichen. Tastatur, Touch und Maus sowie Abmeldung prüfen. Node-Tests simulieren Transportereignisse, kein realer Browsertest.

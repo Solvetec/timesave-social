@@ -1,3 +1,8 @@
+## V23.08 – Video-Transport
+- Zeitposition während laufender Seek-Vorgänge nicht durch alte timeupdate-Ereignisse überschreiben; nach seeked synchronisieren.
+- Transport bei Medienfehler oder emptied zurücksetzen, Slider bis zu gültigen Metadaten deaktivieren.
+- Regressionstests für Transport; keine Tarif- oder API-Änderungen.
+
 ## V23.07 – Videoimport und Ressourcen
 - Gemeinsamer FFmpeg-Skalierungsfilter für Hoch-, Quer- und Quadratformat. WebM/MOV-Konvertierung auf maximal 1080p (lange Kante 1920) und 30 fps begrenzt; automatische MP4-Kompression nutzt passende Orientierung und höchstens 30 fps ohne erzwungenes Hochrechnen niedriger Bildraten. Studioformat-Pfad unverändert.
 - Konvertierung wählt erste Video- und optional erste Audiospur. Timeout liefert verständlichen HTTP-408-Fehler. Redundanten Import entfernt; keine aktiven Dateien gelöscht.

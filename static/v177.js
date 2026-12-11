@@ -408,17 +408,17 @@ if (v177Vid) {
   v177Vid.addEventListener('loadedmetadata', () => {
     v177State.duration = Number.isFinite(v177Vid.duration) ? v177Vid.duration : 0;
     if ($('v177ClockTotal')) $('v177ClockTotal').textContent = v177FmtClock(v177State.duration);
-    if ($('v177Scrubber')) { $('v177Scrubber').max = String(v177State.duration || 1); $('v177Scrubber').value = '0'; }
+    if ($('v177Scrubber')) { $('v177Scrubber').max = String(v177State.duration || 1); $('v177Scrubber').disabled = !(v177State.duration > 0); v177ShowPosition(v177Vid.currentTime || 0); }
     if ($('v177LengthInfo')) $('v177LengthInfo').textContent = 'Originaldauer: ' + v177FmtClock(v177State.duration);
     if ($('v9VideoDuration') && v177State.duration > 0) $('v9VideoDuration').value = String(Math.min(Math.round(v177State.duration * 10) / 10, 14400));
     v177RenderTimeline();
     if (typeof v1724ApplyPreviewTransform === 'function') v1724ApplyPreviewTransform();
   });
   v177Vid.addEventListener('timeupdate', () => {
-    if (!v177Scrubbing && v177PendingSeek === null && !v177SeekFrame) v177ShowPosition(v177Vid.currentTime);
+    if (!v177Scrubbing && v177PendingSeek === null && !v177SeekFrame && !v177Vid.seeking) v177ShowPosition(v177Vid.currentTime);
     v177SchedulePlaybackPaint();
   });
-  v177Vid.addEventListener('seeked', () => { v177CancelPlaybackPaint(); v177FlushSeek(); v177PaintOverlay(); });
+  v177Vid.addEventListener('seeked', () => { v177CancelPlaybackPaint(); v177FlushSeek(); if (!v177Scrubbing && !v177SeekFrame && !v177Vid.seeking && v177PendingSeek === null) v177ShowPosition(v177Vid.currentTime); v177PaintOverlay(); });
   v177Vid.addEventListener('play', () => { v177PaintOverlay(); if ($('v177PlayPause')) $('v177PlayPause').textContent = '⏸ Pause'; });
   v177Vid.addEventListener('pause', () => { v177CancelPlaybackPaint(); if ($('v177PlayPause')) $('v177PlayPause').textContent = '▶ Abspielen'; v177PaintOverlay(); });
 }
@@ -470,6 +470,7 @@ function v177SeekTo(target) {
 function v177SeekBy(delta) {
   if (!v177CanSeek()) return false;
   const base = v177SliderTarget ?? v177PendingSeek?.position ?? v177Vid.currentTime;
+  if (!Number.isFinite(delta)) return false;
   v177CancelSeek(); return v177SeekTo(base + delta);
 }
 $('v177Back5')?.addEventListener('click', () => v177SeekBy(-5));
@@ -478,7 +479,15 @@ $('v177Scrubber')?.addEventListener('pointerdown',()=>{v177Scrubbing=true;});
 window.addEventListener('pointerup',()=>{v177Scrubbing=false;});
 window.addEventListener('pointercancel',()=>{v177CancelSeek();});
 window.addEventListener('blur',v177CancelSeek);
-v177Vid?.addEventListener('emptied',()=>{v177CancelPlaybackPaint();v177CancelSeek();v177ShowPosition(0);});
+function v177ResetTransport() {
+  v177CancelPlaybackPaint(); v177CancelSeek(); v177State.duration = 0;
+  const slider = $('v177Scrubber'), total = $('v177ClockTotal'), play = $('v177PlayPause');
+  if (slider) { slider.max = '1'; slider.disabled = true; }
+  if (total) total.textContent = v177FmtClock(0);
+  if (play) play.textContent = '▶ Abspielen';
+  v177ShowPosition(0);
+}
+for (const event of ['emptied','error']) v177Vid?.addEventListener(event,v177ResetTransport);
 $('v177Scrubber')?.addEventListener('input', () => {
   const target = Number($('v177Scrubber').value);
   v177SliderTarget = target;
