@@ -309,3 +309,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - V23.93: regression for truncated JPEG pixel data, intact original bytes and transparent WebP conversion. Live device imports pending.
 
 - V23.94: test legacy story positions and conflicting predecessor statuses at identical timestamps; verify real scheduled story sequences separately.
+
+## V23.95 – Calendar design
+- Verify calendar controls, dark-mode selection, date input and narrow workspace layout on real devices.

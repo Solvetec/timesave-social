@@ -3742,3 +3742,18 @@ html[data-theme="dark"] #v2320Preview{background:#201733;color:#fff;}
 @media(max-width:360px){
   #v197CameraStudio :is(.v197-cam-actions,.v197-native-fallback,.v197-review-actions,.v197-cam-result-actions){grid-template-columns:minmax(0,1fr);}
 }
+
+/* V23.95: readable calendar controls in narrow workspaces and both themes. */
+#queue .v17-calendar-surface {min-width:0;container-type:inline-size;}
+#queue .v17-calendar-surface .v17-flex > * {min-width:0;max-width:100%;overflow-wrap:anywhere;}
+#queue .v17-calendar-surface button {min-height:44px!important;white-space:normal;}
+#queue .ts-week-jump input {box-sizing:border-box;min-height:44px;font-size:16px;}
+#queue .v17-week-day {box-sizing:border-box;color:var(--v18-ink);}
+#queue .v17-week-head > span {min-width:0;overflow-wrap:anywhere;}
+html[data-theme="dark"] #queue .v17-week-day.v192-day-selected {border-color:#b69af7;box-shadow:0 0 0 2px #b69af7;background:var(--v18-surface-2)!important;}
+html[data-theme="dark"] #queue .v17-week-head > span:last-child {color:var(--v18-ink);}
+@container (max-width:340px) {
+  #queue .v17-week {grid-template-columns:repeat(4,minmax(0,1fr))!important;}
+  #queue .v17-calendar-surface .v17-flex > .v17-flex {width:100%;}
+  #queue .ts-week-jump input {width:100%;}
+}

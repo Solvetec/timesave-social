@@ -1,3 +1,7 @@
+## V23.95 – Responsive calendar design
+
+- Improve narrow calendar layouts, touch targets, wrapping, date input and dark-mode selection. No scheduling changes.
+
 ## V23.94 – Consistent story predecessor ordering
 
 - Recognize legacy NULL positions as part one in dispatch; prefer unconfirmed predecessors at equal timestamps in both scheduler and archive, with deterministic ID ordering.
