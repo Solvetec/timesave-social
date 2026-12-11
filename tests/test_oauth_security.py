@@ -31,6 +31,35 @@ class OAuthSecurityTests(unittest.TestCase):
     def state(self):
         return m.new_oauth_state('google',user=self.user)
 
+    def test_forget_revokes_only_old_own_session(self):
+        from fastapi.testclient import TestClient
+        with m.dbconn() as db:
+            active = m._create_user_session(db, self.uid)
+            old = m._create_user_session(db, self.uid)
+            foreign = m._create_user_session(db, 'foreign-' + self.uid)
+        client = TestClient(m.app)
+        for cookie in (foreign, active, old):
+            response = client.post('/api/auth/forget', headers={'Authorization': 'Bearer '+active, 'Cookie': m.REMEMBER_COOKIE+'='+cookie})
+            self.assertEqual(response.status_code, 200)
+            self.assertIn('Max-Age=0', response.headers['set-cookie'])
+        self.assertEqual(m.current_user(active,None)['id'], self.uid)
+        with m.dbconn() as db:
+            self.assertIsNotNone(db.execute('SELECT 1 FROM user_sessions WHERE token_hash=?',(m.hashlib.sha256(foreign.encode()).hexdigest(),)).fetchone())
+        with self.assertRaises(HTTPException):
+            m.current_user(old,None)
+
+    def test_resume_rejects_raw_admin_key_but_accepts_session(self):
+        from fastapi.testclient import TestClient
+        client = TestClient(m.app)
+        response = client.post('/api/auth/resume', headers={'Cookie': m.REMEMBER_COOKIE+'='+m.ADMIN_TOKEN})
+        self.assertEqual(response.status_code, 401)
+        self.assertNotIn(m.ADMIN_TOKEN, response.text)
+        with m.dbconn() as db:
+            token = m._create_user_session(db, m._admin_session_owner())
+        response = client.post('/api/auth/resume', headers={'Cookie': m.REMEMBER_COOKIE+'='+token})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['token'], token)
+
     def test_storage_status_single_file_probe_and_owner_scope(self):
         from pathlib import Path
         from unittest.mock import patch

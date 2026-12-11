@@ -1,3 +1,7 @@
+## V23.67 – Remembered session isolation
+
+- Revoke obsolete remembered sessions only for the authenticated account, preserve the current bearer, and reject raw administrator keys in resume cookies.
+
 ## V23.66 – Connection and reviewer messages
 
 - Localize known API errors, connectivity warnings and reviewer access confirmations. Preserve unknown server messages and request/retry behavior.

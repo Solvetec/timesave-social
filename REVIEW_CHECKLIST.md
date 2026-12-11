@@ -239,3 +239,5 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - V23.65: verify planning and review dialog names, close controls, internal scrolling at 320px and desktop; full authenticated browser test remains open.
 
 - V23.66: verify English connection loss/recovery, uncertain write outcomes and reviewer grant/revoke messages in live browser; unknown provider errors remain unchanged.
+
+- V23.67: Test old remembered-session revocation, active bearer preservation, foreign-session isolation and rejection of raw administrator keys in resume cookies. Live browser verification remains open.
