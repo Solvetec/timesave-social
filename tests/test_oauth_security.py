@@ -423,3 +423,35 @@ class MalformedCredentialTests(unittest.TestCase):
     def test_unicode_verification_filename(self):
         self.assertFalse(m._tiktok_verify_matches('é.txt','verify.txt'))
         self.assertTrue(m._tiktok_verify_matches('verify.txt','verify'))
+
+class TikTokPreflightPerformanceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_bounded_parallel_preflight_and_failure(self):
+        import asyncio
+        import httpx
+        from unittest.mock import patch
+        for fail in (False, True):
+            active = peak = 0
+            seen = []
+            class Client:
+                async def __aenter__(self): return self
+                async def __aexit__(self, *args): pass
+                async def head(self, url):
+                    nonlocal active, peak
+                    seen.append(url)
+                    active += 1
+                    peak = max(peak, active)
+                    try:
+                        await asyncio.sleep(0)
+                        return httpx.Response(503 if fail and url == '1' else 200,
+                            headers={'content-type':'image/jpeg','content-length':'100'})
+                    finally:
+                        active -= 1
+            with patch.object(m.httpx,'AsyncClient',return_value=Client()):
+                if fail:
+                    with self.assertRaises(m.SafePublicationRetry):
+                        await m._check_tiktok_media_urls(list('0123456'))
+                else:
+                    await m._check_tiktok_media_urls(list('0123456'))
+            self.assertEqual(peak,3)
+            self.assertEqual(active,0)
+            self.assertEqual(seen,list('012' if fail else '0123456'))

@@ -1,3 +1,7 @@
+## V23.87 – Bounded TikTok media preflight concurrency
+
+- Check up to three carousel media URLs concurrently using one HTTP client; preserve error priority, stop before subsequent batches on failure, and retain all existing validation and posting limits.
+
 ## V23.86 – Publication feedback localization
 
 - Localize known dispatch recovery, account disconnect and publication progress messages in the archive; search both original and displayed results. Preserve captions, raw job data and unknown provider messages.

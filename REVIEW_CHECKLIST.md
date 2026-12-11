@@ -289,3 +289,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - V23.85: simulated local progress and final status-write failures; claim-scoped recovery. Live database outage and provider confirmation tests remain open.
 
 - V23.86: verify English recovery messages, original German results, unknown provider details and unchanged captions. Live browser verification remains open.
+
+### V23.87
+- Verify carousel preflight with mocked concurrent HEAD responses, bounded concurrency and failure before later batches. Live provider and Render latency checks remain open.
