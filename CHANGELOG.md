@@ -1,3 +1,7 @@
+## V23.74 – Speed-aware video export
+
+- Adapt intermediate frame rate to playback speed (up to 50 fps at 2x), retaining 25 fps output and reducing repeated frames in fast-motion exports. Real FFmpeg regression verifies motion, duration, dimensions and unchanged source.
+
 ## V23.73 – Platform revocation confirmation
 
 - Reject ambiguous TikTok revoke response bodies instead of reporting confirmed external revocation. Preserve local disconnect and empty successful responses.

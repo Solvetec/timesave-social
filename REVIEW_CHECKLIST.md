@@ -257,3 +257,5 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 ### V23.73
 - [x] Mocked TikTok revocation response validation and token privacy.
 - [ ] Verify actual provider revocation and reconnection during platform review.
+
+- V23.74: Real local FFmpeg 50 fps source / 2x landscape export tested for distinct decoded frames, duration, resolution and source integrity. Device, audio/overlay speed combinations and Render resource measurements remain open.

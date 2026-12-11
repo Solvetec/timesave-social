@@ -28,6 +28,36 @@ class OAuthSecurityTests(unittest.TestCase):
             raw = m._create_user_session(db,self.uid)
         self.user = m.current_user(None,'Bearer '+raw)
 
+    @unittest.skipUnless(m.shutil.which('ffmpeg') and m.shutil.which('ffprobe'), 'FFmpeg required')
+    def test_studio_speed_export_real_frames(self):
+        import asyncio, subprocess, hashlib
+        from unittest.mock import patch
+        source_id = m.uuid.uuid4().hex
+        source = m.MEDIA / (source_id + '.mp4')
+        subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','testsrc2=size=320x180:rate=50',
+                        '-t','2','-c:v','libx264','-threads','1',str(source)],check=True,timeout=30)
+        original = hashlib.sha256(source.read_bytes()).digest()
+        with m.dbconn() as db:
+            db.execute('INSERT INTO media(id,filename,original_name,mime,created_at,owner_id) VALUES(?,?,?,?,?,?)',
+                       (source_id,source.name,'source.mp4','video/mp4',m.now(),self.uid))
+        req = m.VideoStudioRequest(media_id=source_id,format='landscape',playback_speed=2)
+        with patch.object(m,'_find_ffmpeg',return_value=m.shutil.which('ffmpeg')):
+            result = asyncio.run(m._render_video_studio(req,self.user,lambda *args: None))
+        output = m.MEDIA / (result['id']+'.mp4')
+        info = m.telegram_story_probe(output)
+        video = next(v for v in info['streams'] if v['codec_type']=='video')
+        self.assertEqual((video['width'],video['height']),(1280,720))
+        self.assertAlmostEqual(result['seconds'],1,places=2)
+        # Compare decoded neighbouring frames: a 50 fps moving source at 2x
+        # should retain distinct motion throughout the 25 fps export.
+        raw = subprocess.check_output(['ffmpeg','-v','error','-i',str(output),'-vf','scale=160:90,format=gray','-f','rawvideo','-'],timeout=30)
+        size = 160*90
+        frames = [raw[i:i+size] for i in range(0,len(raw),size)]
+        self.assertGreaterEqual(len(frames),24)
+        differences = [sum(abs(a-b) for a,b in zip(x,y))/size for x,y in zip(frames,frames[1:])]
+        self.assertGreater(sum(d>0.5 for d in differences),20)
+        self.assertEqual(hashlib.sha256(source.read_bytes()).digest(),original)
+
     def test_tiktok_revocation_confirmation(self):
         import asyncio
         from unittest.mock import patch, AsyncMock
