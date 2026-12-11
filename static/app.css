@@ -3701,3 +3701,7 @@ html[data-theme="dark"] #v2320Preview{background:#201733;color:#fff;}
   #jobEditor,#v17ReviewDialog{padding:14px;}
   #jobEditor .spread>button,#v17ReviewDialog .v17-flex>button{flex-shrink:0;min-width:44px;min-height:44px;}
 }
+
+#queue .ts-week-jump { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0; }
+#queue .ts-week-jump input { width:auto; max-width:100%; min-width:0; }
+#queue .v17-week-day:focus-visible { outline:2px solid currentColor; outline-offset:2px; }

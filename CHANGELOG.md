@@ -1,3 +1,7 @@
+## V23.72 – Calendar date navigation
+
+- Jump directly to a calendar week using a date input, with DST-safe civil date arithmetic. Clear stale day filters when navigating outside their week; support keyboard selection and pressed state. No changes to stored schedules.
+
 ## V23.71 – Cancellation-safe media workers
 
 - Keep import admission and temporary workspace alive until running copy, image conversion, video encoding or verification workers exit on request cancellation. Preserve cancellation and existing limits; do not launch additional workers or retry uploads.

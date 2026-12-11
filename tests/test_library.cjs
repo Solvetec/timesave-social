@@ -78,3 +78,27 @@ test('creative picker searches paths with multiple Unicode terms and preserves o
  assert.equal(count('  ','image'),2);
  assert.equal(JSON.stringify(c.entries),before);
 });
+
+test('calendar date jump handles year boundaries, DST and invalid dates',()=>{
+ const c=vm.createContext({v17State:{weekOffset:0},v17RenderWeek:()=>{}});
+ vm.runInContext(src.slice(src.indexOf('function v17WeekOffsetForDate('),src.indexOf('function v17RenderWeek(')),c);
+ const offset=(date,now)=>vm.runInContext(`v17WeekOffsetForDate(${JSON.stringify(date)},new Date(${JSON.stringify(now)}))`,c);
+ assert.equal(offset('2027-01-03','2026-12-28T12:00:00'),0);
+ assert.equal(offset('2027-01-04','2026-12-28T12:00:00'),1);
+ assert.equal(offset('2026-12-27','2026-12-28T12:00:00'),-1);
+ assert.equal(offset('2026-03-30','2026-03-23T12:00:00'),1);
+ assert.equal(offset('2026-02-30','2026-02-01T12:00:00'),null);
+ assert.equal(offset('','2026-02-01T12:00:00'),null);
+});
+
+test('week navigation clears out-of-week day filters and allows keyboard selection',()=>{
+ const el={dataset:{},classList:{toggle(){}},querySelector:()=>null,setAttribute(k,v){this[k]=v},addEventListener(k,v){this[k]=v}};
+ const root={classList:{toggle(){}},querySelectorAll:()=>[el]};
+ let renders=0;
+ const c=vm.createContext({byId:()=>root,getWeekOffset:()=>0,onlyBusyDays:false,selectedDayKey:'2000-01-01',renderJobCardsV192:()=>renders++});
+ const code=fs.readFileSync('static/planning-tools.js','utf8');
+ vm.runInContext(code.slice(code.indexOf('  function enhanceWeekCalendar()'),code.indexOf('  window.v196DeleteJob')),c);
+ vm.runInContext('enhanceWeekCalendar()',c);assert.equal(c.selectedDayKey,'');assert.equal(renders,1);assert.equal(el.tabIndex,0);
+ let prevented=false;el.keydown({key:'Enter',preventDefault(){prevented=true}});assert.equal(prevented,true);assert.equal(c.selectedDayKey,el.dataset.v192Day);assert.equal(el['aria-pressed'],'true');
+ el.keydown({key:' ',preventDefault(){}});assert.equal(c.selectedDayKey,'');assert.equal(el['aria-pressed'],'false');assert.equal(renders,3);
+});

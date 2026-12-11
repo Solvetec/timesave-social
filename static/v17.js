@@ -817,6 +817,26 @@ function v17WeekChange(delta) {
   v17RenderWeek();
 }
 
+// Compare civil dates, not elapsed local hours (DST-safe week navigation).
+function v17WeekOffsetForDate(value, now = new Date()) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const target = new Date(value + 'T00:00:00Z');
+  if (!Number.isFinite(target.getTime()) || target.toISOString().slice(0,10) !== value) return null;
+  const today = new Date(0);
+  today.setUTCFullYear(now.getFullYear(), now.getMonth(), now.getDate());
+  today.setUTCHours(0,0,0,0);
+  today.setUTCDate(today.getUTCDate() - (today.getUTCDay()+6)%7);
+  return Math.floor((target - today)/604800000);
+}
+function v17JumpWeek(value) {
+  const offset = v17WeekOffsetForDate(value);
+  if (offset === null) return;
+  v17State.weekOffset = offset;
+  v17RenderWeek();
+  const input = $('v17WeekJump');
+  if (input) input.value = value;
+}
+
 function v17RenderWeek() {
   const root = $('v17Week');
   if (!root) return;
@@ -831,6 +851,8 @@ function v17RenderWeek() {
     $('v17WeekLabel').textContent = monday.toLocaleDateString(tsMediaT('de-DE','en-GB'), { day: '2-digit', month: '2-digit' }) + ' – ' +
       sunday.toLocaleDateString(tsMediaT('de-DE','en-GB'), { day: '2-digit', month: '2-digit', year: 'numeric' });
   }
+  const dateInput = $('v17WeekJump');
+  if (dateInput) dateInput.value = monday.toLocaleDateString('sv-SE');
   const todayStr = nowDate.toLocaleDateString('sv-SE');
   const daysHtml = [];
   for (let i = 0; i < 7; i++) {

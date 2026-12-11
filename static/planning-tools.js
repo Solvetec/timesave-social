@@ -905,6 +905,10 @@
     monday.setDate(monday.getDate() - dayIdx + weekOffset * 7);
 
     const dayEls = Array.from(weekRoot.querySelectorAll('.v17-week-day'));
+    const sunday = new Date(monday);
+    sunday.setDate(monday.getDate()+6);
+    const filterOutsideWeek = selectedDayKey && (selectedDayKey < monday.toLocaleDateString('sv-SE') || selectedDayKey > sunday.toLocaleDateString('sv-SE'));
+    if (filterOutsideWeek) selectedDayKey = '';
     dayEls.forEach((el, idx) => {
       const d = new Date(monday);
       d.setDate(monday.getDate() + idx);
@@ -913,15 +917,24 @@
       el.classList.toggle('v192-day-empty', !hasChips);
       el.classList.toggle('v192-day-selected', selectedDayKey === key);
       el.dataset.v192Day = key;
+      el.tabIndex = 0;
+      el.setAttribute('role','button');
+      el.setAttribute('aria-pressed',String(selectedDayKey === key));
       if (!el.dataset.v192ClickBound) {
         el.dataset.v192ClickBound = '1';
-        el.addEventListener('click', () => {
-          selectedDayKey = selectedDayKey === key ? '' : key;
+        const select = () => {
+          const day = el.dataset.v192Day;
+          selectedDayKey = selectedDayKey === day ? '' : day;
           enhanceWeekCalendar();
           renderJobCardsV192();
+        };
+        el.addEventListener('click', select);
+        el.addEventListener('keydown', event => {
+          if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(); }
         });
       }
     });
+    if (filterOutsideWeek) renderJobCardsV192();
   }
 
 

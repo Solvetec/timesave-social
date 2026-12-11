@@ -1,5 +1,6 @@
 /* Presentation-only localization catalog. */
 window.tsMediaLanguage = {
+  "Zum Datum": "Jump to date",
   "Öffentliche Videos sind nach der Veröffentlichung für alle sichtbar. Die Auswahl gilt nur für diesen geplanten Beitrag.": "Public videos are visible to everyone after publication. This choice applies only to this scheduled post.",
   "YouTube: Ungültige Sichtbarkeit.": "YouTube: Invalid visibility.",
   "Geplante Veröffentlichung aktualisiert.": "Scheduled post updated.",

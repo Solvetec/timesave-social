@@ -249,3 +249,7 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - V23.70: Measure import responsiveness and simultaneous health requests on Render; verify disk-full and cancellation behavior on the deployed volume. Local bounded-copy regression is not a network throughput benchmark.
 
 - V23.71: Verify cancelled imports retain their slot until the active worker exits; local regression covers repeated cancellation and worker failure. Real disconnects and Render resource measurements remain pending.
+
+### V23.72
+- [x] Local date jump, year boundary and DST arithmetic; stale day filter and keyboard selection regression tests.
+- [ ] Verify native date picker and keyboard interaction on real mobile and desktop browsers.
