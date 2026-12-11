@@ -1,3 +1,8 @@
+## V23.20 – Mediathek & Vorschau
+
+- Gemeinsame Medienübersicht, Typfilter, korrigierte Größensortierung, Anzeige in Gruppen von 24, unbeschnittene Vorschaubilder und kompakte Aktionsmenüs.
+- Private Bild-Miniatur und Video-Streaming im Vorschaufenster; Abbruch bei Navigation und Sitzungswechsel. Kein automatischer Versand. Keine Datenbankmigration.
+
 ## V23.19 – Wiederherstellung unterbrochener Aufträge
 
 - Persistente eindeutige Versandmarkierung: vor Versand unterbrochene Scheduler-Aufträge werden beim Neustart wieder eingeplant; nach Versandbeginn bleibt eine manuelle Prüfung erforderlich.

@@ -70,7 +70,8 @@ function v17TransmitMedia(file, onProgress, optimizeVideo = true, cameraVideo = 
 
 const v17State = window.v17State = {
   kind: 'image',
-  hubKind: 'image',
+  hubKind: 'all',
+  hubLimit: 24,
   filter: 'all',
   defaultImage: '',
   defaultVideo: '',
@@ -154,19 +155,23 @@ function v17SetKind(kind) {
 }
 
 function v17HubKind(kind) {
-  v17State.hubKind = kind === 'video' ? 'video' : 'image';
+  v17State.hubKind = ['image','video'].includes(kind) ? kind : 'all';
+  v17State.hubLimit = 24;
+  $('v17HubAll')?.classList.toggle('selected', v17State.hubKind === 'all');
   $('v17HubImg')?.classList.toggle('selected', v17State.hubKind === 'image');
   $('v17HubVid')?.classList.toggle('selected', v17State.hubKind === 'video');
+  for (const [id,k] of [['v17HubAll','all'],['v17HubImg','image'],['v17HubVid','video']]) $(id)?.setAttribute('aria-pressed',String(v17State.hubKind===k));
   v17RenderHub();
 }
 
 function v17SortMedia(kind, search, sort) {
   const q = (search || '').toLowerCase().trim();
-  const list = media.filter(m => (kind === 'video' ? m.mime === 'video/mp4' : m.mime?.startsWith('image/')))
+  const list = media.filter(m => (kind === 'all' ? m.mime === 'video/mp4' || m.mime?.startsWith('image/') : kind === 'video' ? m.mime === 'video/mp4' : m.mime?.startsWith('image/')))
     .filter(m => !q || (m.original_name || '').toLowerCase().includes(q));
   if (sort === 'old') list.sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
   else if (sort === 'az') list.sort((a, b) => (a.original_name || '').localeCompare(b.original_name || '', 'de'));
   else if (sort === 'za') list.sort((a, b) => (b.original_name || '').localeCompare(a.original_name || '', 'de'));
+  else if (sort === 'big' || sort === 'small') list.sort((a,b) => (sort === 'big' ? -1 : 1)*((Number(a.bytes)||0)-(Number(b.bytes)||0)));
   else list.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
   return list;
 }
@@ -754,24 +759,29 @@ async function v17ConfirmPublish() {
 function v17RenderHub() {
   const root = $('v17HubAssets');
   if (!root) return;
+  if (!$('mediaHub')?.classList.contains('active')) return;
   const items = v17SortMedia(v17State.hubKind, $('v17HubSearch')?.value, $('v17HubSort')?.value);
-  if ($('v17HubCount')) $('v17HubCount').textContent = items.length + ' ' + (v17State.hubKind === 'video' ? 'Video(s)' : 'Bild(er)') + ' angezeigt';
-  root.innerHTML = items.map(m => {
+  const visible = items.slice(0,v17State.hubLimit);
+  if ($('v17HubCount')) $('v17HubCount').textContent = `${visible.length} von ${items.length} Medien angezeigt`;
+  if ($('v17HubMore')) $('v17HubMore').hidden = visible.length >= items.length;
+  root.innerHTML = visible.map(m => {
     const isVid = m.mime === 'video/mp4';
     return `<div class="v17-asset-card">` +
-      `<div class="v17-asset-thumb"><img data-hub-thumb="${esc(m.id)}" alt="Vorschau">` +
-      `<span class="v17-asset-badge">${isVid ? 'MP4' : 'BILD'}${m.missing ? ' · fehlt' : ''}</span></div>` +
+      `<button type="button" class="v17-asset-thumb ts-hub-preview" data-hub-preview="${esc(m.id)}" aria-label="Vorschau: ${esc(m.original_name)}" ${m.missing ? 'disabled' : ''}>${m.missing ? 'Datei fehlt' : `<img data-hub-thumb="${esc(m.id)}" alt="" decoding="async">`}` +
+      `<span class="v17-asset-badge">${isVid ? 'MP4' : 'BILD'}${m.missing ? ' · fehlt' : ''}</span></button>` +
       `<div class="v17-asset-name" title="${esc(m.original_name)}">${esc(m.original_name)}</div>` +
       `<div class="v17-asset-meta">${v176FmtSize(m.bytes)} · ${new Date(m.created_at).toLocaleDateString('de-DE')}</div>` +
       `<div class="v17-asset-actions">` +
-      `<button type="button" class="tiny" data-hub-use="${esc(m.id)}">✦ Nutzen</button>` +
-      `<button type="button" class="outline tiny" data-hub-edit="${esc(m.id)}" data-hub-vid="${isVid ? '1' : '0'}">${isVid ? '▶ Edit' : '◈ Edit'}</button>` +
-      `<button type="button" class="outline tiny" data-hub-dl="${esc(m.id)}">⬇</button>` +
-      `<button type="button" class="outline tiny" data-hub-rename="${esc(m.id)}">✎</button>` +
-      `<button type="button" class="danger tiny" data-hub-del="${esc(m.id)}">✕</button>` +
+      `<button type="button" class="tiny" data-hub-use="${esc(m.id)}" ${m.missing ? 'disabled' : ''}>Verwenden</button>` +
+      `<button type="button" class="outline tiny" data-hub-edit="${esc(m.id)}" data-hub-vid="${isVid ? '1' : '0'}" ${m.missing ? 'disabled' : ''}>Bearbeiten</button>` +
+      `<details class="ts-hub-options"><summary>Weitere Optionen</summary><div>` +
+      `<button type="button" class="outline tiny" data-hub-dl="${esc(m.id)}" ${m.missing ? 'disabled' : ''}>Herunterladen</button>` +
+      `<button type="button" class="outline tiny" data-hub-rename="${esc(m.id)}">Umbenennen</button>` +
+      `<button type="button" class="danger tiny" data-hub-del="${esc(m.id)}">Löschen</button></div></details>` +
       `</div></div>`;
   }).join('') || '<p class="v17-empty">Keine Dateien gefunden.</p>';
   root.querySelectorAll('[data-hub-thumb]').forEach(img => loadImageInto(img, img.dataset.hubThumb));
+  root.querySelectorAll('[data-hub-preview]').forEach(b=>b.addEventListener('click',()=>v2320OpenPreview(b.dataset.hubPreview))); 
   root.querySelectorAll('[data-hub-use]').forEach(b => b.addEventListener('click', () => { v17SelectDefault(b.dataset.hubUse); nav('publish'); }));
   root.querySelectorAll('[data-hub-edit]').forEach(b => b.addEventListener('click', () => {
     if (b.dataset.hubVid === '1') openVideoStudio(b.dataset.hubEdit); else openStudio(b.dataset.hubEdit);
@@ -942,6 +952,7 @@ nav = function(id) {
   if (titles[id]) $('pageTitle').textContent = titles[id];
   if (id === 'composer') { if (typeof v12RenderGallery === 'function') v12RenderGallery(); if (typeof renderTargets === 'function') renderTargets(); }
   if (id === 'publish') { v17RenderAssets(); v17RenderProviders(); v17RenderSelectedTargets(); if (typeof v2181DraftEnter === 'function') v2181DraftEnter(); }
+  if (id !== 'mediaHub') v2320ClosePreview();
   if (id === 'mediaHub') { v17RenderHub(); if (typeof v1723LoadStorage === 'function') v1723LoadStorage(); }
   if (id === 'drafts' && typeof v1723LoadDrafts === 'function') v1723LoadDrafts();
   if (id === 'queue') v17RenderWeek();
@@ -979,3 +990,47 @@ document.addEventListener('click', event => {
     if (consent) consent.checked = false;
   }
 }, true);
+
+// V23.20: one private preview at a time; no automatic playback or publication.
+let v2320PreviewRequest = null;
+function v2320ClosePreview(){
+  if(v2320PreviewRequest) v2320PreviewRequest.abort();
+  v2320PreviewRequest=null;
+  const dlg=$('v2320Preview'); if(!dlg)return;
+  const body=$('v2320PreviewBody');
+  for(const video of body.querySelectorAll('video')){video.pause();video.removeAttribute('src');video.load();}
+  body.replaceChildren();
+  if(dlg.open)dlg.close();
+}
+async function v2320OpenPreview(id){
+  const item=media.find(m=>m.id===id&&!m.missing),dlg=$('v2320Preview');
+  if(!item||!dlg||!auth)return;
+  v2320ClosePreview();
+  const session=auth, request=new AbortController();v2320PreviewRequest=request;
+  const body=$('v2320PreviewBody');$('v2320PreviewTitle').textContent=item.original_name;
+  dlg.showModal();
+  const valid=()=>!request.signal.aborted&&auth===session&&dlg.open;
+  try{
+    if(item.mime==='video/mp4'){
+      body.textContent='Video wird geladen …';
+      const url=await v9StreamURL(id,request.signal);if(!valid())return;
+      const video=document.createElement('video');video.controls=true;video.playsInline=true;video.preload='metadata';
+      video.addEventListener('error',()=>{if(valid())body.textContent='Video konnte nicht geladen werden. Vorschau erneut öffnen.';});
+      body.replaceChildren(video);video.src=url;
+    }else{
+      body.textContent='Bild wird geladen …';
+      const blob=await tsPreviewBlob(id,session);if(!valid())return;
+      if(!blob)throw Error('Bildvorschau nicht verfügbar.');
+      const img=document.createElement('img');img.alt=item.original_name;
+      const url=URL.createObjectURL(blob);const release=()=>URL.revokeObjectURL(url);
+      request.signal.addEventListener('abort',release,{once:true});
+      img.addEventListener('load',release,{once:true});img.addEventListener('error',()=>{release();if(valid())body.textContent='Bildvorschau nicht verfügbar.';},{once:true});
+      body.replaceChildren(img);img.src=url;
+    }
+  }catch(e){if(valid())body.textContent='Vorschau nicht verfügbar. Bitte erneut versuchen.';}
+}
+document.addEventListener('ts-media-session-reset',()=>{
+  v2320ClosePreview();$('v17HubAssets')?.replaceChildren();v17State.hubLimit=24;
+  if($('v17HubSearch'))$('v17HubSearch').value='';
+});
+$('v2320Preview')?.addEventListener('cancel',e=>{e.preventDefault();v2320ClosePreview();});

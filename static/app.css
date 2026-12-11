@@ -3626,3 +3626,21 @@ img.ts-official-logo { object-fit:contain!important; object-position:center; asp
 .ts-notice-row{padding:.75rem 0;border-top:1px solid currentColor;overflow-wrap:anywhere;}
 .ts-notice-row p{margin:.35rem 0;font-size:.9rem;}
 .ts-notices[hidden]{display:none!important;}
+/* V23.20: library-specific layout, full-frame thumbnails and compact actions. */
+#mediaHub .v17-asset-card{min-width:0;cursor:default;align-content:start;gap:8px;}
+#mediaHub .ts-hub-preview{width:100%;height:auto;aspect-ratio:4/3;min-height:0;padding:0;border:0;border-radius:10px;overflow:hidden;background:#201733;}
+#mediaHub .ts-hub-preview img{object-fit:contain;max-height:100%;min-width:0;min-height:0;}
+#mediaHub .v17-asset-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;}
+#mediaHub .v17-asset-actions button{width:100%;padding:5px 3px;overflow-wrap:anywhere;}
+#mediaHub .ts-hub-options{grid-column:1/-1;min-width:0;font-size:12px;}
+#mediaHub .ts-hub-options summary{cursor:pointer;padding:9px 2px;}
+#mediaHub .ts-hub-options div{display:grid;gap:5px;}
+#mediaHub #v17HubMore[hidden]{display:none!important;}
+#v2320Preview{width:min(92vw,760px);max-height:90dvh;overflow:auto;border:1px solid #a68bcc;border-radius:16px;padding:16px;color:inherit;background:var(--card,#fff);}
+#v2320Preview::backdrop{background:#160c28bb;}
+#v2320Preview header{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+#v2320Preview h3{overflow-wrap:anywhere;min-width:0;}
+#v2320PreviewBody{display:grid;place-items:center;background:#201733;color:#fff;min-height:100px;border-radius:10px;overflow:hidden;}
+#v2320PreviewBody :is(img,video){display:block;max-width:100%;max-height:65dvh;object-fit:contain;}
+html[data-theme="dark"] #v2320Preview{background:#201733;color:#fff;}
+@media(max-width:480px){#mediaHub .v17-asset-actions{grid-template-columns:1fr;}#mediaHub .v17-asset-name{white-space:normal;overflow-wrap:anywhere;}}

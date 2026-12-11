@@ -82,3 +82,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 ### V23.19 – Wiederherstellung
 - [x] Vor Versand unterbrochene Aufträge sicher erneut einplanen; unklare Versandresultate nicht automatisch wiederholen.
 - [ ] Neustart während tatsächlicher Plattformübertragung und PostgreSQL-Migration praktisch prüfen.
+
+## V23.20 – Mediathek
+- Vorschau, Auswahl und Bearbeiten mit Prüfkonto demonstrieren; Video-Ticket bleibt sitzungsgebunden, keine automatische Veröffentlichung. Reale Geräte und Kontowechsel prüfen.
