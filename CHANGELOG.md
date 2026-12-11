@@ -1,3 +1,7 @@
+## V23.93 – Image import integrity
+
+- Decode image pixels before registration to reject truncated JPEGs; flatten transparent WebP onto white before JPEG conversion. Preserve original JPEG/PNG bytes and existing limits.
+
 ## V23.92 – Studio audio track detection
 
 - Identify audio via structured FFprobe stream metadata; use anchored FFmpeg stream headers on portable installations. Reject failed probes instead of silently treating them as silent audio. Regression covers actual silent MP4 with misleading comment and successful silent export.

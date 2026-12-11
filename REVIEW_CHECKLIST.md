@@ -305,3 +305,5 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - V23.91: TikTok token response validation tested locally; verify real login and refresh on the deployed app.
 
 - V23.92: verify silent MP4 with misleading audio metadata exports correctly, FFmpeg-only fallback, failed probe handling and existing audio exports. Live Render and device tests remain open.
+
+- V23.93: regression for truncated JPEG pixel data, intact original bytes and transparent WebP conversion. Live device imports pending.

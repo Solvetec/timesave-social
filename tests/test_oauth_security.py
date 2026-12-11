@@ -53,6 +53,30 @@ class OAuthSecurityTests(unittest.TestCase):
             with self.assertRaises(HTTPException):
                 m._studio_has_audio(source,exe)
 
+    def test_image_import_decodes_pixels_and_preserves_transparency(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as td:
+            root = m.Path(td)
+            jpg = root / 'valid.jpg'
+            Image.new('RGB', (160, 120), 'blue').save(jpg)
+            original = jpg.read_bytes()
+            self.assertEqual(m._prepare_import_image(jpg, 'image/jpeg'), jpg)
+            self.assertEqual(jpg.read_bytes(), original)
+            bad = root / 'broken.jpg'
+            bad.write_bytes(original[:-20])
+            with Image.open(bad) as image:
+                image.verify()  # Header verification alone misses this damage.
+            with self.assertRaises(HTTPException) as err:
+                m._prepare_import_image(bad, 'image/jpeg')
+            self.assertEqual(err.exception.status_code, 400)
+            webp = root / 'transparent.webp'
+            Image.new('RGBA', (32, 32), (0, 0, 0, 0)).save(webp, lossless=True)
+            before = webp.read_bytes()
+            output = m._prepare_import_image(webp, 'image/webp')
+            with Image.open(output) as image:
+                self.assertEqual(image.getpixel((16, 16)), (255, 255, 255))
+            self.assertEqual(webp.read_bytes(), before)
+
     def test_tiktok_token_fields_validation(self):
         valid = {'access_token': 'access-test', 'refresh_token': 'refresh-test', 'expires_in': '7200'}
         token, refresh, expiry = m._tiktok_token_fields(valid)
