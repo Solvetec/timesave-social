@@ -1,3 +1,7 @@
+## V23.68 – Camera frame recovery
+
+- Restore canvas state on drawing failures; recover photo controls after synchronous capture failures; stop recording cleanly if the frame loop fails. Preserve recording profiles and output dimensions.
+
 ## V23.67 – Remembered session isolation
 
 - Revoke obsolete remembered sessions only for the authenticated account, preserve the current bearer, and reject raw administrator keys in resume cookies.

@@ -880,15 +880,17 @@
     const { dw, dh } = getOutputDimensions(camState.aspect);
     if (canvas.width !== dw || canvas.height !== dh) { canvas.width = dw; canvas.height = dh; }
     const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D unavailable');
     const swapped = camState.extraRotateDeg % 180 !== 0;
     const scale = Math.max(dw / (swapped ? srcH : srcW), dh / (swapped ? srcW : srcH)) * camState.zoom;
     ctx.save();
-    ctx.translate(dw / 2, dh / 2);
-    if (camState.mirror) ctx.scale(-1, 1);
-    ctx.rotate(camState.extraRotateDeg * Math.PI / 180);
-    ctx.filter = currentFilterCss();
-    ctx.drawImage(vid, -srcW * scale / 2, -srcH * scale / 2, srcW * scale, srcH * scale);
-    ctx.restore();
+    try {
+      ctx.translate(dw / 2, dh / 2);
+      if (camState.mirror) ctx.scale(-1, 1);
+      ctx.rotate(camState.extraRotateDeg * Math.PI / 180);
+      ctx.filter = currentFilterCss();
+      ctx.drawImage(vid, -srcW * scale / 2, -srcH * scale / 2, srcW * scale, srcH * scale);
+    } finally { ctx.restore(); }
   }
 
   function triggerFlash() {
@@ -1039,6 +1041,7 @@
     camState.busy = true; camState.photoPending = true; syncCamUi();
     triggerFlash();
     const canvas = document.createElement('canvas');
+    try {
     drawVideoToCanvas(vid, canvas);
     canvas.toBlob(async (blob) => {
       if (generation !== camState.generation) return;
@@ -1048,6 +1051,11 @@
       const file = new File([blob], 'kamera-foto-' + ts + '.jpg', { type: 'image/jpeg' });
       reviewCapture(file, 'image');
     }, 'image/jpeg', 0.93);
+    } catch (_) {
+      if (generation !== camState.generation) return;
+      camState.photoPending = false; camState.busy = false; syncCamUi();
+      notify('Foto konnte nicht erstellt werden.', true);
+    }
   }
 
   function pickRecorderMime() {
@@ -1098,6 +1106,12 @@
     }
     let recordStream = canvasStream;
     let drawTimer = null, frameRequest = null;
+    let cleaned = false;
+    // Stop cleanly instead of silently losing the frame loop or recording frozen images.
+    const drawFrame = () => {
+      try { drawVideoToCanvas(vid, canvas); return true; }
+      catch (_) { stopVideoRecording(); return false; }
+    };
     if (typeof canvas.captureStream === 'function') {
       const audioTracks = camState.stream.getAudioTracks().filter(t=>t.enabled && t.readyState==='live');
       if (audioTracks.length) {
@@ -1109,14 +1123,14 @@
       if (typeof vid.requestVideoFrameCallback==='function' && typeof vid.cancelVideoFrameCallback==='function') {
         const gate = frameGate(profile.rate);
       const draw = (now) => {
-        if(generation!==camState.generation)return;
-        if(vid.readyState>=2 && gate(now))drawVideoToCanvas(vid,canvas);
+        if(generation!==camState.generation || cleaned)return;
+        if(vid.readyState>=2 && gate(now) && !drawFrame()) return;
         frameRequest=vid.requestVideoFrameCallback(draw);
       };
         frameRequest=vid.requestVideoFrameCallback(draw);
       } else drawTimer = setInterval(() => {
-        if (generation !== camState.generation || !camState.stream || !vid || vid.readyState < 2) return;
-        drawVideoToCanvas(vid, canvas);
+        if (generation !== camState.generation || cleaned || !camState.stream || !vid || vid.readyState < 2) return;
+        if (!drawFrame()) { clearInterval(drawTimer); drawTimer = null; }
       }, 1000 / profile.rate);
     }
 
@@ -1124,7 +1138,6 @@
     let limitReached = false;
     const mimeType = pickRecorderMime();
     let rec;
-    let cleaned = false;
     const sourceTrack=camState.stream.getVideoTracks()[0];
     const onSourceEnded=()=>{if(generation===camState.generation && camState.recorder===rec){stopVideoRecording();}};
     const cleanup = () => {

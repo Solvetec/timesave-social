@@ -241,3 +241,5 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - V23.66: verify English connection loss/recovery, uncertain write outcomes and reviewer grant/revoke messages in live browser; unknown provider errors remain unchanged.
 
 - V23.67: Test old remembered-session revocation, active bearer preservation, foreign-session isolation and rejection of raw administrator keys in resume cookies. Live browser verification remains open.
+
+- V23.68: Verify camera frame failure recovery and photo controls on real devices, including landscape and portrait recordings. Local canvas tests use mocks; no actual camera quality or frame-rate measurement.

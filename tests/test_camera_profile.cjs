@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 // Load the actual camera module with a test-only export; no camera permissions.
-const source=fs.readFileSync('static/v197.js','utf8').replace(/\}\)\(\);\s*$/, 'globalThis.cameraTest={recordingProfile,frameGate,buildVideoConstraints,getOutputDimensions,camState};})();');
+const source=fs.readFileSync('static/v197.js','utf8').replace(/\}\)\(\);\s*$/, 'globalThis.cameraTest={recordingProfile,frameGate,buildVideoConstraints,getOutputDimensions,drawVideoToCanvas,camState};})();');
 const ctx=vm.createContext({window:{addEventListener(){},matchMedia(){return {matches:false}}},document:{readyState:'loading',addEventListener(){}},navigator:{userAgent:''}});
 vm.runInContext(source,ctx);
 const {recordingProfile,frameGate,buildVideoConstraints,getOutputDimensions,camState}=ctx.cameraTest;
@@ -31,4 +31,20 @@ test('native capture cannot open old file after permission resolves in a new ses
  const input={files:[{name:'old.mp4'}],value:'old.mp4'};
  const pending=h.handleNativeCaptureInput(input,'video');assert.equal(input.value,'');h.c.auth='new';resolve(true);await pending;
  assert.equal(h.camState.pendingFile,null);
+});
+
+test('canvas state is restored after a frame drawing failure',()=>{
+ const calls=[]; const c={save(){calls.push('save')},restore(){calls.push('restore')},translate(){},scale(){},rotate(){},drawImage(){throw Error('frame lost')}};
+ const canvas={width:0,height:0,getContext(){return c}};
+ assert.throws(()=>ctx.cameraTest.drawVideoToCanvas({videoWidth:1920,videoHeight:1080},canvas),/frame lost/);
+ assert.deepEqual(calls,['save','restore']);
+});
+test('canvas recording keeps exact output dimensions for landscape and portrait',()=>{
+ const c={save(){},restore(){},translate(){},scale(){},rotate(){},drawImage(){}};
+ const canvas={width:0,height:0,getContext(){return c}};
+ camState.quality='fhd';
+ for(const [aspect,w,h] of [['16:9',1920,1080],['9:16',1080,1920],['1:1',1080,1080],['4:5',1080,1350]]){
+  camState.aspect=aspect;ctx.cameraTest.drawVideoToCanvas({videoWidth:1920,videoHeight:1080},canvas);assert.equal(canvas.width,w);assert.equal(canvas.height,h);
+ }
+ assert.throws(()=>ctx.cameraTest.drawVideoToCanvas({videoWidth:1920,videoHeight:1080},{getContext(){return null}}),/Canvas 2D unavailable/);
 });
