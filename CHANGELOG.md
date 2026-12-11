@@ -1,3 +1,9 @@
+## V23.49 – Bounded planning database reads
+
+- Fetch referenced media and account records in tenant-scoped batches of at most 200 IDs; deduplicate repeated filesystem readiness checks within a batch.
+- Add partial index for the scheduled-job diagnostic cursor (automatically created on startup). No job schema, billing, provider consent or publishing changes.
+- Test query counts, tenant isolation, fresh checks on later passes and parameter bounds. Production latency and PostgreSQL performance remain unmeasured.
+
 ## V23.48 – Private validation errors
 
 - Return bounded validation codes without echoing submitted passwords, tokens, arbitrary field names or request bodies. Preserve HTTP 422 and no-store.

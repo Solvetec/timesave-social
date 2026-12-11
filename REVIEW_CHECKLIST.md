@@ -194,3 +194,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ## V23.48 – Validation privacy
 - Verify malformed login and API requests return HTTP 422 without exposing submitted data. Check user-facing validation messages in both languages; external cloud links and revocation remain open.
+
+## V23.49 – Planning performance
+- Verify long-term scheduled jobs, missing/restored media warnings and background scan duration on the persistent production-like database. No provider calls added. PostgreSQL startup/index creation and actual latency remain to be tested.
