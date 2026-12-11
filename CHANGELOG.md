@@ -1,3 +1,7 @@
+## V23.71 – Cancellation-safe media workers
+
+- Keep import admission and temporary workspace alive until running copy, image conversion, video encoding or verification workers exit on request cancellation. Preserve cancellation and existing limits; do not launch additional workers or retry uploads.
+
 ## V23.70 – Nonblocking media staging
 
 - Copy incoming media in bounded 4 MiB blocks in a worker thread instead of performing synchronous disk writes on the request event loop. Preserve disk reserve checks, size limits and atomic final placement.

@@ -1,6 +1,7 @@
 """Process-local admission for expensive media imports (not a storage quota)."""
 from contextlib import contextmanager
 from threading import Lock, BoundedSemaphore
+import asyncio
 import errno
 import shutil
 from fastapi import HTTPException
@@ -59,10 +60,30 @@ class PreviewAdmission:
             self._slots.release()
 
 
+async def finish_media_worker(fn, *args, **kwargs):
+    """Keep admission and temporary files alive until a running worker exits.
+
+    Cancellation still propagates, but cannot release the import slot while
+    the thread is writing or encoding into its temporary directory.
+    """
+    worker = asyncio.create_task(asyncio.to_thread(fn, *args, **kwargs))
+    try:
+        return await asyncio.shield(worker)
+    except asyncio.CancelledError:
+        while not worker.done():
+            try:
+                await asyncio.shield(worker)
+            except asyncio.CancelledError:
+                continue
+            except Exception:
+                break
+        if not worker.cancelled():
+            worker.exception()  # retrieve any error; cancellation takes precedence
+        raise
+
+
 async def stage_media_upload(file, destination, media_dir, upper_bound):
     """Copy bounded chunks in a worker; no concurrent writes or full-file buffer."""
-    from starlette.concurrency import run_in_threadpool
-
     def copy():
         total = 0
         with destination.open('wb') as output:
@@ -73,4 +94,4 @@ async def stage_media_upload(file, destination, media_dir, upper_bound):
                 write_media_block(output, media_dir, block)
         return total
 
-    return await run_in_threadpool(copy)
+    return await finish_media_worker(copy)

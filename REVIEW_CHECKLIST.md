@@ -247,3 +247,5 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - V23.69: Verify TikTok photo and video with the configured verified media prefix and actual Meta resumable upload URLs in production. Local validation tests only; external approvals remain pending.
 
 - V23.70: Measure import responsiveness and simultaneous health requests on Render; verify disk-full and cancellation behavior on the deployed volume. Local bounded-copy regression is not a network throughput benchmark.
+
+- V23.71: Verify cancelled imports retain their slot until the active worker exits; local regression covers repeated cancellation and worker failure. Real disconnects and Render resource measurements remain pending.

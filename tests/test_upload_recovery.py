@@ -49,3 +49,38 @@ class UploadRecoveryTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(exc.exception.status_code, 413)
                 self.assertEqual(dest.stat().st_size, 4 * 1024 * 1024)
                 self.assertEqual(await stage_media_upload(UploadFile(Source(b'')), dest, root, 1), 0)
+
+    async def test_cancelled_worker_holds_import_slot_until_exit(self):
+        import asyncio, threading
+        from app.resource_limits import ImportAdmission, finish_media_worker
+        from fastapi import HTTPException
+        entered, release = threading.Event(), threading.Event()
+        admission = ImportAdmission(1)
+        def work():
+            entered.set()
+            if not release.wait(5):
+                raise RuntimeError('test worker timeout')
+            raise ValueError('worker failed after cancellation')
+        async def run():
+            with admission.acquire('owner'):
+                await finish_media_worker(work)
+        task = asyncio.create_task(run())
+        try:
+            self.assertTrue(await asyncio.to_thread(entered.wait, 2))
+            for _ in range(2):
+                task.cancel()
+                await asyncio.sleep(0)
+                self.assertFalse(task.done())
+                with self.assertRaises(HTTPException) as exc:
+                    with admission.acquire('other'):
+                        pass
+                self.assertEqual(exc.exception.status_code, 429)
+        finally:
+            release.set()
+            with self.assertRaises(asyncio.CancelledError):
+                await asyncio.wait_for(task, 3)
+        with admission.acquire('other'):
+            pass
+        self.assertEqual(await finish_media_worker(lambda: 42), 42)
+        with self.assertRaisesRegex(ValueError, 'normal failure'):
+            await finish_media_worker(lambda: (_ for _ in ()).throw(ValueError('normal failure')))

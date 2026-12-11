@@ -3495,7 +3495,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.70',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.71',lifespan=lifespan)
 
 
 @app.exception_handler(RequestValidationError)
@@ -5178,7 +5178,7 @@ def _prepare_import_image(staged: Path, mime: str) -> Path:
         raise HTTPException(400, 'Beschädigte oder ungültige Bilddatei') from None
 
 
-from app.resource_limits import require_media_disk_space, stage_media_upload
+from app.resource_limits import require_media_disk_space, stage_media_upload, finish_media_worker
 from app.video_format import import_scale_filter
 _import_admission = ImportAdmission(2 if CLOUD_MODE else 4)
 
@@ -5221,7 +5221,7 @@ async def upload_media(file: UploadFile = File(...),
     in_ext = {'image/png':'.png', 'image/jpeg':'.jpg', 'image/webp':'.webp', 'video/mp4':'.mp4', 'video/webm':'.webm'}[mime]
     final_path = MEDIA / (ident + ext)
     optimized = False
-    await asyncio.to_thread(require_media_disk_space, MEDIA)
+    await finish_media_worker(require_media_disk_space, MEDIA)
     with tempfile.TemporaryDirectory(prefix='.import_', dir=MEDIA) as temp:
         staged = Path(temp) / ('eingang' + in_ext)
         # Disk checks and writes run outside the async request loop.
@@ -5229,7 +5229,7 @@ async def upload_media(file: UploadFile = File(...),
         if not total:
             raise HTTPException(400, 'Leere Datei')
         if is_image:
-            staged = await asyncio.to_thread(_prepare_import_image, staged, mime)
+            staged = await finish_media_worker(_prepare_import_image, staged, mime)
         elif mime == 'video/webm':
             exe = _find_ffmpeg('Kamera-Video-Konvertierung (WebM/MOV -> MP4) benötigt FFmpeg.')
             mp4_path = Path(temp) / 'kamera.mp4'
@@ -5243,7 +5243,7 @@ async def upload_media(file: UploadFile = File(...),
                 str(mp4_path)
             ]
             try:
-                res = await asyncio.to_thread(_run_ffmpeg, cmd, timeout=240, capture_output=True, text=True)
+                res = await finish_media_worker(_run_ffmpeg, cmd, timeout=240, capture_output=True, text=True)
             except subprocess.TimeoutExpired:
                 raise HTTPException(408, 'Video-Umwandlung dauerte zu lange. Bitte Aufnahme kürzen.') from None
             if res.returncode != 0 or not mp4_path.is_file() or mp4_path.stat().st_size == 0:
@@ -5252,7 +5252,7 @@ async def upload_media(file: UploadFile = File(...),
             optimized = True
             if staged.stat().st_size > MAX_VIDEO:
                 optimized_path = Path(temp) / 'optimiert.mp4'
-                await asyncio.to_thread(_compress_import_video, staged, optimized_path,
+                await finish_media_worker(_compress_import_video, staged, optimized_path,
                                         MAX_VIDEO, min(VIDEO_TARGET_BYTES, int(MAX_VIDEO * 0.90)))
                 staged = optimized_path
         else:
@@ -5263,13 +5263,13 @@ async def upload_media(file: UploadFile = File(...),
                 if not optimize_video:
                     raise HTTPException(413, 'Video über 100 MB. Automatische Optimierung aktivieren.')
                 optimized_path = Path(temp) / 'optimiert.mp4'
-                await asyncio.to_thread(_compress_import_video, staged, optimized_path,
+                await finish_media_worker(_compress_import_video, staged, optimized_path,
                                         MAX_VIDEO, min(VIDEO_TARGET_BYTES, int(MAX_VIDEO * 0.90)))
                 staged = optimized_path
                 optimized = True
         mime = target_mime
         if mime == 'video/mp4':
-            await asyncio.to_thread(_verify_import_video, staged)
+            await finish_media_worker(_verify_import_video, staged)
         stored_size = staged.stat().st_size
         if stored_size > (MAX_VIDEO if mime == 'video/mp4' else MAX_IMAGE):
             raise HTTPException(413, 'Die Datei überschreitet das Veröffentlichungs-Limit.')
@@ -5285,7 +5285,7 @@ async def upload_media(file: UploadFile = File(...),
     cloud = 'not_configured'
     if media_cloud_enabled() and mime in ('image/jpeg', 'image/png'):
         try:
-            await asyncio.to_thread(gcs_upload_media, {'id':ident,'filename':final_path.name,'mime':mime})
+            await finish_media_worker(gcs_upload_media, {'id':ident,'filename':final_path.name,'mime':mime})
             cloud = 'uploaded'
         except Exception:
             cloud = 'pending'
@@ -6852,11 +6852,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.70'
+        subtitle = 'BY SOLVETEC · V23.71'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.70',
+        'version': '23.71',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7787,11 +7787,11 @@ def _legal_shell(title: str, body_html: str, lang: str = "de") -> HTMLResponse:
     links = ' · '.join(f'<a href="{path}{suffix}">{label}</a>' for path, label in zip(paths, labels[1:]))
     return HTMLResponse(
         f'''<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.70">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.71">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.70" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.71" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
     )
 
 
