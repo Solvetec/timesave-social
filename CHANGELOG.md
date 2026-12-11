@@ -1,3 +1,7 @@
+## V23.29 – Internationalisierung Teil 4
+
+- Veröffentlichungsoberfläche, TikTok-Einwilligungen, YouTube-Sichtbarkeit und abschließender Prüfungsdialog auf Deutsch/Englisch. Ausgewählte dynamische Validierungs- und Statusmeldungen sowie TikTok-Richtlinienhinweise übersetzt; technische Werte und Nutzereingaben bleiben unverändert. Weitere dynamische Zielkarten, WhatsApp, Kamera, serverseitige Meldungen und Rechtstexte noch nicht vollständig übersetzt.
+
 ## V23.28 – Internationalisierung Teil 3
 
 - Statische Übersetzungen für Dashboard, Mediathek, Upload-Panel und Kreativstudio (Bild, Video, Fotovideo); ausgewählte dynamische Upload- und Mediathektexte. Explizit markierte UI-Texte statt globaler Ersetzung; Dateinamen, Formulareingaben und technische Optionswerte bleiben unverändert. Teilübersetzung: dynamisch erzeugte Studio- und Kameraoberflächen, weitere Statusmeldungen, Veröffentlichungsdialoge und Rechtstexte noch offen.

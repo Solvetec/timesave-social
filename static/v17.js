@@ -179,8 +179,8 @@ function v17SortMedia(kind, search, sort) {
 function v17UpdateDefaultsUI() {
   const img = media.find(m => m.id === v17State.defaultImage);
   const vid = media.find(m => m.id === v17State.defaultVideo);
-  if ($('v17DefaultImage')) $('v17DefaultImage').textContent = img ? img.original_name : 'Noch kein Bild';
-  if ($('v17DefaultVideo')) $('v17DefaultVideo').textContent = vid ? vid.original_name : 'Noch kein Video';
+  if ($('v17DefaultImage')) $('v17DefaultImage').textContent = img ? img.original_name : tsMediaT('Noch kein Bild','No image selected');
+  if ($('v17DefaultVideo')) $('v17DefaultVideo').textContent = vid ? vid.original_name : tsMediaT('Noch kein Video','No video selected');
 }
 
 function v17SelectDefault(id) {
@@ -340,13 +340,13 @@ function v17RenderProviders() {
     const fmts = def.formats.filter(f => v17State.filter === 'all' || f.group === v17State.filter);
     if (!fmts.length) return '';
     const statusPill = accs.length
-      ? `<span class="pill ${accs.some(a => a.status === 'error') ? 'red' : 'green'}">${accs.length} verbunden</span>`
-      : '<span class="pill gray">Nicht verbunden</span>';
+      ? `<span class="pill ${accs.some(a => a.status === 'error') ? 'red' : 'green'}">${accs.length} ${esc(tsMediaT('verbunden','connected'))}</span>`
+      : '<span class="pill gray">'+esc(tsMediaT('Nicht verbunden','Not connected'))+'</span>';
     const btns = fmts.map(f =>
-      `<button type="button" class="outline" data-add-provider="${esc(def.provider)}" data-add-format="${esc(f.format)}" data-add-kind="${esc(f.kind)}">+ ${esc(f.label)}</button>`
+      `<button type="button" class="outline" data-add-provider="${esc(def.provider)}" data-add-format="${esc(f.format)}" data-add-kind="${esc(f.kind)}">+ ${esc(v17FormatLabel(f.label))}</button>`
     ).join('');
     return `<div class="v17-provider-card"><div class="v17-provider-head"><strong>${def.icon} ${esc(def.name)}</strong>${statusPill}</div><div class="v17-provider-btns">${btns}</div></div>`;
-  }).join('') || '<p class="v17-empty">Keine Plattformen für diesen Filter.</p>';
+  }).join('') || '<p class="v17-empty">'+esc(tsMediaT('Keine Plattformen für diesen Filter.','No platforms match this filter.'))+'</p>';
   root.querySelectorAll('[data-add-provider]').forEach(btn => {
     btn.addEventListener('click', () => v17AddTarget(btn.dataset.addProvider, btn.dataset.addFormat, btn.dataset.addKind));
   });
@@ -359,7 +359,7 @@ function v17AddTarget(provider, format, kind) {
     : (v17State.defaultImage || media.find(m => m.mime?.startsWith('image/'))?.id || '');
   const connId = accs[0]?.id || '';
   if (v17State.targets.some(t => t.provider === provider && t.format === format && (t.connectionId || '') === connId)) {
-    toast('Dieses Ziel ist bereits ausgewählt. Du kannst unten ein anderes Konto wählen, falls mehrere verbunden sind.', true);
+    toast(tsMediaT("Dieses Ziel ist bereits ausgewählt. Du kannst unten ein anderes Konto wählen, falls mehrere verbunden sind.","This destination is already selected. Choose another account below if multiple accounts are connected."), true);
     return;
   }
   v17State.targets.push({
@@ -390,13 +390,13 @@ function v17RemoveTarget(idx) {
 function v17RenderSelectedTargets() {
   const root = $('v17SelectedTargets');
   if (!root) return;
-  if ($('v17SelectedCount')) $('v17SelectedCount').textContent = v17State.targets.length + ' ausgewählt';
+  if ($('v17SelectedCount')) $('v17SelectedCount').textContent = v17State.targets.length + tsMediaT(' ausgewählt',' selected');
   const hasTikTok = v17State.targets.some(t => t.provider === 'tiktok');
   const hasYouTube = v17State.targets.some(t => t.provider === 'youtube');
   if ($('v17TikTokBox')) $('v17TikTokBox').hidden = !hasTikTok;
   if ($('v17YoutubeBox')) $('v17YoutubeBox').hidden = !hasYouTube;
   if (!v17State.targets.length) {
-    root.innerHTML = '<p class="v17-empty">Noch keine Ziele ausgewählt. Wähle oben eine Plattform und ein Format.</p>';
+    root.innerHTML = '<p class="v17-empty">' + esc(tsMediaT('Noch keine Ziele ausgewählt. Wähle oben eine Plattform und ein Format.','No destinations selected. Choose a platform and format above.')) + '</p>';
     return;
   }
   root.innerHTML = v17State.targets.map((t, idx) => {
@@ -448,17 +448,17 @@ function v17RenderSelectedTargets() {
         `<div class="v19-row" style="margin-top:8px;"><select data-tt-add="${idx}" style="flex:1;min-width:180px;">${addableOpts}</select></div>` +
         pngHint +
         `<div class="v19-grid" style="margin-top:10px;margin-bottom:4px;">` +
-        `<label>Fototitel (optional, max. 90 Zeichen)<input type="text" maxlength="90" data-field="tiktokTitle" data-idx="${idx}" value="${esc(t.tiktokTitle || '')}" placeholder="Kurzer Titel über dem Fotobeitrag"/></label>` +
+        `<label>${esc(tsMediaT("Fototitel (optional, max. 90 Zeichen)","Photo title (optional, max. 90 characters)"))}<input type="text" maxlength="90" data-field="tiktokTitle" data-idx="${idx}" value="${esc(t.tiktokTitle || '')}" placeholder="${esc(tsMediaT("Kurzer Titel über dem Fotobeitrag","Short title above the photo post"))}"/></label>` +
         `<label class="v17-check" style="align-self:end;"><input type="checkbox" data-field="autoMusic" data-idx="${idx}" ${t.autoMusic ? 'checked' : ''}/> Musik automatisch hinzufügen (auto_add_music)</label>` +
         `</div></div>`;
     }
     return `<div class="v17-target-card" data-idx="${idx}">` +
-      `<div class="v17-flex"><strong>${def.icon} ${esc(def.name)} · ${esc(fmtNames[t.format] || t.format)} (${t.kind === 'video' ? 'Video' : 'Bild'})</strong>` +
-      `<button type="button" class="danger tiny" data-remove-idx="${idx}">Entfernen</button></div>` +
-      `<div class="v17-target-grid"><div><label style="margin:0 0 4px">Zielkonto</label><select data-field="connectionId" data-idx="${idx}">${accOpts}</select></div>` +
-      `<div><label style="margin:0 0 4px">${t.provider === 'tiktok' && t.format === 'post' ? 'Hauptbild (JPG, Position 1)' : 'Datei'}</label><select data-field="mediaId" data-idx="${idx}">${mediaOpts}</select></div></div>` +
+      `<div class="v17-flex"><strong>${def.icon} ${esc(def.name)} · ${esc(t.format==='post'?tsMediaT('Beitrag','Post'):(fmtNames[t.format] || t.format))} (${t.kind === 'video' ? 'Video' : 'Bild'})</strong>` +
+      `<button type="button" class="danger tiny" data-remove-idx="${idx}">${esc(tsMediaT("Entfernen","Remove"))}</button></div>` +
+      `<div class="v17-target-grid"><div><label style="margin:0 0 4px">${esc(tsMediaT("Zielkonto","Destination account"))}</label><select data-field="connectionId" data-idx="${idx}">${accOpts}</select></div>` +
+      `<div><label style="margin:0 0 4px">${t.provider === 'tiktok' && t.format === 'post' ? tsMediaT('Hauptbild (JPG, Position 1)','Main image (JPG, position 1)') : tsMediaT('Datei','File')}</label><select data-field="mediaId" data-idx="${idx}">${mediaOpts}</select></div></div>` +
       ttPhotoExtra +
-      `<input type="text" maxlength="2200" data-field="captionOverride" data-idx="${idx}" value="${esc(t.captionOverride || '')}" placeholder="Optional: eigener Begleittext nur für dieses Ziel (leer = gemeinsamer Text)">` +
+      `<input type="text" maxlength="2200" data-field="captionOverride" data-idx="${idx}" value="${esc(t.captionOverride || '')}" placeholder="${esc(tsMediaT("Optional: eigener Begleittext nur für dieses Ziel (leer = gemeinsamer Text)","Optional: caption for this destination (empty = shared caption)"))}">` +
       `</div>`;
   }).join('');
   root.querySelectorAll('[data-remove-idx]').forEach(btn => btn.addEventListener('click', () => v17RemoveTarget(Number(btn.dataset.removeIdx))));
@@ -483,7 +483,7 @@ function v17RenderSelectedTargets() {
       if (t.provider === 'tiktok' && el.dataset.field === 'connectionId') {
         v17State.tiktokLoadedAccount = '';
         if ($('v17TikTokPrivacy')) $('v17TikTokPrivacy').disabled = true;
-        if ($('v17TikTokCreator')) $('v17TikTokCreator').textContent = 'Bitte Sichtbarkeit für dieses Konto abfragen.';
+        if ($('v17TikTokCreator')) $('v17TikTokCreator').textContent = tsMediaT("Bitte Sichtbarkeit für dieses Konto abfragen.","Retrieve privacy options for this account.");
         if ($('v17TikTokConsent')) $('v17TikTokConsent').checked = false;
       }
     });
@@ -554,9 +554,9 @@ function v17RenderSelectedTargets() {
           t.mediaId = t.mediaIds[0];
           v17RenderSelectedTargets();
         }
-        toast('TikTok-JPG vorbereitet und zum Karussell hinzugefügt.');
+        toast(tsMediaT("TikTok-JPG vorbereitet und zum Karussell hinzugefügt.","TikTok JPG prepared and added to the carousel."));
       } catch (e) {
-        toast(e.message || 'JPG-Vorbereitung fehlgeschlagen.', true);
+        toast(e.message || tsMediaT("JPG-Vorbereitung fehlgeschlagen.","Could not prepare the JPG."), true);
       } finally {
         btn.disabled = false;
       }
@@ -568,7 +568,7 @@ function v17RenderSelectedTargets() {
 async function v17QueryTikTok() {
   const tt = v17State.targets.find(t => t.provider === 'tiktok');
   const accId = tt?.connectionId;
-  if (!accId) { toast('Bitte zuerst ein verbundenes TikTok-Konto auswählen.', true); return; }
+  if (!accId) { toast(tsMediaT("Bitte zuerst ein verbundenes TikTok-Konto auswählen.","Select a connected TikTok account first."), true); return; }
   const btn = $('v17TikTokQuery');
   if (btn) btn.disabled = true;
   v17State.tiktokLoadedAccount = '';
@@ -579,11 +579,11 @@ async function v17QueryTikTok() {
     const data = await api('/api/tiktok/creator/' + encodeURIComponent(accId));
     if (v17State.targets.find(t => t.provider === 'tiktok')?.connectionId !== accId) return;
     const opts = data.privacy_level_options || [];
-    if (!opts.length) throw new Error('TikTok liefert keine Sichtbarkeitsoptionen.');
-    const labels = { SELF_ONLY: 'Nur ich (privat/Test)', PUBLIC_TO_EVERYONE: 'Öffentlich', MUTUAL_FOLLOW_FRIENDS: 'Freunde', FOLLOWER_OF_CREATOR: 'Follower' };
+    if (!opts.length) throw new Error(tsMediaT("TikTok liefert keine Sichtbarkeitsoptionen.","TikTok did not return any privacy options."));
+    const labels = v17PrivacyLabels();
     const sel = $('v17TikTokPrivacy');
     if (sel) {
-      sel.innerHTML = '<option value="">– Bitte Sichtbarkeit aktiv auswählen –</option>' +
+      sel.innerHTML = '<option value="">' + esc(tsMediaT('– Bitte Sichtbarkeit aktiv auswählen –','– Select a privacy level –')) + '</option>' +
         opts.map(v => `<option value="${esc(v)}">${esc(labels[v] || v)}</option>`).join('');
       sel.disabled = false;
       sel.value = '';
@@ -593,7 +593,7 @@ async function v17QueryTikTok() {
     if (typeof window.v19ApplyCreatorLimits === 'function') window.v19ApplyCreatorLimits(data);
     if ($('v17TikTokCreator')) $('v17TikTokCreator').textContent = (data.creator_nickname || data.creator_username || 'TikTok-Konto') + (data.creator_username ? ' · @' + data.creator_username : '') + (data.max_video_post_duration_sec ? ' · max. ' + data.max_video_post_duration_sec + ' s Video' : '');
     if ($('v17TikTokConsent')) $('v17TikTokConsent').checked = false;
-    toast('TikTok-Konto geladen. Bitte Sichtbarkeit & Optionen aktiv auswählen.');
+    toast(tsMediaT("TikTok-Konto geladen. Bitte Sichtbarkeit & Optionen aktiv auswählen.","TikTok account loaded. Select a privacy level and options."));
   } catch (e) {
     v17State.tiktokLoadedAccount = '';
     if ($('v17TikTokPrivacy')) $('v17TikTokPrivacy').disabled = true;
@@ -610,19 +610,19 @@ function v17ToggleSchedule() {
 }
 
 function v17BuildPlanPayload() {
-  if (!v17State.targets.length) throw new Error('Bitte mindestens ein Veröffentlichungsziel auswählen.');
+  if (!v17State.targets.length) throw new Error(tsMediaT("Bitte mindestens ein Veröffentlichungsziel auswählen.","Select at least one publishing destination."));
   const mode = document.querySelector('input[name="v17SendMode"]:checked')?.value || 'schedule';
   const due = $('v17Due')?.value || '';
   if (mode === 'schedule' && (!due || !Number.isFinite(new Date(due).getTime()) || new Date(due) <= new Date())) {
-    throw new Error('Bitte ein gültiges Datum und eine Uhrzeit in der Zukunft wählen.');
+    throw new Error(tsMediaT("Bitte ein gültiges Datum und eine Uhrzeit in der Zukunft wählen.","Choose a valid date and time in the future."));
   }
   const seen = new Set();
   const targets = v17State.targets.map(t => {
     const file = media.find(m => m.id === t.mediaId);
-    if (!file) throw new Error((providers[t.provider]?.name || t.provider) + ': Bitte eine passende Datei auswählen.');
-    if (file.missing) throw new Error(file.original_name + ': Die Datei fehlt auf dem Server. Bitte erneut hochladen.');
+    if (!file) throw new Error((providers[t.provider]?.name || t.provider) + tsMediaT(': Bitte eine passende Datei auswählen.',': Select a suitable file.'));
+    if (file.missing) throw new Error(file.original_name + tsMediaT(': Die Datei fehlt auf dem Server. Bitte erneut hochladen.',': The file is missing on the server. Upload it again.'));
     if (!['whatsapp', 'whatsapp_channel'].includes(t.provider) && !t.connectionId) {
-      throw new Error((providers[t.provider]?.name || t.provider) + ': Bitte zuerst unter Konten & Plattformen verbinden.');
+      throw new Error((providers[t.provider]?.name || t.provider) + tsMediaT(': Bitte zuerst unter Konten & Plattformen verbinden.',': Connect the account under Accounts & platforms first.'));
     }
     const key = t.provider + '|' + (t.connectionId || '') + '|' + t.format;
     if (seen.has(key)) throw new Error('Doppeltes Ziel: ' + t.provider + ' (' + t.format + ') bitte nur einmal pro Konto wählen.');
@@ -647,7 +647,7 @@ function v17BuildPlanPayload() {
         for (const mid of ids) {
           const pic = media.find(m => m.id === mid);
           if (!pic || pic.mime !== 'image/jpeg') {
-            throw new Error('TikTok Foto/Karussell: Alle ausgewählten Bilder müssen JPG sein. Nutze den Button „→ JPG“ direkt in der Karte.');
+            throw new Error(tsMediaT("TikTok Foto/Karussell: Alle ausgewählten Bilder müssen JPG sein. Nutze den Button „→ JPG“ direkt in der Karte.","TikTok photo/carousel: all selected images must be JPG. Use the “→ JPG” button in the card."));
           }
         }
         entry.media_id = ids[0];
@@ -663,22 +663,22 @@ function v17BuildPlanPayload() {
   const tt = targets.find(t => t.provider === 'tiktok');
   const ttMode = tt ? ($('v19TikTokPostMode')?.value || 'direct') : 'direct';
   if (tt) {
-    if (targets.filter(t => t.provider === 'tiktok').length > 1) throw new Error('TikTok: Bitte jeden Beitrag und jedes Konto einzeln freigeben.');
+    if (targets.filter(t => t.provider === 'tiktok').length > 1) throw new Error(tsMediaT("TikTok: Bitte jeden Beitrag und jedes Konto einzeln freigeben.","TikTok: approve each post and account separately."));
     if (tt.connection_id !== v17State.tiktokLoadedAccount || $('v17TikTokPrivacy')?.disabled) {
-      throw new Error('TikTok: Bitte zuerst „TikTok-Konto & Sichtbarkeit abfragen“ ausführen.');
+      throw new Error(tsMediaT("TikTok: Bitte zuerst „TikTok-Konto & Sichtbarkeit abfragen“ ausführen.","TikTok: retrieve the account and privacy options first."));
     }
     const chosenPrivacy = $('v17TikTokPrivacy')?.value || '';
     if (ttMode === 'direct' && !v17State.tiktokCreator?.privacy_level_options?.includes(chosenPrivacy)) {
-      throw new Error('TikTok: Bitte eine Sichtbarkeit aktiv auswählen (laut TikTok-Richtlinie gibt es keine Vorauswahl).');
+      throw new Error(tsMediaT("TikTok: Bitte eine Sichtbarkeit aktiv auswählen (laut TikTok-Richtlinie gibt es keine Vorauswahl).","TikTok: actively select a privacy level (TikTok requires no default selection)."));
     }
     if ($('v19TikTokCommercialToggle')?.checked && !$('v19TikTokBrandOrganic')?.checked && !$('v19TikTokBrandContent')?.checked) {
-      throw new Error('TikTok Werbung: Bitte mindestens „Eigene Marke“ oder „Bezahlte Partnerschaft“ ankreuzen.');
+      throw new Error(tsMediaT("TikTok Werbung: Bitte mindestens „Eigene Marke“ oder „Bezahlte Partnerschaft“ ankreuzen.","TikTok commercial content: select Your brand, Branded content, or both."));
     }
     if (ttMode === 'direct' && $('v19TikTokCommercialToggle')?.checked && $('v19TikTokBrandContent')?.checked && chosenPrivacy === 'SELF_ONLY') {
-      throw new Error('TikTok: Bezahlte Partnerschaft (Branded Content) kann nicht als „Nur ich“ gepostet werden.');
+      throw new Error(tsMediaT("TikTok: Bezahlte Partnerschaft (Branded Content) kann nicht als „Nur ich“ gepostet werden.","TikTok: branded content cannot be published with Only me visibility."));
     }
     if (!$('v17TikTokConsent')?.checked) {
-      throw new Error('TikTok: Bitte die TikTok-Freigabe ausdrücklich ankreuzen.');
+      throw new Error(tsMediaT("TikTok: Bitte die TikTok-Freigabe ausdrücklich ankreuzen.","TikTok: explicitly confirm your consent."));
     }
   }
   return {
@@ -708,15 +708,15 @@ function v17Review() {
         const acc = accounts.find(a => a.id === t.connection_id);
         const caption = t.caption ?? built.payload.caption;
         const visibility = t.provider === 'youtube' ? built.payload.youtube_privacy : t.provider === 'tiktok' ? (built.payload.tiktok_post_mode === 'inbox' ? 'TikTok-Inbox' : built.payload.tiktok_privacy) : '';
-        return `<div class="v17-review-row"><div><strong>${icon[t.provider] || ''} ${esc(providers[t.provider]?.name || t.provider)} · ${esc(fmtNames[t.format] || t.format)}</strong><br>` +
-          `<small>${esc(file?.original_name || t.media_id)}${acc ? ' · ' + esc(acc.label) : ''}</small>${visibility ? '<br><small>Sichtbarkeit: ' + esc(visibility) + '</small>' : ''}<p class="v23-review-caption">${esc(caption || 'Kein Begleittext')}</p>${t.media_ids?.length > 1 ? '<small>' + esc(t.media_ids.length) + ' Bilder · ' + esc(t.media_ids.map(id => media.find(m => m.id === id)?.original_name || id).join(', ')) + '</small>' : ''}</div>` +
-          `<span class="pill green">${file?.mime === 'video/mp4' ? 'MP4' : 'Bild'}</span></div>`;
+        return `<div class="v17-review-row"><div><strong>${icon[t.provider] || ''} ${esc(providers[t.provider]?.name || t.provider)} · ${esc(t.format==='post'?tsMediaT('Beitrag','Post'):(fmtNames[t.format] || t.format))}</strong><br>` +
+          `<small>${esc(file?.original_name || t.media_id)}${acc ? ' · ' + esc(acc.label) : ''}</small>${visibility ? '<br><small>' + esc(tsMediaT('Sichtbarkeit: ','Visibility: ')) + esc(v17VisibilityLabel(visibility)) + '</small>' : ''}<p class="v23-review-caption">${esc(caption || tsMediaT('Kein Begleittext','No caption'))}</p>${t.media_ids?.length > 1 ? '<small>' + esc(t.media_ids.length) + tsMediaT(' Bilder · ',' images · ') + esc(t.media_ids.map(id => media.find(m => m.id === id)?.original_name || id).join(', ')) + '</small>' : ''}</div>` +
+          `<span class="pill green">${file?.mime === 'video/mp4' ? 'MP4' : tsMediaT('Bild','Image')}</span></div>`;
       }).join('');
     }
     if ($('v17ReviewWhen')) {
       $('v17ReviewWhen').textContent = built.mode === 'now'
-        ? '🚀 Möglichst sofort (nächster Scheduler-Durchlauf)'
-        : '🗓 Geplant für: ' + new Date(built.payload.due_at).toLocaleString('de-DE', { dateStyle: 'full', timeStyle: 'short' });
+        ? tsMediaT('🚀 Möglichst sofort (nächster Scheduler-Durchlauf)','🚀 As soon as possible (next scheduler cycle)')
+        : tsMediaT('🗓 Geplant für: ','🗓 Scheduled for: ') + new Date(built.payload.due_at).toLocaleString(tsMediaT('de-DE','en-GB'), { dateStyle: 'full', timeStyle: 'short' });
     }
     if ($('v23YoutubeReviewNotice')) $('v23YoutubeReviewNotice').hidden = !built.payload.targets.some(t => t.provider === 'youtube');
     if ($('v17FinalConsent')) $('v17FinalConsent').checked = false;
@@ -747,7 +747,7 @@ async function v17ConfirmPublish() {
     if ($('v17TikTokConsent')) $('v17TikTokConsent').checked = false;
     v17CloseReview();
     await refresh();
-    toast('✓ ' + res.count + ' Veröffentlichung(en) ' + (mode === 'now' ? 'zum sofortigen Versand eingereiht.' : 'erfolgreich geplant.'));
+    toast('✓ ' + res.count + tsMediaT(' Veröffentlichung(en) ',' post(s) ') + (mode === 'now' ? tsMediaT('zum sofortigen Versand eingereiht.','queued for immediate publishing.') : tsMediaT('erfolgreich geplant.','scheduled successfully.')));
     nav('queue');
   } catch (e) {
     toast(e.message, true);
@@ -1038,3 +1038,15 @@ $('v2320Preview')?.addEventListener('cancel',e=>{e.preventDefault();v2320ClosePr
 
 // Refresh presentation only, without modifying selected media or publication jobs.
 document.addEventListener('ts-language-change',()=>{v17ImportRender();v17RenderHub();});
+
+function v17PrivacyLabels(){return {SELF_ONLY:tsMediaT('Nur ich (privat/Test)','Only me (private/test)'),PUBLIC_TO_EVERYONE:tsMediaT('Öffentlich','Public'),MUTUAL_FOLLOW_FRIENDS:tsMediaT('Freunde','Friends'),FOLLOWER_OF_CREATOR:tsMediaT('Follower','Followers')};}
+function v17VisibilityLabel(value){return v17PrivacyLabels()[value]||({private:tsMediaT('Privat','Private'),public:tsMediaT('Öffentlich','Public'),unlisted:tsMediaT('Nicht gelistet','Unlisted')})[value]||value;}
+document.addEventListener('ts-language-change',()=>{
+ const select=$('v17TikTokPrivacy'); if(select){const labels=v17PrivacyLabels();for(const option of select.options){if(Object.hasOwn(labels,option.value))option.textContent=labels[option.value];else if(!option.value&&v17State.tiktokLoadedAccount)option.textContent=tsMediaT('– Bitte Sichtbarkeit aktiv auswählen –','– Select a privacy level –');}}
+ if($('v17ProviderGrid'))v17RenderProviders();
+ if($('v17DefaultImage')&&!v17State.defaultImage)$('v17DefaultImage').textContent=tsMediaT('Noch kein Bild','No image selected');
+ if($('v17DefaultVideo')&&!v17State.defaultVideo)$('v17DefaultVideo').textContent=tsMediaT('Noch kein Video','No video selected');
+ if($('v17SelectedCount'))$('v17SelectedCount').textContent=v17State.targets.length+tsMediaT(' ausgewählt',' selected');
+});
+
+function v17FormatLabel(label){const labels={"◌ Foto-Story": "◌ Photo story", "▧ Foto-Beitrag": "▧ Photo post", "▶ Video-Reel": "▶ Video reel", "▶ Video-Story": "▶ Video story", "▧ Bild-Beitrag": "▧ Image post", "▶ 9:16 Video / Reel (MP4)": "▶ 9:16 video / reel (MP4)", "▶ 9:16 / Feed-Video (MP4)": "▶ 9:16 / feed video (MP4)", "▶ Video-Beitrag": "▶ Video post", "◌ Bild-Story": "◌ Image story", "▶ Video (MP4 / Entwurf)": "▶ Video (MP4 / draft)", "▧ Foto / Karussell (1–35 JPG)": "▧ Photo / carousel (1–35 JPGs)"};return tsMediaT(label,labels[label]||label);}

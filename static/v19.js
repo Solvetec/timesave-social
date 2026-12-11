@@ -534,23 +534,29 @@
     }
 
     // Dynamic TikTok policy notice (Music Usage Confirmation vs. Branded Content Policy)
+    v19RenderPolicyNotice(brandCont,brandOrg);
+  }
+
+  function v19RenderPolicyNotice(brandCont,brandOrg){
     const policyEl = byId('v19TikTokPolicyNotice');
     if (policyEl) {
       if (brandCont) {
         policyEl.innerHTML =
-          'Mit dem Veröffentlichen stimmst du der <b>TikTok Branded Content Policy</b> und der <b>TikTok Music Usage Confirmation</b> zu. ' +
-          'Hinweis: Nach dem Hochladen kann es einige Minuten dauern, bis der Beitrag auf deinem TikTok-Profil erscheint.';
+          (window.tsLanguage?.get()==='en'?"By publishing, you agree to the <b>TikTok Branded Content Policy</b> and the <b>TikTok Music Usage Confirmation</b>. ":"Mit dem Veröffentlichen stimmst du der <b>TikTok Branded Content Policy</b> und der <b>TikTok Music Usage Confirmation</b> zu. ") +
+          (window.tsLanguage?.get()==='en'?"Note: After uploading, it may take a few minutes for the post to appear on your TikTok profile.":"Hinweis: Nach dem Hochladen kann es einige Minuten dauern, bis der Beitrag auf deinem TikTok-Profil erscheint.");
       } else if (brandOrg) {
         policyEl.innerHTML =
-          'Mit dem Veröffentlichen stimmst du der <b>TikTok Music Usage Confirmation</b> zu (Beitrag wird als Werbung für deine eigene Marke gekennzeichnet). ' +
-          'Hinweis: Nach dem Hochladen kann es einige Minuten dauern, bis der Beitrag auf deinem TikTok-Profil erscheint.';
+          (window.tsLanguage?.get()==='en'?"By publishing, you agree to the <b>TikTok Music Usage Confirmation</b> (the post will be disclosed as promoting your own brand). ":"Mit dem Veröffentlichen stimmst du der <b>TikTok Music Usage Confirmation</b> zu (Beitrag wird als Werbung für deine eigene Marke gekennzeichnet). ") +
+          (window.tsLanguage?.get()==='en'?"Note: After uploading, it may take a few minutes for the post to appear on your TikTok profile.":"Hinweis: Nach dem Hochladen kann es einige Minuten dauern, bis der Beitrag auf deinem TikTok-Profil erscheint.");
       } else {
         policyEl.innerHTML =
-          'Mit dem Veröffentlichen stimmst du der <b>TikTok Music Usage Confirmation</b> zu. ' +
-          'Nach dem Hochladen kann es einige Minuten dauern, bis der Beitrag auf deinem TikTok-Profil sichtbar ist.';
+          (window.tsLanguage?.get()==='en'?"By publishing, you agree to the <b>TikTok Music Usage Confirmation</b>. ":"Mit dem Veröffentlichen stimmst du der <b>TikTok Music Usage Confirmation</b> zu. ") +
+          (window.tsLanguage?.get()==='en'?"After uploading, it may take a few minutes for the post to appear on your TikTok profile.":"Nach dem Hochladen kann es einige Minuten dauern, bis der Beitrag auf deinem TikTok-Profil sichtbar ist.");
       }
     }
   }
+
+  document.addEventListener("ts-language-change",()=>{const on=!!byId("v19TikTokCommercialToggle")?.checked;v19RenderPolicyNotice(on&&!!byId("v19TikTokBrandContent")?.checked,on&&!!byId("v19TikTokBrandOrganic")?.checked);});
 
   function v19ApplyCreatorLimits(data) {
     if (!data) return;

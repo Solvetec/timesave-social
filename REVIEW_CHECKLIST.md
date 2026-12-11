@@ -114,3 +114,8 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ### V23.28 – Sprachabdeckung
 - Statische Medienoberflächen und ausgewählte dynamische Mediathek-/Upload-Aktionen übersetzt. Englische Prüferoberfläche weiterhin unvollständig; insbesondere Kamera, Veröffentlichungsbestätigung, Einwilligungen und dynamische Fehler vor Einreichung vollständig prüfen. Nutzerinhalte und API-Werte unverändert lassen.
+
+### V23.29 – Publishing localization
+- [x] Statische Haupt-Veröffentlichungsoberfläche, TikTok-Einwilligung und YouTube-Sichtbarkeit übersetzt.
+- [x] Isolierter Browsercheck: Sprachwechsel erhält Sichtbarkeitswert, Begleittext und Zustimmung.
+- [ ] Dynamische Zielkarten, Plattformmeldungen, vollständige englische Prüferabläufe und Live-API-Tests abschließen.
