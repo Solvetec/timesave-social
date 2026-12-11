@@ -535,5 +535,17 @@ window.tsMediaLanguage = {
   "Plattform / Format": "Platform / format",
   "Ergebnis": "Result",
   "Aktion": "Action",
-  "Bei „Prüfen“ bitte erst das Social-Media-Konto kontrollieren, um doppelte Beiträge zu vermeiden. Geeignete vorübergehende Fehler können automatisch erneut versucht werden; Uploads mit unklarem Ergebnis werden nicht blind wiederholt.": "For posts requiring review, check the social media account first to avoid duplicates. Eligible transient failures may be retried automatically; uploads with an uncertain outcome are never blindly retried."
+  "Bei „Prüfen“ bitte erst das Social-Media-Konto kontrollieren, um doppelte Beiträge zu vermeiden. Geeignete vorübergehende Fehler können automatisch erneut versucht werden; Uploads mit unklarem Ergebnis werden nicht blind wiederholt.": "For posts requiring review, check the social media account first to avoid duplicates. Eligible transient failures may be retried automatically; uploads with an uncertain outcome are never blindly retried.",
+  "Zielkonto fehlt oder passt nicht zur Plattform.": "The destination account is missing or does not match the platform.",
+  "Verbindungsstatus prüfen.": "Check the connection status.",
+  "Token läuft vor dem Termin ab; automatische Verlängerung prüfen.": "The token expires before the scheduled time; check automatic renewal.",
+  "TikTok-Bilderliste ungültig.": "The TikTok image list is invalid.",
+  "Mindestens eine Originaldatei fehlt oder ist nicht lesbar.": "At least one original file is missing or unreadable.",
+  "TikTok-Medienpräfix passt nicht zur HTTPS-Domain.": "The TikTok media prefix does not match the HTTPS domain.",
+  "TikTok-Veröffentlichungsfreigabe fehlt.": "TikTok publishing consent is missing.",
+  "Veröffentlichung benötigt deine Aufmerksamkeit. Vor einem erneuten Versuch den Plattformstatus prüfen.": "This post needs your attention. Check its status on the platform before retrying.",
+  "Benachrichtigungen": "Notifications",
+  "Planungswarnungen und Veröffentlichungen mit Handlungsbedarf.": "Scheduling warnings and posts that need attention.",
+  "Aktualisieren": "Refresh",
+  "Planung öffnen": "Open schedule"
 };

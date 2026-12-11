@@ -1,3 +1,7 @@
+## V23.36 – Entwürfe und Benachrichtigungen
+
+- Englische dynamische Entwurfsaktionen, Datumsanzeigen und bekannte Planungswarnungen ergänzt. Keine Änderung der gespeicherten Warnungen, API-Werte oder Tariflogik. Weitere Systemtexte und Live-Browsertests offen.
+
 ## V23.35 – Veröffentlichungswarteschlangen
 
 - Instagram, TikTok und übrige Plattformen in getrennte Versandgruppen aufgeteilt; maximal zwei gleichzeitige Aufträge im Scheduler, Reihenfolge innerhalb der Gruppe bleibt erhalten. Abbruch vor Versand kann erneut eingeplant werden; unklarer Versand bleibt prüfpflichtig. 49 Python- und 23 JavaScript-Tests bestanden, einschließlich simulierter blockierter Instagram-Veröffentlichung. Keine Schema- oder Tarifänderung. Live- und RAM-Tests offen.

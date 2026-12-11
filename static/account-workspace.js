@@ -23,8 +23,8 @@ function v2181DraftDirty() {
   return !!auth && v2181DraftOwner === auth && v2181DraftBaseline !== null && v2181DraftSnapshot() !== v2181DraftBaseline;
 }
 function v2181DraftMayReplace() {
-  if (v2181DraftBusy) { toast('Bitte den laufenden Entwurfsvorgang abschließen lassen.', true); return false; }
-  return !v2181DraftDirty() || confirm('Ungespeicherte Änderungen am Beitrag verwerfen?');
+  if (v2181DraftBusy) { toast(tsMediaT("Bitte den laufenden Entwurfsvorgang abschließen lassen.","Please wait for the current draft operation to finish."), true); return false; }
+  return !v2181DraftDirty() || confirm(tsMediaT("Ungespeicherte Änderungen am Beitrag verwerfen?","Discard unsaved changes to this post?"));
 }
 window.addEventListener('beforeunload', e => {
   if (v2181DraftDirty() || (auth && v2181DraftBusy)) { e.preventDefault(); e.returnValue = ''; }
@@ -164,8 +164,8 @@ async function v1723SaveDraft(asNew = false) {
     v1723ActiveDraftId = res.id;
     if (unchanged && titleInput) titleInput.value = res.title;
     v2181DraftClean(unchanged ? v2181DraftSnapshot() : snapshot);
-    if ($('v1723DraftSaved')) $('v1723DraftSaved').textContent = '✓ Entwurf „' + res.title + '“ gespeichert (' + new Date(res.updated_at).toLocaleTimeString('de-DE') + ').';
-    toast(unchanged ? 'Entwurf gespeichert.' : 'Entwurf gespeichert. Neuere Änderungen sind noch ungespeichert.');
+    if ($('v1723DraftSaved')) $('v1723DraftSaved').textContent = tsMediaT('✓ Entwurf „','✓ Draft “') + res.title + tsMediaT('“ gespeichert (','” saved (') + new Date(res.updated_at).toLocaleTimeString(tsMediaT('de-DE','en-GB')) + ').';
+    toast(unchanged ? tsMediaT("Entwurf gespeichert.","Draft saved.") : tsMediaT("Entwurf gespeichert. Neuere Änderungen sind noch ungespeichert.","Draft saved. More recent changes are still unsaved."));
     v1723LoadDrafts();
   } catch (e) {
     toast(e.message, true);
@@ -177,18 +177,22 @@ async function v1723LoadDrafts() {
   const list = $('v1723DraftList');
   if (!list) return;
   try {
+    const owner = auth;
     const items = await api('/api/drafts');
+    if (auth !== owner) return;
     list.innerHTML = items.map(d =>
-      `<div class="v1723-draft-card"><div><strong>${esc(d.title)}</strong><small>Aktualisiert: ${new Date(d.updated_at).toLocaleString('de-DE')} · ${d.media_count} Mediendatei(en)</small></div>` +
-      `<div class="row"><button type="button" class="tiny" data-draft-open="${esc(d.id)}">✎ Öffnen</button>` +
-      `<button type="button" class="danger tiny" data-draft-del="${esc(d.id)}">Löschen</button></div></div>`
-    ).join('') || '<p class="v17-empty">Noch keine Entwürfe gespeichert.</p>';
+      `<div class="v1723-draft-card"><div><strong>${esc(d.title)}</strong><small>${tsMediaT('Aktualisiert:','Updated:')} ${new Date(d.updated_at).toLocaleString(tsMediaT('de-DE','en-GB'))} · ${d.media_count} ${tsMediaT('Mediendatei(en)','media file(s)')}</small></div>` +
+      `<div class="row"><button type="button" class="tiny" data-draft-open="${esc(d.id)}">${tsMediaT('✎ Öffnen','✎ Open')}</button>` +
+      `<button type="button" class="danger tiny" data-draft-del="${esc(d.id)}">${tsMediaT('Löschen','Delete')}</button></div></div>`
+    ).join('') || `<p class="v17-empty">${tsMediaT('Noch keine Entwürfe gespeichert.','No saved drafts yet.')}</p>`;
     list.querySelectorAll('[data-draft-open]').forEach(b => b.addEventListener('click', () => v1723OpenDraft(b.dataset.draftOpen)));
     list.querySelectorAll('[data-draft-del]').forEach(b => b.addEventListener('click', () => v1723DeleteDraft(b.dataset.draftDel)));
   } catch (e) {
     list.innerHTML = '<p class="hint">⚠ ' + esc(e.message) + '</p>';
   }
 }
+
+document.addEventListener('ts-language-change',()=>{if(auth && $('drafts')?.classList.contains('active')) v1723LoadDrafts();});
 
 async function v1723OpenDraft(id) {
   v2181DraftEnter();
@@ -212,22 +216,22 @@ async function v1723OpenDraft(id) {
     if ($('v17TikTokAigc')) $('v17TikTokAigc').checked = !!p.tiktok_aigc;
     if ($('v17TikTokConsent')) $('v17TikTokConsent').checked = false;
     v17State.targets = Array.isArray(p.targets) ? p.targets.map(t => ({ ...t })) : [];
-    if ($('v1723DraftSaved')) $('v1723DraftSaved').textContent = '✎ Entwurf „' + draft.title + '“ geladen.';
+    if ($('v1723DraftSaved')) $('v1723DraftSaved').textContent = tsMediaT('✎ Entwurf „','✎ Draft “') + draft.title + tsMediaT('“ geladen.','” loaded.');
     nav('publish');
     v2181DraftClean();
-    toast('Entwurf geladen.');
+    toast(tsMediaT("Entwurf geladen.","Draft loaded."));
   } catch (e) {
     toast(e.message, true);
   } finally { v2181DraftBusy = false; }
 }
 
 async function v1723DeleteDraft(id) {
-  if (!confirm('Diesen Entwurf löschen? Die Mediendateien bleiben in der Mediathek erhalten.')) return;
+  if (!confirm(tsMediaT("Diesen Entwurf löschen? Die Mediendateien bleiben in der Mediathek erhalten.","Delete this draft? Media files will remain in the media library."))) return;
   try {
     await api('/api/drafts/' + encodeURIComponent(id), { method: 'DELETE' });
     if (v1723ActiveDraftId === id) v1723ActiveDraftId = '';
     v1723LoadDrafts();
-    toast('Entwurf gelöscht.');
+    toast(tsMediaT("Entwurf gelöscht.","Draft deleted."));
   } catch (e) {
     toast(e.message, true);
   }
@@ -241,7 +245,7 @@ function v1723New() {
   if ($('v17Caption')) $('v17Caption').value = '';
   if ($('v17Due')) $('v17Due').value = v17DefaultDueValue();
   v17State.targets = [];
-  if ($('v1723DraftSaved')) $('v1723DraftSaved').textContent = 'Neuer leerer Entwurf gestartet.';
+  if ($('v1723DraftSaved')) $('v1723DraftSaved').textContent = tsMediaT("Neuer leerer Entwurf gestartet.","New empty draft started.");
   nav('publish');
   v2181DraftClean();
 }

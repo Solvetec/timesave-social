@@ -142,7 +142,7 @@
   'use strict';
   const panel=$('tsNotices'), list=$('tsNoticeList'), count=$('tsNoticeCount'), status=$('tsNoticeStatus');
   let session='', generation=0, busy=false, last=0;
-  function reset(next){ generation++; session=next; busy=false; last=0; panel.open=false; panel.hidden=!next; list.replaceChildren(); count.textContent='–'; status.textContent='Planungswarnungen werden geladen.'; }
+  function reset(next){ generation++; session=next; busy=false; last=0; panel.open=false; panel.hidden=!next; list.replaceChildren(); count.textContent='–'; status.textContent=tsMediaT("Planungswarnungen werden geladen.","Loading scheduling warnings."); }
   async function load(force=false){
     const active=auth && !$('appShell').hidden ? auth : '';
     if(active!==session)reset(active);
@@ -152,23 +152,24 @@
       const data=await api('/api/planning/notifications');
       if(ticket!==generation || auth!==active || $('appShell').hidden)return;
       list.replaceChildren(); count.textContent=String(data.items.length)+(data.more?'+':'');
-      status.textContent=data.items.length?'Diese Hinweise können sich bei der nächsten Hintergrundprüfung ändern.':'Keine gespeicherten Warnungen. Das ist keine Garantie für eine erfolgreiche Veröffentlichung.';
+      status.textContent=data.items.length?tsMediaT("Diese Hinweise können sich bei der nächsten Hintergrundprüfung ändern.","These notices may change after the next background check."):tsMediaT("Keine gespeicherten Warnungen. Das ist keine Garantie für eine erfolgreiche Veröffentlichung.","No saved warnings. This does not guarantee successful publication.");
       for(const item of data.items){
         const row=document.createElement('article'); row.className='ts-notice-row';
         const title=document.createElement('strong'); const date=new Date(item.due_at);
-        title.textContent=item.platform+' · '+(Number.isNaN(date.getTime())?'Termin unbekannt':date.toLocaleString('de-DE'));
+        title.textContent=item.platform+' · '+(Number.isNaN(date.getTime())?tsMediaT("Termin unbekannt","Scheduled time unknown"):date.toLocaleString(tsMediaT('de-DE','en-GB')));
         row.append(title);
-        for(const message of item.messages){const p=document.createElement('p');p.textContent=message;row.append(p);}
+        for(const message of item.messages){const p=document.createElement('p');p.textContent=globalThis.tsLanguage?.media(message)||message;row.append(p);}
         list.append(row);
       }
-      if(data.more)status.textContent+=' Weitere Hinweise findest du in der Planung.';
-    }catch(e){if(ticket===generation && auth===active){list.replaceChildren();count.textContent='–';status.textContent='Hinweise konnten nicht geladen werden. Bitte aktualisieren.';}}
+      if(data.more)status.textContent+=tsMediaT(" Weitere Hinweise findest du in der Planung."," See the schedule for more notices.");
+    }catch(e){if(ticket===generation && auth===active){list.replaceChildren();count.textContent='–';status.textContent=tsMediaT("Hinweise konnten nicht geladen werden. Bitte aktualisieren.","Could not load notices. Please refresh.");}}
     finally{if(ticket===generation)busy=false;}
   }
   $('tsNoticeRefresh').addEventListener('click',()=>load(true));
   panel.addEventListener('toggle',()=>{if(panel.open)load(true);});
   new MutationObserver(()=>{if($('appShell').hidden){reset('');}else load();}).observe($('appShell'),{attributes:true,attributeFilter:['hidden']});
   document.addEventListener('visibilitychange',()=>load());
+  document.addEventListener('ts-language-change',()=>load(true));
   setInterval(load,5000); load();
 })();
 
