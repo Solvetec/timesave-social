@@ -3458,7 +3458,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.38',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.39',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -4412,7 +4412,7 @@ def oauth_start(provider:str, user: dict = Depends(require_core)):
     elif provider=='meta':
         if not setting('meta_app_id') or not setting('meta_app_secret'):
             raise HTTPException(400,'Bitte zuerst Meta-App-ID und App Secret speichern.')
-        scopes='pages_show_list,pages_read_engagement,pages_manage_posts,instagram_basic,instagram_content_publish,business_management'
+        scopes=','.join(META_REVIEW_PERMISSIONS)
         state=new_oauth_state(provider, redirect_uri=redirect, user=user)
         url='https://www.facebook.com/v26.0/dialog/oauth?'+urlencode({
             'client_id':setting('meta_app_id'),'redirect_uri':redirect,
@@ -6780,11 +6780,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.38'
+        subtitle = 'BY SOLVETEC · V23.39'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.38',
+        'version': '23.39',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7429,6 +7429,28 @@ def admin_finalize_deletion(uid: str, req: DeletionPreparation, admin: dict = De
     return {'ok': True, 'message': 'Lokales Konto und zugehörige lokale Daten gelöscht. Externe Berechtigungen und Sicherungskopien separat prüfen.'}
 
 
+# The explicit Facebook Login scope inventory is shared with the review diagnostics.
+# Unified Login scopes are configured externally and must not be inferred from this list.
+META_REVIEW_PERMISSIONS = {
+    'pages_show_list': ('List connected Facebook Pages', 'Connect a Facebook account and select a Page.'),
+    'pages_read_engagement': ('Read Page information', 'Show the connected Page information used by the composer.'),
+    'pages_manage_posts': ('Publish Page content', 'Publish an approved test post and show its result on the Page.'),
+    'instagram_basic': ('Discover linked Instagram accounts', 'Show the linked professional Instagram account and its identity.'),
+    'instagram_content_publish': ('Publish Instagram content', 'Publish an approved test Reel or image and show its result.'),
+    'business_management': ('Discover business portfolios and Pages', 'Show discovery of an authorized business portfolio asset.'),
+}
+
+
+def meta_review_inventory():
+    return {
+        'facebook_login': [{'scope': scope, 'purpose_en': description[0], 'evidence_en': description[1]}
+                           for scope, description in META_REVIEW_PERMISSIONS.items()],
+        'unified_login_scopes': 'external_configuration',
+        'approval': 'not_checked',
+        'data_deletion_path': '/legal/data-deletion',
+    }
+
+
 def _review_https_url(value, expected_path):
     """Return only a syntactically valid HTTPS URL with the exact expected path.
     No request to the URL is made and no query string or credentials are exposed.
@@ -7507,7 +7529,7 @@ def production_review_status():
     return {'checked_at': checked_at.isoformat(), 'website_origin': origin,
             'registration_urls': registration_urls,
             'missing_operator_fields': missing, 'active_reviewer_grants': active,
-            'providers': providers, 'tiktok_video_media_configured': tiktok_video_media_configured,
+            'providers': providers, 'meta_review': meta_review_inventory(), 'tiktok_video_media_configured': tiktok_video_media_configured,
             'external_review': 'not_checked'}
 
 
@@ -7655,11 +7677,11 @@ def _legal_shell(title: str, body_html: str, lang: str = "de") -> HTMLResponse:
     links = ' · '.join(f'<a href="{path}{suffix}">{label}</a>' for path, label in zip(paths, labels[1:]))
     return HTMLResponse(
         f'''<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.38">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.39">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.38" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.39" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
     )
 
 

@@ -31,6 +31,17 @@ class OAuthSecurityTests(unittest.TestCase):
     def state(self):
         return m.new_oauth_state('google',user=self.user)
 
+    def test_meta_review_inventory_matches_oauth(self):
+        from unittest.mock import patch
+        from urllib.parse import urlsplit, parse_qs
+        with patch.object(m, 'setting', return_value='test-config'), patch.object(m, 'callback_url', return_value='https://example.invalid/oauth/meta/callback'):
+            result = m.oauth_start('meta', user=self.user)
+        scopes = parse_qs(urlsplit(result['url']).query)['scope'][0].split(',')
+        inventory = m.meta_review_inventory()
+        self.assertEqual(scopes, [x['scope'] for x in inventory['facebook_login']])
+        self.assertEqual(inventory['unified_login_scopes'], 'external_configuration')
+        self.assertEqual(inventory['approval'], 'not_checked')
+
     def test_valid_and_one_time(self):
         s = self.state()
         self.assertIsNone(m.consume_state('tiktok',s))

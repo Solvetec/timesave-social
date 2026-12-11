@@ -149,3 +149,10 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ## V23.38 – Deletion privacy
 - Verify signed local media URLs return 404 after deletion preparation; already downloaded files and external cloud signed URLs cannot be recalled by this change. Check English owner deletion dialogs and preserve exact confirmation tokens.
+
+## V23.39 – Meta review inventory
+- Under Settings / Production preparation, run the configuration check as the owner and expand the Meta permission inventory. It reflects the explicit Facebook Login scopes, not granted permissions. Unified Login uses a Developer Portal configuration ID; verify its permissions separately. No permissions have been added or removed.
+- Record separate reproducible flows for each requested permission. In particular, demonstrate business portfolio discovery only if `business_management` is retained; confirm whether it is necessary for the actual product. Show independent TimeSave sign-in, Meta authorization, Page/account selection, user-approved content, publication result and disconnect. Use English UI where available and English captions for remaining German elements.
+- Check whether Meta Tech Provider access verification and Advanced Access are required for the selected permissions and business configuration; they are distinct from business verification. Do not claim approval based on local diagnostics.
+- Check public data deletion instructions, a real test-account deletion, externally granted permissions and retention separately; no automated Meta deletion callback is implemented by this version.
+- Official references: https://developers.facebook.com/docs/app-review/submission-guide/screen-recordings/ ; https://developers.facebook.com/docs/app-review/submission-guide/common-mistakes ; https://developers.facebook.com/docs/development/release/tech-providers/

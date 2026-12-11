@@ -1382,3 +1382,8 @@ Persistente begrenzte Retry-Termine (1, 5, 15, 60, 120 Minuten), keine Wiederhol
 - Englische öffentliche Produktwebsite mit Sprachwechsel und eigenem Sprachkennzeichen.
 - Deutsche Anwendung und Rechtstexte bleiben unverändert; englische Website weist ausdrücklich darauf hin.
 - Übersetzungskatalog für öffentliche Website und Tests für Links, Sprache und Hinweise.
+
+## V23.39 – Meta-Prüfvorbereitung
+- Gemeinsame Definition für bestehende Facebook-Login-Berechtigungen und Betreiberdiagnose; keine Änderung der angeforderten Scopes.
+- Aufklappbare zweisprachige Prüfanleitung pro Berechtigung, klare Trennung von lokalem Code, Unified-Login-Konfiguration und externer Freigabe.
+- Regressionstest für Übereinstimmung von OAuth-Anfrage und Berechtigungsinventar; keine neue Datenbankmigration oder Umgebungsvariable.

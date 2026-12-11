@@ -1634,6 +1634,29 @@ async function v2294LoadReview() {
       }
       out.append(urls);
     }
+    if (Array.isArray(data.meta_review?.facebook_login)) {
+      const en = window.tsLanguage?.get() === 'en';
+      const box = document.createElement('details');
+      box.className = 'v18-subbox';
+      box.append(v2291Node('summary', en ? 'Meta review: requested permissions' : 'Meta-Prüfung: beantragte Berechtigungen'));
+      box.append(v2291Node('p', en ? 'These are scopes requested by the Facebook Login code, not granted permissions. Check Unified Login separately in Meta.' : 'Dies sind im Facebook-Login-Code angeforderte Berechtigungen, keine bestätigten Freigaben. Unified Login separat bei Meta prüfen.', 'hint'));
+      const de = {
+        pages_show_list: 'Facebook verbinden und Seiten auswählen.',
+        pages_read_engagement: 'Verwendete Seiteninformationen anzeigen.',
+        pages_manage_posts: 'Testbeitrag veröffentlichen und Ergebnis auf der Seite zeigen.',
+        instagram_basic: 'Verknüpftes professionelles Instagram-Konto anzeigen.',
+        instagram_content_publish: 'Test-Reel oder Bild veröffentlichen und Ergebnis zeigen.',
+        business_management: 'Freigegebenes Business-Portfolio und dessen Seite anzeigen.'
+      };
+      for (const item of data.meta_review.facebook_login) {
+        const row = v2291Node('div', undefined, 'v18-subbox');
+        row.append(v2291Node('strong', item.scope));
+        row.append(v2291Node('p', en ? item.evidence_en : (de[item.scope] || item.evidence_en), 'hint'));
+        box.append(row);
+      }
+      box.append(v2291Node('p', en ? 'Verify every permission in the Developer Portal. No external approval has been checked.' : 'Jede Berechtigung im Developer-Portal abgleichen. Externe Freigaben wurden nicht geprüft.', 'hint'));
+      out.append(box);
+    }
     add(data.tiktok_video_media_configured ? 'TikTok-Video: HTTPS-Medienpräfix passt (externe Verifizierung und Videoabruf nicht geprüft).' : 'TikTok-Video: HTTPS-Medienbasis oder verifiziertes Medienpräfix fehlt bzw. passt nicht.');
     for (const p of data.providers) {
       const row = v2291Node('div', undefined, 'v18-subbox');
