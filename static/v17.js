@@ -164,11 +164,12 @@ function v17HubKind(kind) {
   v17RenderHub();
 }
 
-function v17SortMedia(kind, search, sort) {
+function v17SortMedia(kind, search, sort, availability = "all") {
   const normalize = value => String(value || '').normalize('NFC').toLowerCase();
   const terms = normalize(search).trim().split(/\s+/).filter(Boolean);
   const list = media.filter(m => (kind === 'all' ? m.mime === 'video/mp4' || m.mime?.startsWith('image/') : kind === 'video' ? m.mime === 'video/mp4' : m.mime?.startsWith('image/')))
-    .filter(m => terms.every(term => normalize(m.original_name).includes(term)));
+    .filter(m => availability === "missing" ? Boolean(m.missing) : availability === "available" ? !m.missing : true)
+    .filter(m => { const name = normalize(m.original_name); return terms.every(term => name.includes(term)); });
   if (sort === 'old') list.sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
   else if (sort === 'az') list.sort((a, b) => (a.original_name || '').localeCompare(b.original_name || '', 'de'));
   else if (sort === 'za') list.sort((a, b) => (b.original_name || '').localeCompare(a.original_name || '', 'de'));
@@ -771,7 +772,7 @@ function v17RenderHub() {
   const root = $('v17HubAssets');
   if (!root) return;
   if (!$('mediaHub')?.classList.contains('active')) return;
-  const items = v17SortMedia(v17State.hubKind, $('v17HubSearch')?.value, $('v17HubSort')?.value);
+  const items = v17SortMedia(v17State.hubKind, $('v17HubSearch')?.value, $('v17HubSort')?.value, $('v17HubAvailability')?.value);
   const visible = items.slice(0,v17State.hubLimit);
   if ($('v17HubCount')) $('v17HubCount').textContent = tsMediaT(`${visible.length} von ${items.length} Medien angezeigt`,`${visible.length} of ${items.length} media items shown`);
   if ($('v17HubMore')) $('v17HubMore').hidden = visible.length >= items.length;
@@ -1066,6 +1067,7 @@ document.addEventListener('ts-media-session-reset',()=>{
   if($('v23YoutubeTitle'))$('v23YoutubeTitle').value='';
   clearTimeout(v17HubSearchTimer);v2320ClosePreview();$('v17HubAssets')?.replaceChildren();v17State.hubLimit=24;
   if($('v17HubSearch'))$('v17HubSearch').value='';
+  if($('v17HubAvailability'))$('v17HubAvailability').value='all';
 });
 $('v2320Preview')?.addEventListener('cancel',e=>{e.preventDefault();v2320ClosePreview();});
 

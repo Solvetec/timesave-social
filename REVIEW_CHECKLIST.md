@@ -267,3 +267,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - V23.77: Local maintenance independence, paused publishing, migration guard and retry timing covered by local regression tests; real long-running Render monitoring pending.
 
 - V23.78: Independent Telegram lane and disjoint due-job grouping covered by local regression tests; actual concurrent provider uploads and Render resource measurements pending.
+
+## V23.79 media library
+- Verify availability filter with missing and present media, both languages, pagination and session change on deployed devices. No automatic deletion.

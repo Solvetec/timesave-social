@@ -1,3 +1,7 @@
+## V23.79 – Media availability filter
+
+- Filter the library by available or missing files, combined with existing search, type and sorting. Reset the filter on session change; preserve records and publication references. Normalize each searched filename once per filter pass.
+
 ## V23.78 – Independent Telegram publication lane
 
 - Separate Telegram posts and stories from other providers while retaining their shared sequential lane and the global two-dispatch limit per scheduler. Use consistent grouping for due-job scans and claim revalidation; add localized diagnostics and regression coverage.

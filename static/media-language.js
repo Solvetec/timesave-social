@@ -1,5 +1,9 @@
 /* Presentation-only localization catalog. */
 window.tsMediaLanguage = {
+  "Dateistatus": "File status",
+  "Fehlende Dateien": "Missing files",
+  "Alle Dateistatus": "All file statuses",
+  "Verfügbare Dateien": "Available files",
   "Zum Datum": "Jump to date",
   "Öffentliche Videos sind nach der Veröffentlichung für alle sichtbar. Die Auswahl gilt nur für diesen geplanten Beitrag.": "Public videos are visible to everyone after publication. This choice applies only to this scheduled post.",
   "YouTube: Ungültige Sichtbarkeit.": "YouTube: Invalid visibility.",

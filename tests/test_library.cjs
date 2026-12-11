@@ -102,3 +102,15 @@ test('week navigation clears out-of-week day filters and allows keyboard selecti
  let prevented=false;el.keydown({key:'Enter',preventDefault(){prevented=true}});assert.equal(prevented,true);assert.equal(c.selectedDayKey,el.dataset.v192Day);assert.equal(el['aria-pressed'],'true');
  el.keydown({key:' ',preventDefault(){}});assert.equal(c.selectedDayKey,'');assert.equal(el['aria-pressed'],'false');assert.equal(renders,3);
 });
+
+test('media availability combines with search, type and sort without modifying records',()=>{
+ sample.push({id:'missing',mime:'image/jpeg',original_name:'Alpha missing.jpg',missing:true,bytes:0});
+ try {
+  const before=JSON.stringify(sample);
+  assert.deepEqual(ids("v17SortMedia('all','','small','missing')"),['missing']);
+  assert.deepEqual(ids("v17SortMedia('image','alpha','new','available')"),['a']);
+  assert.deepEqual(ids("v17SortMedia('video','','new','missing')"),[]);
+  assert.deepEqual(ids("v17SortMedia('all','alpha','small','all')"),['missing','a']);
+  assert.equal(JSON.stringify(sample),before);
+ } finally {sample.pop();}
+});
