@@ -3644,3 +3644,11 @@ img.ts-official-logo { object-fit:contain!important; object-position:center; asp
 #v2320PreviewBody :is(img,video){display:block;max-width:100%;max-height:65dvh;object-fit:contain;}
 html[data-theme="dark"] #v2320Preview{background:#201733;color:#fff;}
 @media(max-width:480px){#mediaHub .v17-asset-actions{grid-template-columns:1fr;}#mediaHub .v17-asset-name{white-space:normal;overflow-wrap:anywhere;}}
+
+/* V23.21 cut timeline */
+.ts-cut-timeline[hidden]{display:none!important}
+.ts-cut-timeline{display:grid;gap:6px;min-width:0;margin:12px 0;padding:12px;border:1px solid #a48ac066;border-radius:12px}
+.ts-cut-track{height:12px;border-radius:6px;background:#a48ac044;position:relative;overflow:hidden}
+.ts-cut-track span{position:absolute;height:100%;background:#c59b50;border-radius:6px}
+.ts-cut-timeline input[type=range]{width:100%;min-height:44px;margin:0;accent-color:#c59b50;touch-action:pan-y}
+.ts-cut-timeline output{font-variant-numeric:tabular-nums;font-size:.9rem;overflow-wrap:anywhere}

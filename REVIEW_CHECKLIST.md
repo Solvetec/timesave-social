@@ -85,3 +85,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ## V23.20 – Mediathek
 - Vorschau, Auswahl und Bearbeiten mit Prüfkonto demonstrieren; Video-Ticket bleibt sitzungsgebunden, keine automatische Veröffentlichung. Reale Geräte und Kontowechsel prüfen.
+
+### V23.21 – Schnitt
+- Schnittregler, Vorschau und tatsächlichen Export auf Mobil/Desktop demonstrieren; keine automatische Veröffentlichung oder Änderung vorhandener Aufträge.

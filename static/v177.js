@@ -142,7 +142,7 @@ function v177RenderLayerChips() {
     v177LoadLayerToInputs();
     const vid = $('v9PreviewVideo');
     if (v177State.isVideo && vid && Number.isFinite(v177CurrentLayer().start_seconds)) {
-      vid.currentTime = Math.min(v177State.duration || 0, v177TrimOffset()+v177CurrentLayer().start_seconds);
+      v177SeekTo(v177TrimOffset()+v177CurrentLayer().start_seconds);
     }
   }));
 }
@@ -173,7 +173,7 @@ function v177RenderTimeline() {
     v177State.activeIndex = Number(bar.dataset.tlIdx);
     v177LoadLayerToInputs();
     const vid = $('v9PreviewVideo');
-    if (v177State.isVideo && vid) vid.currentTime = Math.min(v177State.duration || 0, v177TrimOffset()+(v177CurrentLayer().start_seconds || 0));
+    if (v177State.isVideo && vid) v177SeekTo(v177TrimOffset()+(v177CurrentLayer().start_seconds || 0));
   }));
 }
 
@@ -367,6 +367,8 @@ v9ChooseVideoSource = async function() {
   const id = $('v9VideoSource')?.value;
   if (id && id === v9LoadedSource && v9VideoPreviewURL && v9PreviewAuth===auth) { v177PaintOverlay(); return; }
   if(id && v9PreviewRequest && id===v9PendingSource && v9PreviewAuth===auth)return;
+  if (id && id === v9LoadedSource && v9VideoPreviewURL && v9PreviewAuth === auth) { await v177PrevChooseSource(); return; }
+  if (id && v9PreviewRequest && id === v9PendingSource && v9PreviewAuth === auth) return;
   const item = media.find(m => m.id === id);
   v177CancelSeek();
   if ($('v2194BlurCanvas')) $('v2194BlurCanvas').hidden = true;
@@ -376,7 +378,9 @@ v9ChooseVideoSource = async function() {
   v177State.duration = 0;
   if ($('v177ClockNow')) $('v177ClockNow').textContent = '0:00';
   if ($('v177ClockTotal')) $('v177ClockTotal').textContent = '0:00';
-  if ($('v177Scrubber')) { $('v177Scrubber').max = '1'; $('v177Scrubber').value = '0'; }
+  if ($('v177Scrubber')) { $('v177Scrubber').max = '1'; $('v177Scrubber').value = '0'; $('v177Scrubber').disabled = true; }
+  if ($('tsCutTimeline')) $('tsCutTimeline').hidden = true;
+  if ($('v9VideoTrim')) $('v9VideoTrim').value = '0';
   v177UpdateLengthPanels();
   if ($('v177LengthInfo')) $('v177LengthInfo').textContent = item ? (v177State.isVideo ? 'Lade Videodauer …' : 'Foto ausgewählt') : 'Video auswählen';
   v177RenderTimeline();

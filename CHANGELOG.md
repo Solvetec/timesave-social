@@ -1,3 +1,9 @@
+## V23.21 – Schnitt-Zeitleiste
+
+- Zwei native Schnittregler mit markiertem Ausschnitt und Zeitanzeige; Vorschau springt nach Abschluss der Auswahl. Bestehende Sekundenfelder und Export bleiben erhalten.
+- Schnittgrenzen innerhalb der Quelldauer, mindestens eine Sekunde, höchstens vier Stunden. Textsprünge nutzen den sitzungsgebundenen Transport; erneute Auswahl desselben geladenen Mediums setzt den Schnitt nicht zurück.
+- Fünf neue JS-Grenzwerttests. Kein neuer Medienabruf und keine Änderung der Veröffentlichung.
+
 ## V23.20 – Mediathek & Vorschau
 
 - Gemeinsame Medienübersicht, Typfilter, korrigierte Größensortierung, Anzeige in Gruppen von 24, unbeschnittene Vorschaubilder und kompakte Aktionsmenüs.
