@@ -107,3 +107,7 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 ### Internationalisierung 23.26 (Teil 1)
 - Öffentliche Produktwebsite auf Englisch verfügbar (`/?lang=en`).
 - Login, Anwendung, dynamische Meldungen und Rechtstexte noch nicht vollständig englisch; keine vollständige englische Prüferstrecke behaupten.
+
+### Internationalisierung 23.27 (Teil 2)
+- [x] Englische Anmeldung und Hauptnavigation, lokale Sprachwahl, bekannte Authentifizierungsmeldungen.
+- [ ] Vollständige englische Arbeitsbereiche, E-Mails, Rechtstexte und dynamische Meldungen; reale Prüferstrecke testen.

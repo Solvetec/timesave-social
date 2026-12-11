@@ -1,3 +1,7 @@
+## V23.27 – Internationalisierung Teil 2
+
+- Deutsch/Englisch für Anmeldeformulare, Einladung, Passwortwiederherstellung, Hauptnavigation und ausgewählte Authentifizierungsmeldungen. Sprachwahl lokal im Browser, englische Produktseite verlinkt auf englische Anmeldung. Arbeitsbereiche, Rechtstexte und E-Mails noch nicht vollständig übersetzt. Keine Änderung an Tarif- oder API-Logik.
+
 ## V23.23 – Responsive Arbeitsoberfläche
 
 - Mobile Kopfzeile mit aufklappbaren Systemaktionen, Desktop zeigt dieselben Bedienelemente direkt. Sprungmarken für Medien, Ziele und Zeitplan, ohne Formularzustand oder Veröffentlichungseinwilligung zu ändern. Mobiler Upload-Hinweis und großzügige Touch-Ziele.

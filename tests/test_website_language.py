@@ -15,7 +15,7 @@ class WebsiteLanguage(unittest.TestCase):
     def test_links_and_anchors(self):
         de,en=Page('website.html'),Page('website-en.html')
         self.assertEqual((de.lang,en.lang),('de','en'))
-        self.assertEqual(set(de.links)-{'/?lang=en'},set(en.links)-{'/?lang=de'})
+        self.assertEqual(set(de.links)-{'/?lang=en'},{x.replace('/login?lang=en','/login') for x in en.links}-{'/?lang=de'})
         self.assertEqual(de.ids,en.ids)
     def test_english_notice_and_catalog(self):
         en=(ROOT/'website-en.html').read_text()

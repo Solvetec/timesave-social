@@ -3681,3 +3681,5 @@ html[data-theme="dark"] #v2320Preview{background:#201733;color:#fff;}
   #appShell .v182-top-actions{justify-content:flex-end;min-width:0}
 }
 @media(min-width:861px){@container (min-width:1081px){#publish .v17-pub-grid{grid-template-columns:minmax(0,.96fr) minmax(0,1.04fr)}}}
+
+.ts-language-control{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;margin:10px 0}.ts-language-control select{font-size:16px;max-width:100%;padding:7px}.ts-language-note{font-size:11px;color:inherit;opacity:.85}html[lang=de] .ts-language-note{display:none}
