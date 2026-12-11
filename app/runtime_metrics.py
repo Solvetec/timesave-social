@@ -101,6 +101,7 @@ class CapacityMonitor:
         self._lock = threading.Lock()
         self._active = set()
         self._oom_kill = None
+        self._last_record_tick = None
 
     def record(self, resources, free_bytes):
         """Record one sample and return state changes for fixed log messages."""
@@ -113,6 +114,7 @@ class CapacityMonitor:
         transitions = []
         with self._lock:
             self._samples.append(sample)
+            self._last_record_tick = time.monotonic()
             # Hysteresis prevents repeated warnings around a threshold.
             for key, value, high, recovered in (
                 ('memory', sample['memory_percent'], 85, 75),
@@ -138,12 +140,19 @@ class CapacityMonitor:
         with self._lock:
             samples = list(self._samples)
             active = sorted(self._active)
+            age = (max(0, int(time.monotonic() - self._last_record_tick))
+                   if self._last_record_tick is not None else None)
         def aggregate(key, fn):
             values = [sample[key] for sample in samples if sample[key] is not None]
             return fn(values) if values else None
         return {
             'sample_count': len(samples), 'sample_limit': self._samples.maxlen,
             'interval_seconds': CAPACITY_INTERVAL,
+            'sample_age_seconds': age,
+            'sampling_stale': age is not None and age >= 3 * CAPACITY_INTERVAL,
+            'valid_memory_samples': sum(s['memory_percent'] is not None for s in samples),
+            'valid_cpu_samples': sum(s['cpu_percent'] is not None for s in samples),
+            'valid_disk_samples': sum(s['free_bytes'] is not None for s in samples),
             'first_sample_at': samples[0]['sampled_at'] if samples else None,
             'last_sample_at': samples[-1]['sampled_at'] if samples else None,
             'peak_memory_percent': aggregate('memory_percent', max),

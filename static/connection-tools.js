@@ -164,7 +164,7 @@ async function v1714CloudRefresh() {
         publication_cycle_instagram: "Instagram · " + ts2342Text("Veröffentlichungsdienst (übergeordnet)"), publication_cycle_tiktok: "TikTok · " + ts2342Text("Veröffentlichungsdienst (übergeordnet)"), publication_cycle_telegram: "Telegram · " + ts2342Text("Veröffentlichungsdienst (übergeordnet)"), publication_cycle_other: ts2342Text("Weitere Plattformen") + " · " + ts2342Text("Veröffentlichungsdienst (übergeordnet)"),
         refresh_meta: ts2342Text("Meta-Tokenpflege"), refresh_instagram: ts2342Text("Instagram-Tokenpflege"), refresh_threads: ts2342Text("Threads-Tokenpflege"),
         planning_preflight: ts2342Text("Planungs-Vorabprüfung"), refresh_tiktok: ts2342Text("TikTok-Tokenpflege"), cleanup_sessions: ts2342Text("Sitzungsbereinigung"), cleanup_files: ts2342Text("Dateibereinigung"), cleanup_studio_history: ts2342Text("Studio-Verlauf"),
-        publication_cycle: ts2342Text("Veröffentlichungsdienst (übergeordnet)"), maintenance_cycle: ts2342Text("Wartungsdienst (übergeordnet)")
+        publication_cycle: ts2342Text("Veröffentlichungsdienst (übergeordnet)"), maintenance_cycle: ts2342Text("Wartungsdienst (übergeordnet)"), local_maintenance_cycle: ts2342Text("Lokaler Wartungsdienst (übergeordnet)")
       };
       const states = {running: ts2342Text("Läuft"), completed: ts2342Text("Abgeschlossen"), error: ts2342Text("Fehler"), interrupted: ts2342Text("Unterbrochen")};
       const categories = {timeout: ts2342Text("Zeitüberschreitung"), network: ts2342Text("Netzwerk"), provider_http: ts2342Text("Anbieter-HTTP-Fehler"), database: ts2342Text("Datenbank"), permission: ts2342Text("Berechtigung"), filesystem_or_os: ts2342Text("Dateisystem/System"), internal: ts2342Text("Interner Fehler")};
@@ -212,9 +212,12 @@ async function v1714CloudRefresh() {
         statusBox.innerHTML += `<br><strong>${ts2342Text("Automatische Kapazitätsüberwachung:")}</strong> ${esc(capacity.sample_count)} / ${esc(capacity.sample_limit)}${ts2342Text(" Messungen (alle ")}${esc(capacity.interval_seconds)} s)`;
         statusBox.innerHTML += `<br>${ts2342Text("RAM-Spitze: ")}${esc(pct(capacity.peak_memory_percent))} · ${ts2342Text("CPU-Spitze: ")}${esc(pct(capacity.peak_cpu_percent))} ·${ts2342Text(" geringster freier Speicher: ")}${esc(free)}`;
         statusBox.innerHTML += `<br><small>${ts2342Text("Letzte automatische Messung: ")}${esc(capacity.last_sample_at ? new Date(capacity.last_sample_at * 1000).toLocaleString(window.tsLanguage?.get()==='en'?'en-GB':'de-DE') : ts2342Text("noch nicht erfolgt"))} · ${ts2342Text("Verlauf seit Prozessstart, maximal 60 Messungen; keine Dauerspeicherung.")}</small>`;
+        if (Number.isFinite(capacity.sample_age_seconds)) statusBox.innerHTML += `<br><small>${ts2342Text("Alter der letzten Messung: ")}${esc(capacity.sample_age_seconds)} s</small>`;
+        if (capacity.sampling_stale) statusBox.innerHTML += `<br><strong>⚠ ${ts2342Text("Kapazitätsmessung veraltet; Serverprotokolle prüfen.")}</strong>`;
+        if (Number.isFinite(capacity.valid_memory_samples)) statusBox.innerHTML += `<br><small>${ts2342Text("Gültige Messungen (RAM / CPU / Datenträger): ")}${esc(capacity.valid_memory_samples)} / ${esc(capacity.valid_cpu_samples)} / ${esc(capacity.valid_disk_samples)}</small>`;
         if (active.length) statusBox.innerHTML += `<br><strong>${ts2342Text("⚠ Kapazitätswarnung (letzter bekannter Zustand): ")}${esc(active.join(', '))}</strong>`;
       }
-      for (const warning of (rt.resource_warnings || [])) statusBox.innerHTML += `<br><strong>⚠ ${esc(warning)}</strong>`;
+      for (const warning of (rt.resource_warnings || [])) statusBox.innerHTML += `<br><strong>⚠ ${esc(ts2342Text(warning))}</strong>`;
       if (rt.storage_diagnostics) statusBox.innerHTML += `<br><strong>${ts2342Text("Freier Dateisystemspeicher:")}</strong> ${(rt.storage_diagnostics.free_bytes / 1073741824).toFixed(2)} GiB ${ts2342Text("(keine Aussage zur Dauerhaftigkeit)")}`;
     }
     const toggle = $('v1718PublishingToggle');

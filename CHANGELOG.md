@@ -1,3 +1,7 @@
+## V23.88 – Server diagnostic freshness
+
+- Show monotonic sample age, stale sampling after three intervals, valid measurement counts, local maintenance lane and translated resource warnings. No change to scheduling or sampling interval.
+
 ## V23.87 – Bounded TikTok media preflight concurrency
 
 - Check up to three carousel media URLs concurrently using one HTTP client; preserve error priority, stop before subsequent batches on failure, and retain all existing validation and posting limits.

@@ -292,3 +292,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ### V23.87
 - Verify carousel preflight with mocked concurrent HEAD responses, bounded concurrency and failure before later batches. Live provider and Render latency checks remain open.
+
+### V23.88
+- Verify capacity freshness after 180 seconds, missing versus zero readings, bounded sample history and recovery after sampling resumes. Live Render diagnostics remain unverified.

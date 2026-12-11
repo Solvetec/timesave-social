@@ -125,3 +125,28 @@ class SchedulerLaneTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(m._publication_group('telegram_story'),'telegram')
         self.assertEqual(m._publication_group('telegram'),'telegram')
         self.assertEqual(m._publication_group('youtube'),'other')
+
+
+class CapacityDiagnosticTests(unittest.TestCase):
+    def test_capacity_freshness_and_valid_sample_counts(self):
+        from app.runtime_metrics import CapacityMonitor
+        monitor = CapacityMonitor(capacity=2)
+        self.assertIsNone(monitor.summary()['sample_age_seconds'])
+        self.assertFalse(monitor.summary()['sampling_stale'])
+        with patch('app.runtime_metrics.time.monotonic', return_value=100):
+            monitor.record({'sampled_at': 900, 'memory_percent': 90}, None)
+            monitor.record({'sampled_at': 901, 'cpu_percent': 0}, 0)
+        with patch('app.runtime_metrics.time.monotonic', return_value=279):
+            summary = monitor.summary()
+            self.assertFalse(summary['sampling_stale'])
+            self.assertEqual(summary['sample_age_seconds'], 179)
+            self.assertEqual((summary['valid_memory_samples'], summary['valid_cpu_samples'], summary['valid_disk_samples']), (1, 1, 1))
+            self.assertIn('memory', summary['active_warnings'])
+        with patch('app.runtime_metrics.time.monotonic', return_value=280):
+            self.assertTrue(monitor.summary()['sampling_stale'])
+            monitor.record({'sampled_at': 800}, None)
+            summary = monitor.summary()
+            self.assertFalse(summary['sampling_stale'])
+            self.assertEqual(summary['valid_memory_samples'], 0)
+            self.assertIsNone(summary['peak_memory_percent'])
+            self.assertIn('memory', summary['active_warnings'])
