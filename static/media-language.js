@@ -826,6 +826,7 @@ window.tsMediaLanguage = {
   "Keine protokollierten Durchlauffehler.": "No recorded run errors.",
   "Lokaler Wartungsdienst (übergeordnet)": "Local maintenance service (overall)",
   "Alter der letzten Messung: ": "Age of latest sample: ",
+  "Keine gültige Kapazitätsmessung seit mindestens drei Minuten.": "No valid capacity measurement for at least three minutes.",
   "Kapazitätsmessung veraltet; Serverprotokolle prüfen.": "Capacity sample is stale; check server logs.",
   "Gültige Messungen (RAM / CPU / Datenträger): ": "Valid samples (RAM / CPU / disk): ",
   "Container-RAM mindestens 85 % ausgelastet.": "Container RAM usage is at least 85%.",

@@ -312,3 +312,5 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ## V23.95 – Calendar design
 - Verify calendar controls, dark-mode selection, date input and narrow workspace layout on real devices.
+
+- V23.96: capacity availability regression covers missing first sample, empty samples and recovery; verify on Render.

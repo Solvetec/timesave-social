@@ -150,3 +150,20 @@ class CapacityDiagnosticTests(unittest.TestCase):
             self.assertEqual(summary['valid_memory_samples'], 0)
             self.assertIsNone(summary['peak_memory_percent'])
             self.assertIn('memory', summary['active_warnings'])
+
+    def test_capacity_missing_initial_and_invalid_samples(self):
+        from app.runtime_metrics import CapacityMonitor
+        with patch('app.runtime_metrics.time.monotonic', return_value=100):
+            monitor = CapacityMonitor()
+        with patch('app.runtime_metrics.time.monotonic', return_value=279):
+            self.assertFalse(monitor.summary()['sampling_unavailable'])
+        with patch('app.runtime_metrics.time.monotonic', return_value=280):
+            self.assertTrue(monitor.summary()['sampling_unavailable'])
+            monitor.record({'sampled_at': 1}, None)
+            self.assertTrue(monitor.summary()['sampling_unavailable'])
+            self.assertFalse(monitor.summary()['sampling_stale'])
+            monitor.record({'sampled_at': 2, 'cpu_percent': 0}, None)
+            self.assertFalse(monitor.summary()['sampling_unavailable'])
+        with patch('app.runtime_metrics.time.monotonic', return_value=460):
+            monitor.record({'sampled_at': 3}, None)
+            self.assertTrue(monitor.summary()['sampling_unavailable'])

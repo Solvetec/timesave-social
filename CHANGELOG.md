@@ -1,3 +1,7 @@
+## V23.96 – Capacity monitoring availability
+
+- Warn when no valid resource measurement has arrived for three minutes, including initial startup and repeated empty samples. Zero remains valid.
+
 ## V23.95 – Responsive calendar design
 
 - Improve narrow calendar layouts, touch targets, wrapping, date input and dark-mode selection. No scheduling changes.
