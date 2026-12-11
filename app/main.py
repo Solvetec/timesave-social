@@ -3422,7 +3422,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.23',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.24',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -6729,11 +6729,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.23'
+        subtitle = 'BY SOLVETEC · V23.24'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.23',
+        'version': '23.24',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7319,6 +7319,61 @@ def admin_prepare_deletion(uid: str, req: DeletionPreparation, admin: dict = Dep
     return {'ok':True,'cancelled':cancelled,'message':'Konto gesperrt und geplante Beiträge storniert. Abrechnung, externe Berechtigungen und Dateien separat prüfen.'}
 
 
+# Final local erasure is deliberately separate from account suspension.
+_ERASURE_BILLING = ('billing_subscriptions','billing_stripe_access','billing_stripe_pilot',
+    'billing_native_intents','billing_plan_changes','billing_payment_events','billing_checkout_guard',
+    'billing_stripe_events','billing_upgrade_orders','billing_upgrade_refunds','billing_regular_refunds')
+
+
+@app.post('/api/admin/users/{uid}/deletion-finalize')
+def admin_finalize_deletion(uid: str, req: DeletionPreparation, admin: dict = Depends(require_owner)):
+    if uid == 'owner':
+        raise HTTPException(403, 'Inhaberkonto geschützt.')
+    if req.confirmation != 'ENDGÜLTIG LÖSCHEN':
+        raise HTTPException(400, 'Bitte mit ENDGÜLTIG LÖSCHEN bestätigen.')
+    cloud_enabled = media_cloud_enabled()
+    with dbconn() as db:
+        if not db.execute('UPDATE account_deletion_requests SET prepared_at=prepared_at WHERE user_id=? AND prepared_at IS NOT NULL', (uid,)).rowcount:
+            raise HTTPException(409, 'Löschung muss zuerst vorbereitet werden.')
+        if not db.execute('UPDATE users SET active=0 WHERE id=? AND active=0', (uid,)).rowcount:
+            raise HTTPException(409, 'Konto muss gesperrt sein.')
+        if db.execute("SELECT 1 FROM jobs WHERE owner_id=? AND status IN ('scheduled','processing','awaiting_confirmation','needs_review')", (uid,)).fetchone():
+            raise HTTPException(409, 'Offene Veröffentlichungen zuerst abschließend prüfen.')
+        if any(db.execute(f'SELECT 1 FROM {table} WHERE owner_id=? LIMIT 1', (uid,)).fetchone() for table in _ERASURE_BILLING):
+            raise HTTPException(409, 'Abrechnungsdaten vorhanden. Gesetzliche Aufbewahrung und Abonnement separat prüfen; keine automatische Löschung.')
+        if db.execute("SELECT 1 FROM studio_job_history WHERE owner_id=? AND status IN ('queued','running')", (uid,)).fetchone():
+            raise HTTPException(409, 'Videoaufträge zuerst abschließen.')
+        rows = list(db.execute('SELECT id,filename FROM media WHERE owner_id=?', (uid,)))
+        if cloud_enabled or db.execute('SELECT 1 FROM cloud_media c JOIN media m ON m.id=c.media_id WHERE m.owner_id=?', (uid,)).fetchone():
+            raise HTTPException(409, 'Cloud-Speicher separat prüfen. Automatische lokale Löschung ist gesperrt.')
+        paths = set()
+        for row in rows:
+            ident, name = row['id'], row['filename']
+            if not re.fullmatch(r'[0-9a-f]{32}', ident) or not re.fullmatch(r'[0-9a-f]{32}\.(jpg|png|mp4)', name):
+                raise HTTPException(409, 'Ältere Mediendatei mit abweichendem Namen separat prüfen.')
+            if db.execute('SELECT 1 FROM jobs WHERE media_id=? AND owner_id<>?', (ident,uid)).fetchone() or db.execute('SELECT 1 FROM designs WHERE (source_media_id=? OR output_media_id=?) AND owner_id<>?', (ident,ident,uid)).fetchone() or db.execute('SELECT 1 FROM draft_media dm JOIN drafts d ON d.id=dm.draft_id WHERE dm.media_id=? AND d.owner_id<>?', (ident,uid)).fetchone():
+                raise HTTPException(409, 'Workspace-übergreifende Medienreferenz muss geprüft werden.')
+            paths.add(DATA/'thumbs'/(ident+'.jpg'))
+            paths.update(MEDIA.glob(ident+'.instagram-*.jpg'))
+            if not db.execute('SELECT 1 FROM media WHERE filename=? AND owner_id<>?', (name,uid)).fetchone():
+                paths.add(MEDIA/name)
+        # Keep the request and metadata on filesystem failure, allowing retry.
+        # Files already removed cannot be restored by a database rollback.
+        try:
+            for path in sorted(paths):
+                path.unlink(missing_ok=True)
+        except OSError:
+            raise HTTPException(503, 'Dateibereinigung unvollständig. Konto bleibt gesperrt; Löschung erneut versuchen.')
+        db.execute('DELETE FROM draft_media WHERE draft_id IN (SELECT id FROM drafts WHERE owner_id=?)', (uid,))
+        for table in ('jobs','designs','drafts','connections','meta_sessions','meta_detached','oauth_states','storykit_done','user_prefs','studio_job_history','media'):
+            db.execute(f'DELETE FROM {table} WHERE owner_id=?', (uid,))
+        for table in ('user_sessions','password_recovery','mail_recovery_cooldown','email_verification','reviewer_access','account_deletion_requests'):
+            db.execute(f'DELETE FROM {table} WHERE user_id=?', (uid,))
+        db.execute('DELETE FROM invites WHERE created_by=? OR used_by=?', (uid,uid))
+        db.execute('DELETE FROM users WHERE id=? AND active=0', (uid,))
+    return {'ok': True, 'message': 'Lokales Konto und zugehörige lokale Daten gelöscht. Externe Berechtigungen und Sicherungskopien separat prüfen.'}
+
+
 def _review_https_url(value, expected_path):
     """Return only a syntactically valid HTTPS URL with the exact expected path.
     No request to the URL is made and no query string or credentials are exposed.
@@ -7540,11 +7595,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.23">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.24">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.23" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.24" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 
@@ -7590,7 +7645,7 @@ def legal_data_deletion():
     return _legal_shell('Anleitung zur Datenlöschung', f'''
         <p>Du kannst deine verbundenen Social-Media-Konten, Entwürfe und nicht verwendete Mediendateien jederzeit direkt innerhalb der Anwendung entfernen.</p>
         <h2>Vollständige Kontolöschung anfordern</h2>
-        <p>Du kannst in den Profileinstellungen eine Kontolöschung mit deinem Passwort anfordern. Die Anfrage wird vom Inhaber bearbeitet; zur Vorbereitung können Konto und Sitzungen gesperrt sowie geplante Beiträge storniert werden. Eine Anfrage löscht nicht sofort Daten und kündigt kein Abonnement. Solange die Löschung noch nicht vorbereitet wurde, kannst du die Anfrage in den Profileinstellungen mit deinem Passwort zurückziehen. Nach Beginn der Bearbeitung wende dich bitte an den Anbieter. Falls du dich nicht anmelden kannst, sende bitte eine kurze Nachricht an <strong>{mail}</strong> mit deiner registrierten E-Mail-Adresse. Zusätzlich kannst du App-Berechtigungen jederzeit direkt in deinen Meta-, <a href="https://myaccount.google.com/permissions">Google-</a> oder TikTok-Kontoeinstellungen widerrufen.</p>
+        <p>Du kannst in den Profileinstellungen eine Kontolöschung mit deinem Passwort anfordern. Die Anfrage wird vom Inhaber bearbeitet; zur Vorbereitung können Konto und Sitzungen gesperrt sowie geplante Beiträge storniert werden. Eine Anfrage löscht nicht sofort Daten und kündigt kein Abonnement. Nach der Vorbereitung kann der Inhaber lokale Kontodaten und Dateien endgültig löschen, sofern keine offenen Veröffentlichungen, Cloud- oder Abrechnungsdaten eine separate Prüfung erfordern. Externe Berechtigungen und Sicherungskopien sind gesondert zu behandeln. Solange die Löschung noch nicht vorbereitet wurde, kannst du die Anfrage in den Profileinstellungen mit deinem Passwort zurückziehen. Nach Beginn der Bearbeitung wende dich bitte an den Anbieter. Falls du dich nicht anmelden kannst, sende bitte eine kurze Nachricht an <strong>{mail}</strong> mit deiner registrierten E-Mail-Adresse. Zusätzlich kannst du App-Berechtigungen jederzeit direkt in deinen Meta-, <a href="https://myaccount.google.com/permissions">Google-</a> oder TikTok-Kontoeinstellungen widerrufen.</p>
         <p>Eine Trennung oder Löschanfrage entfernt nicht automatisch bereits auf Social-Media-Plattformen veröffentlichte Beiträge. Diese kannst du auf der jeweiligen Plattform verwalten. Sende uns keine Passwörter, Zugriffstokens oder Bestätigungscodes. Vor Bearbeitung einer Kontolöschung prüfen wir deine Identität.</p>
     ''')
 

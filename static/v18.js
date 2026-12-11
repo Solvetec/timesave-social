@@ -337,7 +337,7 @@ function v2291CustomerCard(u, token, now) {
   const add = (label,fn,danger=false) => actions.append(v2291Action(label,fn,token,danger));
   add('Passwort',()=>v18ResetUserPass(u.id,u.display_name || 'Benutzer'));
   if (!protectedUser && u.active && u.role==='user') add('Einmalcode',()=>v2204IssueRecovery(u.id));
-  if (!protectedUser && u.deletion_requested_at) add(u.deletion_prepared_at?'Löschung vorbereitet':'Löschung prüfen',()=>v2220DeletionCheck(u.id));
+  if (!protectedUser && u.deletion_requested_at) add(u.deletion_prepared_at?'Endgültige Löschung prüfen':'Löschung prüfen',()=>v2220DeletionCheck(u.id));
   if (!protectedUser && u.active && u.role==='user' && !u.deletion_requested_at && !u.deletion_prepared_at) add('Prüfzugang (14 Tage)',()=>v2225ReviewAccess(u.id,false));
   if (!protectedUser && u.reviewer_until) add('Prüfzugang widerrufen',()=>v2225ReviewAccess(u.id,true),true);
   if (!protectedUser && !u.deletion_prepared_at) add(u.active?'Sperren':'Freischalten',()=>{
@@ -641,7 +641,14 @@ async function v2220DeletionCheck(uid) {
     if (v18CurrentUser?.id !== 'owner') return;
     const c = d.counts;
     const details = `Medien: ${c.media} (Cloud: ${c.cloud_media})\nEntwürfe: ${c.drafts}, Designs: ${c.designs}\nVerbindungen: ${c.connections}\nGeplant: ${c.pending_jobs}, laufend/Bestätigung offen: ${c.inflight_jobs}\nAbonnementdatensätze: ${c.billing_subscriptions}, Stripe-Zugänge: ${c.billing_stripe_access}, Zahlungsereignisse: ${c.billing_payment_events}\nStripe-Pilot: ${c.billing_stripe_pilot}, Checkout-Vorgänge: ${c.billing_native_intents}, Tarifwechsel: ${c.billing_plan_changes}\n\nWeitere Abrechnungsdatensätze: ${c.billing_stripe_events + c.billing_upgrade_orders + c.billing_upgrade_refunds + c.billing_regular_refunds + c.billing_checkout_guard}\nKontoeinstellungen: ${c.user_prefs}, Meta-Sitzungen: ${c.meta_sessions}, OAuth-Vorgänge: ${c.oauth_states}, App-Sitzungen: ${c.user_sessions}\nAbrechnung, externe Berechtigungen und Dateien separat prüfen.`;
-    if (d.prepared_at || c.inflight_jobs) { alert(details + '\n' + (d.prepared_at ? 'Konto bereits vorbereitet.' : 'Laufende Veröffentlichungen zuerst prüfen.')); return; }
+    if (d.prepared_at) {
+      if (!confirm(details + '\n\nEndgültige lokale Löschung? Vorher externe Berechtigungen, Sicherungen, Abrechnung und laufende Anfragen prüfen. Nur im Einzelinstanzbetrieb nach Abschluss aller Medienaufträge durchführen. Nicht rückgängig zu machen.')) return;
+      const confirmation = prompt('ENDGÜLTIG LÖSCHEN eingeben.');
+      if (confirmation !== 'ENDGÜLTIG LÖSCHEN') return;
+      const result = await json(path + '/deletion-finalize', {confirmation});
+      toast(result.message); await v18LoadUsers(); return;
+    }
+    if (c.inflight_jobs) { alert(details + '\nLaufende Veröffentlichungen zuerst prüfen.'); return; }
     if (!confirm(details + '\n\nKonto sperren, Sitzungen beenden und geplante Beiträge stornieren? Keine endgültige Löschung.')) return;
     const confirmation = prompt('Zur Bestätigung VORBEREITEN eingeben.');
     if (confirmation !== 'VORBEREITEN') return;

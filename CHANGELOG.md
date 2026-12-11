@@ -1320,3 +1320,7 @@ Persistente begrenzte Retry-Termine (1, 5, 15, 60, 120 Minuten), keine Wiederhol
 - Neue getrennte asynchrone Zyklen für fällige Aufträge, TikTok-Status, Facebook-Status und Wartung. Netzwerkwartezeiten einer Statusabfrage blockieren nicht mehr die gesamte Planung.
 - Eigenständige Backoff-Zustände, gemeinsamer kontrollierter Shutdown. Weiterhin nur eine serielle Versandspur; unklare Veröffentlichungen werden nicht automatisch wiederholt.
 - Zwei Regressionstests für unabhängigen Fortschritt und Backoff.
+
+## V23.24 – Lokale Kontolöschung
+- Inhabergeschützter, zweistufiger Löschabschluss mit Schutz für Cloud-, Abrechnungs- und offene Auftragsdaten.
+- Lokale Medien, Vorschaubilder, Kontodaten und Sitzungen werden bei erfolgreichem Abschluss entfernt. Externe Widerrufe, Backups und Altdateien separat prüfen.

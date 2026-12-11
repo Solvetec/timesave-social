@@ -94,3 +94,7 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ### V23.23 – Responsive Oberfläche
 - [ ] Mobil und Desktop: Medien, Zielauswahl, Sichtbarkeit, Zustimmung und Vorschau vollständig demonstrieren. Sprungmarken ändern keine Eingaben und lösen keine Veröffentlichung aus. Abmelden und Systemaktionen bleiben erreichbar.
+
+### V23.24 – Datenschutz
+- Lokale Kontolöschung mit separater endgültiger Bestätigung prüfen.
+- Externe Token-Widerrufe, Cloud-Dateien, Backup-Aufbewahrung, Abrechnungsdaten und laufende Requests separat prüfen; keine vollständige Plattformfreigabe behaupten.
