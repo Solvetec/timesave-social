@@ -295,3 +295,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ### V23.88
 - Verify capacity freshness after 180 seconds, missing versus zero readings, bounded sample history and recovery after sampling resumes. Live Render diagnostics remain unverified.
+
+### V23.89
+- Local FFmpeg integration regression checks square photo export, repeated background audio, text visibility before/during/after its interval, source hashes and output ownership. Live browser and Render tests remain open.

@@ -1,3 +1,7 @@
+## V23.89 – Practical studio integration regression
+
+- Exercise real FFmpeg photo-to-video export with looped background audio, timed text, square format, owner-scoped registration and unchanged source files. No production processing changes.
+
 ## V23.88 – Server diagnostic freshness
 
 - Show monotonic sample age, stale sampling after three intervals, valid measurement counts, local maintenance lane and translated resource warnings. No change to scheduling or sampling interval.

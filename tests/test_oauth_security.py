@@ -85,6 +85,45 @@ class OAuthSecurityTests(unittest.TestCase):
         self.assertAlmostEqual(float(audio['duration']),3,delta=.25)
         self.assertEqual(hashlib.sha256(source.read_bytes()).digest(),original)
 
+    @unittest.skipUnless(m.shutil.which('ffmpeg') and m.shutil.which('ffprobe'), 'FFmpeg required')
+    def test_studio_photo_with_looped_music_and_timed_text(self):
+        import asyncio, subprocess, hashlib
+        from PIL import Image
+        from unittest.mock import patch
+        source_id, music_id = m.uuid.uuid4().hex, m.uuid.uuid4().hex
+        source, music = m.MEDIA / (source_id+'.png'), m.MEDIA / (music_id+'.mp4')
+        Image.new('RGB',(320,180),(40,60,90)).save(source)
+        subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','color=size=160x90:rate=25',
+                        '-f','lavfi','-i','sine=frequency=440:sample_rate=48000',
+                        '-t','1','-c:v','libx264','-threads','1','-c:a','aac',str(music)],check=True,timeout=30)
+        originals = [hashlib.sha256(p.read_bytes()).digest() for p in (source,music)]
+        with m.dbconn() as db:
+            for ident,path,mime in ((source_id,source,'image/png'),(music_id,music,'video/mp4')):
+                db.execute('INSERT INTO media(id,filename,original_name,mime,created_at,owner_id) VALUES(?,?,?,?,?,?)',
+                           (ident,path.name,path.name,mime,m.now(),self.uid))
+        req = m.VideoStudioRequest(media_id=source_id,format='square',seconds=3,
+                  background_mode='solid',music_media_id=music_id,music_volume=50,
+                  text_layers=[m.VideoTextLayer(title='TimeSave',start_seconds=1,end_seconds=2)])
+        with patch.object(m,'_find_ffmpeg',return_value=m.shutil.which('ffmpeg')):
+            result = asyncio.run(m._render_video_studio(req,self.user,lambda *args: None))
+        output = m.MEDIA / (result['id']+'.mp4')
+        streams = m.telegram_story_probe(output)['streams']
+        video = next(v for v in streams if v['codec_type']=='video')
+        audio = next(v for v in streams if v['codec_type']=='audio')
+        self.assertEqual((video['width'],video['height']),(720,720))
+        self.assertAlmostEqual(float(audio['duration']),3,delta=.25)
+        def frame(t):
+            return subprocess.check_output(['ffmpeg','-v','error','-ss',str(t),'-i',str(output),
+                     '-frames:v','1','-vf','scale=180:180,format=gray','-f','rawvideo','-'],timeout=30)
+        before,during,after = map(frame,(.4,1.5,2.5))
+        self.assertEqual(len(before),180*180)
+        self.assertGreater(sum(abs(a-b) for a,b in zip(before,during)),1000)
+        self.assertLess(sum(abs(a-b) for a,b in zip(before,after)),1000)
+        self.assertEqual([hashlib.sha256(p.read_bytes()).digest() for p in (source,music)],originals)
+        with m.dbconn() as db:
+            row = db.execute('SELECT owner_id FROM media WHERE id=?',(result['id'],)).fetchone()
+        self.assertEqual(row['owner_id'],self.uid)
+
     def test_studio_rejects_truncated_audio(self):
         from unittest.mock import patch
         video = {'codec_type':'video','width':720,'height':1280,'duration':'5'}
