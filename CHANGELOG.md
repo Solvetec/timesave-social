@@ -1,3 +1,7 @@
+## V23.32 – Kameraübersetzung und Deployment-Dateilimit
+
+- Gezielte englische Kamerabeschriftungen und ausgewählte Statusmeldungen; Nutzerskripte, Gerätenamen und Dateinamen bleiben unverändert. Separate Browser-Testskripte aus dem Deployment ausgelagert. Weitere dynamische Systemmeldungen offen.
+
 ## V23.31 – Story-Freigabe und Sprachperformance
 
 - Deutsch/Englisch im mobilen und Desktop-Story-Freigabedialog, einschließlich QR-Hinweisen. Übersetzungsdefinitionen zwischengespeichert, DOM-Änderungen pro Animationsframe gebündelt. Kamera und weitere dynamische Meldungen noch offen.

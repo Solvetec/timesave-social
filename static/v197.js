@@ -47,8 +47,167 @@
     lastCaptured: null,
   };
 
+  const cameraLanguage = {
+  "CREATOR KAMERA-STUDIO · PC & HANDY": "CREATOR CAMERA STUDIO · DESKTOP & MOBILE",
+  "📸 Foto & Video direkt aufnehmen & sofort bearbeiten": "📸 Capture photos & videos and edit immediately",
+  "Wähle Foto oder Video. Alle Werkzeuge findest du direkt im Sucher.": "Choose photo or video. All tools are available in the viewfinder.",
+  "↻ Geräte suchen": "↻ Scan for devices",
+  "Angeschlossene Kameras und Mikrofone neu einlesen": "Refresh connected cameras and microphones",
+  "Kamera, Mikrofon & Qualität": "Camera, microphone & quality",
+  "Kamera auswählen": "Select camera",
+  "Automatisch (Webcam bevorzugt)": "Automatic (prefer webcam)",
+  "Mikrofon (für Video)": "Microphone (for video)",
+  "Automatisch (echtes Mikrofon bevorzugt)": "Automatic (prefer physical microphone)",
+  "🔇 Ohne Ton aufnehmen": "🔇 Record without sound",
+  "Qualität": "Quality",
+  "HD · 720p (flüssig)": "HD · 720p (smooth)",
+  "Full HD · 1080p (mehr Details)": "Full HD · 1080p (more detail)",
+  "Bildrate (Video)": "Frame rate (video)",
+  "30 FPS · Standard": "30 FPS · Standard",
+  "24 FPS · Kino / weniger Daten": "24 FPS · Cinematic / less data",
+  "Start-Format": "Initial aspect ratio",
+  "9:16 Hochformat (Story/Reel/TikTok)": "9:16 Portrait (Story/Reel/TikTok)",
+  "4:5 Hochformat (Instagram/FB Feed)": "4:5 Portrait (Instagram/FB feed)",
+  "1:1 Quadrat": "1:1 Square",
+  "16:9 Querformat (YouTube)": "16:9 Landscape (YouTube)",
+  "📸 Foto-Kamera starten": "📸 Open photo camera",
+  "🎬 Video-Kamera starten": "🎬 Open video camera",
+  "Nach Aufnahme direkt im Studio öffnen": "Open in studio after recording",
+  "📸 Foto": "📸 Photo",
+  "✕ Schließen": "✕ Close",
+  "Aus": "Off",
+  "⊞ Raster": "⊞ Grid",
+  "Drittel-Raster ein/aus": "Toggle rule-of-thirds grid",
+  "⇄ Spiegeln": "⇄ Mirror",
+  "Kamera horizontal spiegeln": "Mirror camera horizontally",
+  "Foto aufnehmen": "Take photo",
+  "Bild um 90 Grad drehen": "Rotate image by 90 degrees",
+  "🔄 Wechseln": "🔄 Switch",
+  "Kamera wechseln": "Switch camera",
+  "Aufnahme prüfen": "Review capture",
+  "Aufnahmevorschau": "Capture preview",
+  "Aufnahme speichern": "Save capture",
+  "Verwerfen": "Discard",
+  "✏️ Direkt bearbeiten": "✏️ Edit now",
+  "✦ Direkt zum Veröffentlichen": "✦ Publish now",
+  "Optional am Smartphone (native Handy-App):": "Optional on mobile (native camera app):",
+  "📱 Handy Foto-App": "📱 Phone photo camera",
+  "📱 Handy Video-App": "📱 Phone video camera",
+  "Bereit · Wähle deine Kamera und starte Foto- oder Videoaufnahme.": "Ready · Choose your camera and start capturing photos or video.",
+  "Kamera einstellen": "Camera settings",
+  "Einstellungen schließen": "Close settings",
+  "Kameraliste wird geladen …": "Loading camera list …",
+  "Farben individuell": "Custom colours",
+  "Helligkeit": "Brightness",
+  "Kontrast": "Contrast",
+  "Farbstärke": "Saturation",
+  "Standardfarben": "Reset colours",
+  "Licht an": "Light on",
+  "Licht aus": "Light off",
+  "Neu fokussieren": "Refocus",
+  "Belichtung": "Exposure",
+  "Kamera schließen": "Close camera",
+  "⚙ Optionen": "⚙ Options",
+  "Mikrofonpegel": "Microphone level",
+  "Sprechertext": "Script",
+  "Deinen Sprechertext hier eingeben …": "Enter your script here …",
+  "Lesetempo": "Reading speed",
+  "Schriftgröße": "Font size",
+  "Schriftfarbe": "Text colour",
+  "Hintergrunddeckkraft": "Background opacity",
+  "Mit Videoaufnahme starten": "Start with video recording",
+  "Teleprompter anzeigen": "Show teleprompter",
+  "↺ Anfang": "↺ Beginning",
+  "Teleprompter ausblenden": "Hide teleprompter",
+  "Aa Textlauf": "Aa Scrolling text",
+  "Digitaler Zoom": "Digital zoom",
+  "Kamerastart abbrechen": "Cancel camera startup",
+  "Videoaufnahme stoppen und prüfen": "Stop and review recording",
+  "Videoaufnahme starten": "Start recording",
+  "Countdown läuft …": "Countdown running …",
+  "Tippen zum Stoppen": "Tap to stop",
+  "Video starten": "Start video",
+  "Kameranamen werden nach Freigabe sichtbar. Bitte Kamera starten.": "Camera names appear after permission is granted. Open the camera.",
+  "Geräteliste nicht verfügbar. Bitte Kamera starten.": "Device list unavailable. Open the camera.",
+  "Kamera geschlossen.": "Camera closed.",
+  "Aufnahme verworfen.": "Capture discarded.",
+  "Aufnahme prüfen und anschließend speichern oder verwerfen.": "Review the capture, then save or discard it.",
+  "Video wird gespeichert & für Social Media optimiert …": "Saving and optimising video for social media …",
+  "Foto wird in der Mediathek gespeichert …": "Saving photo to the media library …",
+  "✓ Video gespeichert und bereit!": "✓ Video saved and ready!",
+  "✓ Foto gespeichert und bereit!": "✓ Photo saved and ready!",
+  "Kamera-Bild lädt noch … bitte kurz warten.": "Camera preview is still loading …",
+  "Foto konnte nicht erstellt werden.": "Could not capture photo.",
+  "Dieser Browser unterstützt keine direkte Video-Aufnahme.": "This browser does not support direct video recording.",
+  "Aufnahmefehler – bitte erneut versuchen.": "Recording failed – please try again.",
+  "Aufnahme konnte nicht gestartet werden.": "Could not start recording.",
+  "Aufnahme konnte nicht abgeschlossen werden. Bitte erneut versuchen.": "Could not finish recording. Please try again.",
+  "Keine Videodaten aufgenommen. Bitte erneut versuchen.": "No video data recorded. Please try again.",
+  "Kamera wird geöffnet … bitte Kamerazugriff erlauben.": "Opening camera … please grant camera access.",
+  "Kamerazugriff nicht erlaubt. Website-Berechtigungen und Kamera-Datenschutz des Computers prüfen.": "Camera access denied. Check site permissions and your computer’s camera privacy settings.",
+  "Kamerazugriff durch Browser oder Sicherheitseinstellungen blockiert.": "Camera access blocked by browser or security settings.",
+  "Keine verfügbare Kamera gefunden. Webcam anschließen und im Betriebssystem testen.": "No available camera found. Connect a webcam and test it in your operating system.",
+  "Kamera nicht lesbar. Andere Kamera-Apps schließen und erneut versuchen.": "Cannot access camera. Close other camera apps and try again.",
+  "Kamera unterstützt die gewählten Einstellungen nicht. Standardkamera versuchen.": "Camera does not support the selected settings. Try the default camera.",
+  "Kamerastart unterbrochen. Bitte erneut versuchen.": "Camera startup interrupted. Please try again.",
+  "Foto-Kamera bereit. Tippe auf den Auslöser.": "Photo camera ready. Tap the shutter button.",
+  "Geräteliste aktualisiert.": "Device list refreshed.",
+  "Ohne Ton": "No sound",
+  "Gewähltes Mikrofon nicht verfügbar": "Selected microphone unavailable",
+  "📸 Foto mit Kamera aufnehmen": "📸 Capture photo with camera",
+  "🎬 Video mit Kamera aufnehmen": "🎬 Record video with camera",
+  "🎬 Neues Video direkt mit Kamera aufnehmen & hier bearbeiten": "🎬 Record a new video and edit it here",
+  "📸 Neues Foto mit Kamera aufnehmen": "📸 Capture a new photo",
+  "Die Kamera hat diese Einstellung nicht übernommen.": "The camera did not apply this setting.",
+  "Diese Einstellung wird von der Kamera nicht unterstützt.": "This setting is not supported by the camera.",
+  "Punktfokus wird von dieser Kamera nicht unterstützt.": "Tap-to-focus is not supported by this camera.",
+  "Fokus angefragt – Ergebnis abhängig von der Kamera": "Focus requested – result depends on the camera",
+  "Videoaufnahme ohne Mikrofonspur.": "Recording video without an audio track.",
+  "Aufnahme am Speicherlimit beendet. Du kannst das Video jetzt prüfen und speichern.": "Recording stopped at the memory limit. You can now review and save the video.",
+  "Mikrofonspur konnte nicht verbunden werden. Bitte erneut versuchen.": "Could not connect audio track. Please try again.",
+  "Formatgerechte Aufnahme hier nicht verfügbar. Bitte die Handy-Kamera verwenden.": "Recording in the selected format is unavailable here. Use your phone camera instead.",
+  "Kameravorschau konnte nicht automatisch starten. Bitte erneut öffnen.": "Camera preview could not start automatically. Open the camera again.",
+  "Dieser Browser unterstützt keine Live-Kamera. Nutze den Datei-Upload oder ein modernes Gerät über HTTPS.": "This browser does not support live camera access. Upload a file or use a modern device over HTTPS.",
+  "Direkte Videoaufnahme benötigt ein aktives Abonnement mit Aufnahmeberechtigung.": "Direct video recording requires an active subscription with recording access.",
+  "Kamera benötigt ein aktives Abonnement.": "Camera access requires an active subscription.",
+  "Kamera verbunden, aber kein Videobild empfangen. Bitte eine andere Kamera auswählen. Bei OBS die virtuelle Kamera starten.": "Camera connected but no video received. Select another camera. For OBS, start the virtual camera."
+};
+  const cameraOriginal = new WeakMap();
+  const cameraAttrOriginal = new WeakMap();
+  function cameraText(value){return window.tsLanguage?.get()==='en'?(cameraLanguage[value]||value):value;}
+  function localizeCamera(root){
+    if(!root)return;
+    const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+    let node;
+    while((node=walker.nextNode())){
+      const el=node.parentElement;
+      if(el.closest('#v2159PromptRead,textarea,#v197CamResultInfo,#v197CamModeLabel,#v2151MicStatus,#v197CamDevice option:not([value=""]),#v197MicDevice option:not([value=""]):not([value="none"])'))continue;
+      const current=node.nodeValue.trim(), saved=cameraOriginal.get(node);
+      const de=saved&&(current===saved||current===cameraLanguage[saved])?saved:Object.hasOwn(cameraLanguage,current)?current:null;
+      if(!de)continue;
+      cameraOriginal.set(node,de);const next=cameraText(de);if(next!==current)node.nodeValue=node.nodeValue.replace(current,next);
+    }
+    for(const el of [root,...root.querySelectorAll('[title],[aria-label],[placeholder],[alt]')]){
+      if(el.id==='v2151MicStatus')continue;
+      const saved=cameraAttrOriginal.get(el)||{};
+      for(const attr of ['title','aria-label','placeholder','alt']){
+        const current=el.getAttribute(attr);if(current===null)continue;
+        const prev=saved[attr];const de=prev&&(current===prev||current===cameraLanguage[prev])?prev:Object.hasOwn(cameraLanguage,current)?current:null;
+        if(!de)continue;saved[attr]=de;const next=cameraText(de);if(next!==current)el.setAttribute(attr,next);
+      }
+      cameraAttrOriginal.set(el,saved);
+    }
+  }
+  function installCameraLanguage(card){
+    let pending=false;
+    const apply=()=>{pending=false;localizeCamera(card);for(const id of ['v197CompPhotoBtn','v197CompVideoBtn','v197VidStudioCamBtn','v197ImgStudioCamBtn'])localizeCamera(byId(id));};
+    const schedule=()=>{if(!pending){pending=true;requestAnimationFrame(apply);}};
+    new MutationObserver(schedule).observe(card,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','placeholder','alt']});
+    document.addEventListener('ts-language-change',schedule);apply();
+  }
+
   function notify(msg, isError) {
-    if (typeof toast === 'function') toast(msg, !!isError);
+    if (typeof toast === 'function') toast(cameraText(msg), !!isError);
     const st = byId('v197CamStatus');
     if (st) {
       st.textContent = msg;
@@ -1322,6 +1481,7 @@
     new MutationObserver(() => { if (!hub.classList.contains('active') && (camState.stream || camState.opening)) { stopStream(); syncCamUi(); } }).observe(hub, {attributes:true, attributeFilter:['class']});
     injectDirectAppButtons();
     syncCamUi();
+    installCameraLanguage(card);
   }
 
   document.addEventListener('ts-media-session-reset',()=>{

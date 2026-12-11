@@ -126,3 +126,7 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ## V23.31
 - Story-Freigabedialog auf Deutsch/Englisch prüfen; keine automatische Veröffentlichung, Dateinamen unverändert. Kamera und weitere dynamische Meldungen noch auf Vollständigkeit prüfen.
+
+## V23.32
+- Kamera: englische Bedienoberfläche und ausgewählte Fehlermeldungen ergänzt; echte Geräte und vollständige dynamische Übersetzung noch prüfen.
+- Deployment: weniger als 100 Dateien; Browser-Testskripte separat.
