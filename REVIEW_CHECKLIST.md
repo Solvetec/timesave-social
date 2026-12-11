@@ -134,3 +134,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 ## V23.33 – Übersetzungskontrolle
 - Markierte UI-Texte auf vorhandene nichtleere Übersetzung und stabile Select-Werte prüfen. Im echten Browser DE/EN wechseln, Archivfilter und Nutzertexte unverändert prüfen; dynamische Resttexte separat abarbeiten. Keine vollständige englische Prüferoberfläche oder Freigabe behaupten.
 - Deployment-ZIP immer maximal 99 Dateien; lokale Browser-QA getrennt halten.
+
+## V23.34 – Codezusammenführung
+- Browser-Smoke-Test nach Deployment: Anmeldung, Navigation, Medienauswahl, Kontoverbindungen, Planung, Sprachwechsel und Freigabedialoge prüfen. Alte Modulpfade im Repository entfernen; neue Skripteinbindungen nutzen. Keine vollständige Plattformfreigabe oder gemessene Performanceverbesserung behaupten.

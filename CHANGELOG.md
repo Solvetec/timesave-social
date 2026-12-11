@@ -1,3 +1,7 @@
+## V23.34 – Codezusammenführung
+
+- 19 direkt aufeinanderfolgende JavaScript-Module in fünf thematische Dateien zusammengeführt; ursprüngliche Reihenfolge und Quelltexte erhalten. 32 auf 18 externe Skripteinbindungen, 98 auf 84 Deployment-Dateien. Keine Änderung der Tarif-, Veröffentlichungs- oder OAuth-Logik. 48 Python- und 23 JavaScript-Tests bestanden. Browserstart durch Testumgebung blockiert; vor produktivem Einsatz praktisch prüfen.
+
 ## V23.33 – Übersetzungskontrolle und Planungsarchiv
 
 - Statische Beschriftungen in Entwürfen und Planungsarchiv sowie dynamische Archivkarten übersetzt. Technische Filterwerte, persönliche Inhalte und API-Meldungen unverändert. Veralteten Hinweis zu Wiederholungen in beiden Sprachen korrigiert. Automatische Prüfung markierter Übersetzungsschlüssel und stabiler Optionswerte; fehlende Übersetzungen werden nicht als undefined angezeigt. Weitere dynamische Texte und Live-Browsertests offen.
