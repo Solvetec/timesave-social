@@ -1,5 +1,8 @@
 /* Presentation-only localization catalog. */
 window.tsMediaLanguage = {
+  "Öffentliche Videos sind nach der Veröffentlichung für alle sichtbar. Die Auswahl gilt nur für diesen geplanten Beitrag.": "Public videos are visible to everyone after publication. This choice applies only to this scheduled post.",
+  "YouTube: Ungültige Sichtbarkeit.": "YouTube: Invalid visibility.",
+  "Geplante Veröffentlichung aktualisiert.": "Scheduled post updated.",
   "YouTube-Videotitel": "YouTube video title",
   "Optional: Ohne Titel wird der Begleittext oder Dateiname verwendet.": "Optional: If no title is entered, the caption or filename is used.",
   "YouTube: Der Titel muss 1 bis 100 Zeichen enthalten und darf keine spitzen Klammern enthalten.": "YouTube: The title must contain 1 to 100 characters and must not contain angle brackets.",

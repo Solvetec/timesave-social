@@ -3489,7 +3489,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.62',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.63',lifespan=lifespan)
 
 
 @app.exception_handler(RequestValidationError)
@@ -6534,6 +6534,8 @@ class JobEdit(BaseModel):
     caption:str=Field('',max_length=2200)
     due_at:str
     format:str='story'
+    youtube_title:str|None=Field(None,max_length=100)
+    youtube_privacy:str|None=None
 
 
 @app.patch('/api/jobs/{ident}')
@@ -6556,19 +6558,25 @@ def edit_job(ident:str, req:JobEdit, user: dict = Depends(require_core)):
             raise HTTPException(410,'LinkedIn ist bis zur Business-Version deaktiviert.')
         if previous['platform']=='tiktok':
             raise HTTPException(409,'TikTok: Für Änderungen an Bild, Text oder Termin bitte die alte Planung stornieren und den geänderten Beitrag neu freigeben.')
+        title=previous['youtube_title']
+        privacy=previous['youtube_privacy']
         if previous['platform']=='youtube':
-            selected=media_row(req.media_id, owner_id)
+            selected=db.execute('SELECT * FROM media WHERE id=? AND owner_id=?',(req.media_id,owner_id)).fetchone()
+            title=title if req.youtube_title is None else req.youtube_title.strip()
+            privacy=privacy if req.youtube_privacy is None else req.youtube_privacy
+            if privacy not in {'private','unlisted','public'}:
+                raise HTTPException(400,'YouTube: Ungültige Sichtbarkeit.')
             if req.format!='video' or selected['mime']!='video/mp4':
                 raise HTTPException(400,'YouTube: Bitte ein MP4-Video auswählen.')
             try:
-                youtube_metadata(previous['youtube_title'],req.caption,selected['original_name'])
+                youtube_metadata(title,req.caption,selected['original_name'])
             except ValueError as exc:
                 raise HTTPException(400,str(exc)) from None
         prev_due=_parse_utc(previous['due_at'])
         if previous['series_id'] and prev_due and abs((due-prev_due).total_seconds())>1:
             raise HTTPException(409,'Für eine Vierer-Reihe bleibt der Termin gesperrt, damit die Kartenreihenfolge erhalten bleibt. Bild und Text kannst du bearbeiten.')
-        changed=db.execute("UPDATE jobs SET media_id=?,caption=?,due_at=?,format=?,retry_at=NULL,retry_attempts=0,preflight_warnings=NULL,preflight_checked_at=NULL WHERE id=? AND owner_id=? AND status='scheduled'",
-                   (req.media_id,req.caption,due.isoformat(),req.format,ident,owner_id))
+        changed=db.execute("UPDATE jobs SET media_id=?,caption=?,due_at=?,format=?,youtube_title=?,youtube_privacy=?,retry_at=NULL,retry_attempts=0,preflight_warnings=NULL,preflight_checked_at=NULL WHERE id=? AND owner_id=? AND status='scheduled'",
+                   (req.media_id,req.caption,due.isoformat(),req.format,title,privacy,ident,owner_id))
         if not changed.rowcount:
             raise HTTPException(409,'Veröffentlichung wurde inzwischen gestartet oder storniert.')
     return {'ok':True,'message':'Geplante Veröffentlichung aktualisiert.'}
@@ -6844,11 +6852,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.62'
+        subtitle = 'BY SOLVETEC · V23.63'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.62',
+        'version': '23.63',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7767,11 +7775,11 @@ def _legal_shell(title: str, body_html: str, lang: str = "de") -> HTMLResponse:
     links = ' · '.join(f'<a href="{path}{suffix}">{label}</a>' for path, label in zip(paths, labels[1:]))
     return HTMLResponse(
         f'''<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.62">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.63">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.62" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.63" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
     )
 
 

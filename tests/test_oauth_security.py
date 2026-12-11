@@ -49,6 +49,32 @@ class OAuthSecurityTests(unittest.TestCase):
         with m.dbconn() as db:
             db.execute('SELECT youtube_title FROM jobs LIMIT 1').fetchall()
 
+    def test_edit_youtube_metadata_and_legacy_requests(self):
+        mid, jid = m.uuid.uuid4().hex, m.uuid.uuid4().hex
+        due = (datetime.now(timezone.utc)+timedelta(days=2)).isoformat()
+        with m.dbconn() as db:
+            db.execute('INSERT INTO media(id,filename,original_name,mime,created_at,owner_id) VALUES(?,?,?,?,?,?)',(mid,'clip.mp4','clip.mp4','video/mp4',m.now(),self.uid))
+            db.execute('INSERT INTO jobs(id,media_id,platform,due_at,status,created_at,owner_id,format,youtube_title,youtube_privacy) VALUES(?,?,?,?,?,?,?,?,?,?)',(jid,mid,'youtube',due,'scheduled',m.now(),self.uid,'video','Old title','private'))
+        def edit(**extra):
+            return m.edit_job(jid,m.JobEdit(media_id=mid,caption='Description',due_at=due,format='video',**extra),self.user)
+        def metadata():
+            with m.dbconn() as db:
+                row=db.execute('SELECT youtube_title,youtube_privacy FROM jobs WHERE id=?',(jid,)).fetchone()
+                return row['youtube_title'],row['youtube_privacy']
+        edit(youtube_title='New title',youtube_privacy='unlisted')
+        self.assertEqual(metadata(),('New title','unlisted'))
+        edit()
+        self.assertEqual(metadata(),('New title','unlisted'))
+        for extra in ({'youtube_title':'<bad>'},{'youtube_privacy':'invalid'}):
+            with self.assertRaises(HTTPException): edit(**extra)
+            self.assertEqual(metadata(),('New title','unlisted'))
+        edit(youtube_title='',youtube_privacy='public')
+        self.assertEqual(metadata(),('','public'))
+        with m.dbconn() as db:
+            db.execute("UPDATE jobs SET status='publishing' WHERE id=?",(jid,))
+        with self.assertRaises(HTTPException): edit(youtube_title='Too late')
+        self.assertEqual(metadata(),('','public'))
+
     def test_meta_review_inventory_matches_oauth(self):
         from unittest.mock import patch
         from urllib.parse import urlsplit, parse_qs

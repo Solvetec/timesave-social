@@ -1,3 +1,7 @@
+## V23.63 – Scheduled YouTube metadata editing
+
+- Edit title and visibility for scheduled YouTube videos; preserve existing values when older clients omit fields. Validate metadata before saving; no schema or billing changes.
+
 ## V23.62 – Camera session isolation
 
 - Ignore stale camera permission and native capture results after session reset; guard upload progress, refresh, completion and delayed editor navigation. Release camera busy state on reset.

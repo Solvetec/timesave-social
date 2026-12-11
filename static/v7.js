@@ -533,6 +533,11 @@ function editJob(id){
   $('editMedia').innerHTML=mediaOptions();$('editMedia').value=job.media_id;
   $('editCaption').value=job.caption||'';
   $('editFormat').value=job.format;
+  const youtube=job.platform==='youtube';
+  $('editYoutubeBox').hidden=!youtube;
+  $('editYoutubeTitle').value=youtube?(job.youtube_title||''):'';
+  $('editYoutubePrivacy').value=youtube?(job.youtube_privacy||'private'):'private';
+  $('editFormat').disabled=youtube;
   $('editDue').value=toLocalInput(job.due_at);
   $('editDue').disabled=!!job.series_id;
   $('editNote').textContent=job.series_id
@@ -546,6 +551,10 @@ async function saveJobEdit(){
     const job=jobs.find(j=>j.id===id);
     const payload={media_id:$('editMedia').value,caption:$('editCaption').value,
       due_at:job.series_id?job.due_at:$('editDue').value,format:$('editFormat').value};
+    if(job.platform==='youtube'){
+      payload.youtube_title=$('editYoutubeTitle').value.trim();
+      payload.youtube_privacy=$('editYoutubePrivacy').value;
+    }
     const out=await json('/api/jobs/'+id,payload,'PATCH');
     $('jobEditor').close();await refresh();toast(out.message);
   }catch(e){toast(e.message,true)}

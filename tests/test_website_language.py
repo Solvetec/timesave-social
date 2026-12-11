@@ -81,7 +81,9 @@ class WebsiteLanguage(unittest.TestCase):
             self.assertIn(key,parser.keys['jobEditor']); self.assertTrue(catalog[key])
         for key in ('Willkommen! Dein persönlicher Schnellstart ✨','Anleitung später ansehen','✓ Einrichtung abschließen','Später fortfahren'):
             self.assertIn(key,parser.keys['v211WelcomeDialog']); self.assertTrue(catalog[key])
-        self.assertEqual(parser.options,['story','post','reel','video'])
+        self.assertEqual(parser.options,['story','post','reel','video','private','unlisted','public'])
+        for key in ('YouTube-Videotitel','YouTube-Veröffentlichung','🔒 Privat · nur ich','🔗 Nicht gelistet · nur mit Link','🌍 Öffentlich · für alle sichtbar'):
+            self.assertIn(key,parser.keys['jobEditor']); self.assertTrue(catalog[key])
 
     def test_setup_guide_without_video(self):
         page=(ROOT/'index.html').read_text()
