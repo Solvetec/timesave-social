@@ -68,3 +68,5 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - Dateiauswahl ist von Veröffentlichung getrennt; keine automatische Veröffentlichung oder Zustimmung. Nach Übernahme neuer Medien ist TikTok-Zustimmung erneut erforderlich.
 - Uploadliste wird bei Sitzungswechsel bereinigt; unklare Upload-Antworten werden nicht automatisch wiederholt.
 - Vor Einreichung echten Upload mit Smartphone/Desktop und vollständigen Veröffentlichungsablauf demonstrieren.
+
+- V23.14: WhatsApp-Status bleibt manuell; Desktop-Dateiübergabe und optionaler privater, zeitlich begrenzter QR-Link. Keine inoffizielle WhatsApp-Automation.

@@ -1,3 +1,6 @@
+## V23.14 – WhatsApp am Desktop
+- Desktop-spezifische Status-Anleitung, offizielle Desktop-App und authentifizierter Handy-QR im Teilen-Dialog. Mobile native Freigabe bleibt erhalten. QR-Ressourcen bei Schließen/Sitzungswechsel bereinigt. Keine automatische Status-Veröffentlichung.
+
 ## V23.13 – Medienupload
 - Gemeinsame native Dateiauswahl für Bilder und Videos, Drag-and-drop, Auswahlliste mit Größenprüfung, Einzelfortschritt und Gesamtfortschritt nach bearbeiteten Dateien.
 - Teilfehler bleiben sichtbar; bestätigte Uploads werden nicht erneut gesendet. Datei-Referenzen nach Abschluss freigegeben, Auswahlliste bei Sitzungswechsel zurückgesetzt. TikTok-Zustimmung nach Änderung zurückgesetzt.
