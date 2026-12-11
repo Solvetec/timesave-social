@@ -3532,7 +3532,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.89',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.90',lifespan=lifespan)
 
 
 @app.exception_handler(RequestValidationError)
@@ -6910,11 +6910,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.89'
+        subtitle = 'BY SOLVETEC · V23.90'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.89',
+        'version': '23.90',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7732,6 +7732,8 @@ def admin_list_users(user: dict = Depends(require_admin)):
 def admin_create_user(req: AdminCreateUser, admin: dict = Depends(require_admin)):
     if admin.get('id') != 'owner':
         raise HTTPException(403,'Kundenverwaltung ist dem Inhaber vorbehalten.')
+    if not req.display_name.strip():
+        raise HTTPException(400, 'Bitte einen gültigen Anzeigenamen eingeben.')
     email = _clean_email(req.email)
     with dbconn() as db:
         if db.execute('SELECT 1 FROM users WHERE email=?', (email,)).fetchone():
@@ -7755,7 +7757,13 @@ def admin_create_user(req: AdminCreateUser, admin: dict = Depends(require_admin)
 def admin_update_user(uid: str, req: AdminUpdateUser, admin: dict = Depends(require_admin)):
     if admin.get('id') != 'owner':
         raise HTTPException(403,'Kundenverwaltung ist dem Inhaber vorbehalten.')
+    if uid == 'owner' and req.role is not None and req.role != 'admin':
+        raise HTTPException(400, 'Die eigene Administratorrolle kann nicht geändert werden.')
+    if req.display_name is not None and not req.display_name.strip():
+        raise HTTPException(400, 'Bitte einen gültigen Anzeigenamen eingeben.')
     with dbconn() as db:
+        # Serialize account changes with password recovery and deletion preparation.
+        db.execute('UPDATE users SET id=id WHERE id=?', (uid,))
         row = db.execute('SELECT * FROM users WHERE id=?', (uid,)).fetchone()
         if not row:
             raise HTTPException(404, 'Benutzer nicht gefunden.')
@@ -7781,7 +7789,6 @@ def admin_update_user(uid: str, req: AdminUpdateUser, admin: dict = Depends(requ
             db.execute('UPDATE users SET password_hash=? WHERE id=?', (_hash_password(req.password), uid))
             db.execute('DELETE FROM user_sessions WHERE user_id=?', (uid,))
         if req.role is not None or req.active is not None or req.password is not None:
-            db.execute('UPDATE users SET id=id WHERE id=?', (uid,))
             db.execute('DELETE FROM password_recovery WHERE user_id=?', (uid,))
     return {'ok': True, 'message': 'Benutzer aktualisiert.'}
 
@@ -7793,6 +7800,7 @@ class ReviewerGrant(BaseModel):
 @app.post('/api/admin/users/{uid}/review-access')
 def grant_review_access(uid: str, req: ReviewerGrant, admin: dict = Depends(require_owner)):
     with dbconn() as db:
+        db.execute('UPDATE users SET id=id WHERE id=?', (uid,))
         row = db.execute('SELECT role,active FROM users WHERE id=?', (uid,)).fetchone()
         if uid == 'owner' or not row or row['role'] != 'user' or not row['active']:
             raise HTTPException(400, 'Nur aktive reguläre Benutzerkonten sind zulässig.')
@@ -7845,11 +7853,11 @@ def _legal_shell(title: str, body_html: str, lang: str = "de") -> HTMLResponse:
     links = ' · '.join(f'<a href="{path}{suffix}">{label}</a>' for path, label in zip(paths, labels[1:]))
     return HTMLResponse(
         f'''<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.89">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.90">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.89" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.90" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
     )
 
 

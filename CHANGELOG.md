@@ -1,3 +1,7 @@
+## V23.90 – Customer administration safeguards
+
+- Serialize account updates and reviewer grants on the user row; reject blank display names and explicit owner demotion. No billing changes.
+
 ## V23.89 – Practical studio integration regression
 
 - Exercise real FFmpeg photo-to-video export with looped background audio, timed text, square format, owner-scoped registration and unchanged source files. No production processing changes.

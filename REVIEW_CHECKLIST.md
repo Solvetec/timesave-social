@@ -298,3 +298,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ### V23.89
 - Local FFmpeg integration regression checks square photo export, repeated background audio, text visibility before/during/after its interval, source hashes and output ownership. Live browser and Render tests remain open.
+
+### V23.90
+- Verify owner-only updates, blank-name rejection, owner role protection, session and reviewer grant revocation on deactivation. PostgreSQL concurrency and live UI checks remain open.

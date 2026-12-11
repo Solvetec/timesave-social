@@ -28,6 +28,32 @@ class OAuthSecurityTests(unittest.TestCase):
             raw = m._create_user_session(db,self.uid)
         self.user = m.current_user(None,'Bearer '+raw)
 
+    def test_customer_admin_update_guards(self):
+        owner = {'id': 'owner', 'role': 'admin'}
+        with self.assertRaises(HTTPException) as e:
+            m.admin_update_user(self.uid, m.AdminUpdateUser(display_name='   ', active=False), owner)
+        self.assertEqual(e.exception.status_code, 400)
+        with self.assertRaises(HTTPException) as e:
+            m.admin_update_user('owner', m.AdminUpdateUser(role='user'), owner)
+        self.assertEqual(e.exception.status_code, 400)
+        with self.assertRaises(HTTPException) as e:
+            m.admin_create_user(m.AdminCreateUser(email='blank@example.invalid', display_name=' ', password='test-password'), owner)
+        self.assertEqual(e.exception.status_code, 400)
+        with self.assertRaises(HTTPException) as e:
+            m.admin_update_user(self.uid, m.AdminUpdateUser(active=False), self.user)
+        self.assertEqual(e.exception.status_code, 403)
+        with m.dbconn() as db:
+            row = db.execute('SELECT display_name,active FROM users WHERE id=?',(self.uid,)).fetchone()
+            self.assertEqual((row['display_name'],row['active']),('Tester',1))
+        m.admin_update_user(self.uid, m.AdminUpdateUser(display_name='  Updated  ', active=False), owner)
+        with m.dbconn() as db:
+            row = db.execute('SELECT display_name,active FROM users WHERE id=?',(self.uid,)).fetchone()
+            self.assertEqual((row['display_name'],row['active']),('Updated',0))
+            for table in ('reviewer_access','user_sessions'):
+                self.assertIsNone(db.execute(f'SELECT 1 FROM {table} WHERE user_id=?',(self.uid,)).fetchone())
+        with self.assertRaises(HTTPException):
+            m.grant_review_access(self.uid,m.ReviewerGrant(),owner)
+
     @unittest.skipUnless(m.shutil.which('ffmpeg') and m.shutil.which('ffprobe'), 'FFmpeg required')
     def test_studio_speed_export_real_frames(self):
         import asyncio, subprocess, hashlib
