@@ -703,5 +703,16 @@ window.tsMediaLanguage = {
   "Willkommen": "Welcome",
   "Passwortänderung": "Password change",
   "Wiederherstellung": "Recovery",
-  "E-Mail-Bestätigung": "Email verification"
+  "E-Mail-Bestätigung": "Email verification",
+  "Inhaberkonto geschützt.": "The owner account is protected.",
+  "Löschung muss zuerst vorbereitet werden.": "Prepare the deletion first.",
+  "Konto muss gesperrt sein.": "The account must be disabled.",
+  "Offene Veröffentlichungen zuerst abschließend prüfen.": "Resolve outstanding publications first.",
+  "Videoaufträge zuerst abschließen.": "Finish video jobs first.",
+  "Keine Löschanfrage vorhanden.": "No deletion request found.",
+  "Konto gesperrt und geplante Beiträge storniert. Abrechnung, externe Berechtigungen und Dateien separat prüfen.": "Account disabled and scheduled posts cancelled. Review billing, external permissions and files separately.",
+  "Lokales Konto und zugehörige lokale Daten gelöscht. Externe Berechtigungen und Sicherungskopien separat prüfen.": "Local account and associated local data deleted. Review external permissions and backups separately.",
+  "Dateibereinigung unvollständig. Konto bleibt gesperrt; Löschung erneut versuchen.": "File cleanup incomplete. The account remains disabled; retry deletion.",
+  "Cloud-Speicher separat prüfen. Automatische lokale Löschung ist gesperrt.": "Review cloud storage separately. Automatic local deletion is blocked.",
+  "Abrechnungsdaten vorhanden. Gesetzliche Aufbewahrung und Abonnement separat prüfen; keine automatische Löschung.": "Billing records exist. Review statutory retention and the subscription separately; automatic deletion is blocked."
 };

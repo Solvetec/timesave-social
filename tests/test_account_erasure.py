@@ -38,3 +38,13 @@ class AccountErasureTests(unittest.TestCase):
     def test_owner_protected(self):
         with self.assertRaises(HTTPException) as e: m.admin_finalize_deletion('owner',m.DeletionPreparation(confirmation='ENDGÜLTIG LÖSCHEN'),{'id':'owner'})
         self.assertEqual(e.exception.status_code,403)
+
+    def test_signed_media_blocked_after_preparation(self):
+        with m.dbconn() as db:
+            db.execute('UPDATE account_deletion_requests SET prepared_at=NULL WHERE user_id=?',(self.uid,))
+        self.assertEqual(m._signed_public_media_row(self.mid)['id'],self.mid)
+        with m.dbconn() as db:
+            db.execute('UPDATE account_deletion_requests SET prepared_at=? WHERE user_id=?',(m.now(),self.uid))
+        with self.assertRaises(HTTPException) as e:
+            m._signed_public_media_row(self.mid)
+        self.assertEqual(e.exception.status_code,404)

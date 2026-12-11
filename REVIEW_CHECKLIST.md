@@ -146,3 +146,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ## V23.37 – Settings localization
 - Check English profile, email verification, deletion confirmation and configuration labels in a real browser. Dynamic admin cards and remaining provider errors still require review.
+
+## V23.38 – Deletion privacy
+- Verify signed local media URLs return 404 after deletion preparation; already downloaded files and external cloud signed URLs cannot be recalled by this change. Check English owner deletion dialogs and preserve exact confirmation tokens.

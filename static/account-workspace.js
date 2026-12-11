@@ -1559,27 +1559,31 @@ async function v2229CancelDeletion(event) {
 }
 
 async function v2220DeletionCheck(uid) {
+  const session = auth;
+  const current = () => auth === session && v18CurrentUser?.id === 'owner';
+  const t = (de,en) => window.tsLanguage?.get()==='en' ? en : de;
+  if (!current()) return;
   try {
     const path = '/api/admin/users/' + encodeURIComponent(uid);
     const d = await api(path + '/deletion-check');
-    if (v18CurrentUser?.id !== 'owner') return;
+    if (!current()) return;
     const c = d.counts;
-    const details = `Medien: ${c.media} (Cloud: ${c.cloud_media})\nEntwürfe: ${c.drafts}, Designs: ${c.designs}\nVerbindungen: ${c.connections}\nGeplant: ${c.pending_jobs}, laufend/Bestätigung offen: ${c.inflight_jobs}\nAbonnementdatensätze: ${c.billing_subscriptions}, Stripe-Zugänge: ${c.billing_stripe_access}, Zahlungsereignisse: ${c.billing_payment_events}\nStripe-Pilot: ${c.billing_stripe_pilot}, Checkout-Vorgänge: ${c.billing_native_intents}, Tarifwechsel: ${c.billing_plan_changes}\n\nWeitere Abrechnungsdatensätze: ${c.billing_stripe_events + c.billing_upgrade_orders + c.billing_upgrade_refunds + c.billing_regular_refunds + c.billing_checkout_guard}\nKontoeinstellungen: ${c.user_prefs}, Meta-Sitzungen: ${c.meta_sessions}, OAuth-Vorgänge: ${c.oauth_states}, App-Sitzungen: ${c.user_sessions}\nAbrechnung, externe Berechtigungen und Dateien separat prüfen.`;
+    const details = t(`Medien: ${c.media} (Cloud: ${c.cloud_media})\nEntwürfe: ${c.drafts}, Designs: ${c.designs}\nVerbindungen: ${c.connections}\nGeplant: ${c.pending_jobs}, laufend/Bestätigung offen: ${c.inflight_jobs}\nAbonnementdatensätze: ${c.billing_subscriptions}, Stripe-Zugänge: ${c.billing_stripe_access}, Zahlungsereignisse: ${c.billing_payment_events}\nStripe-Pilot: ${c.billing_stripe_pilot}, Checkout-Vorgänge: ${c.billing_native_intents}, Tarifwechsel: ${c.billing_plan_changes}\n\nWeitere Abrechnungsdatensätze: ${c.billing_stripe_events + c.billing_upgrade_orders + c.billing_upgrade_refunds + c.billing_regular_refunds + c.billing_checkout_guard}\nKontoeinstellungen: ${c.user_prefs}, Meta-Sitzungen: ${c.meta_sessions}, OAuth-Vorgänge: ${c.oauth_states}, App-Sitzungen: ${c.user_sessions}\nAbrechnung, externe Berechtigungen und Dateien separat prüfen.`, `Media: ${c.media} (Cloud: ${c.cloud_media})\nDrafts: ${c.drafts}, Designs: ${c.designs}\nConnections: ${c.connections}\nScheduled: ${c.pending_jobs}, running/awaiting confirmation: ${c.inflight_jobs}\nSubscription records: ${c.billing_subscriptions}, Stripe access: ${c.billing_stripe_access}, payment events: ${c.billing_payment_events}\nStripe-Pilot: ${c.billing_stripe_pilot}, checkout records: ${c.billing_native_intents}, plan changes: ${c.billing_plan_changes}\n\nOther billing records: ${c.billing_stripe_events + c.billing_upgrade_orders + c.billing_upgrade_refunds + c.billing_regular_refunds + c.billing_checkout_guard}\nAccount preferences: ${c.user_prefs}, Meta sessions: ${c.meta_sessions}, OAuth requests: ${c.oauth_states}, App sessions: ${c.user_sessions}\nReview billing, external permissions and files separately.`);
     if (d.prepared_at) {
-      if (!confirm(details + '\n\nEndgültige lokale Löschung? Vorher externe Berechtigungen, Sicherungen, Abrechnung und laufende Anfragen prüfen. Nur im Einzelinstanzbetrieb nach Abschluss aller Medienaufträge durchführen. Nicht rückgängig zu machen.')) return;
-      const confirmation = prompt('ENDGÜLTIG LÖSCHEN eingeben.');
-      if (confirmation !== 'ENDGÜLTIG LÖSCHEN') return;
+      if (!confirm(details + t('\n\nEndgültige lokale Löschung? Vorher externe Berechtigungen, Sicherungen, Abrechnung und laufende Anfragen prüfen. Nur im Einzelinstanzbetrieb nach Abschluss aller Medienaufträge durchführen. Nicht rückgängig zu machen.', "\n\nPermanently delete local data? Review external permissions, backups, billing and active requests first. Only proceed on a single instance after all media jobs finish. This cannot be undone."))) return;
+      const confirmation = prompt(t('ENDGÜLTIG LÖSCHEN eingeben.', "Enter ENDG\u00dcLTIG L\u00d6SCHEN to confirm."));
+      if (!current() || confirmation !== 'ENDGÜLTIG LÖSCHEN') return;
       const result = await json(path + '/deletion-finalize', {confirmation});
-      toast(result.message); await v18LoadUsers(); return;
+      if (!current()) return; toast(window.tsLanguage?.media(result.message)||result.message); await v18LoadUsers(); return;
     }
-    if (c.inflight_jobs) { alert(details + '\nLaufende Veröffentlichungen zuerst prüfen.'); return; }
-    if (!confirm(details + '\n\nKonto sperren, Sitzungen beenden und geplante Beiträge stornieren? Keine endgültige Löschung.')) return;
-    const confirmation = prompt('Zur Bestätigung VORBEREITEN eingeben.');
-    if (confirmation !== 'VORBEREITEN') return;
+    if (c.inflight_jobs) { alert(details + t('\nLaufende Veröffentlichungen zuerst prüfen.', "\nReview active publications first.")); return; }
+    if (!confirm(details + t('\n\nKonto sperren, Sitzungen beenden und geplante Beiträge stornieren? Keine endgültige Löschung.', "\n\nDisable the account, end sessions and cancel scheduled posts? This does not permanently delete data."))) return;
+    const confirmation = prompt(t('Zur Bestätigung VORBEREITEN eingeben.', "Enter VORBEREITEN to confirm."));
+    if (!current() || confirmation !== 'VORBEREITEN') return;
     const result = await json(path + '/deletion-prepare', {confirmation});
-    toast(result.message);
+    if (!current()) return; toast(window.tsLanguage?.media(result.message)||result.message);
     await v18LoadUsers();
-  } catch (e) { toast(e.message, true); }
+  } catch (e) { if (current()) toast(window.tsLanguage?.media(e.message)||e.message, true); }
 }
 
 async function v2225ReviewAccess(uid,revoke) {

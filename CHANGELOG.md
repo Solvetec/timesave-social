@@ -1,3 +1,7 @@
+## V23.38 – Datenschutz und Löschdialog
+
+- Lokale signierte Medienlinks nach vorbereiteter Kontolöschung sperren; Instagram-JPEG nicht mehr zwischenspeichern. Englische Betreiber-Löschdialoge und Sitzungsprüfung ergänzt. Externe Cloud-Links und Backups bleiben separat zu behandeln.
+
 ## V23.37 – Einstellungen und Systemmeldungen
 
 - English settings labels, profile verification, deletion status and mail history. Existing deletion confirmation remains LÖSCHEN. Partial localization; dynamic admin cards still pending.
