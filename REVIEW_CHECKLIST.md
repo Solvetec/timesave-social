@@ -210,3 +210,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ## V23.53 – YouTube metadata
 - Verify separate optional title, per-target description, privacy and final confirmation in both languages; validate 100-character title and 5,000-byte description limits, including emoji and forbidden angle brackets. Legacy jobs without an explicit title retain derived titles. Review scheduled-job editing (stored title retained), and confirm actual title in YouTube Studio. No provider permission change or external approval. Reference: https://developers.google.com/youtube/terms/required-minimum-functionality
+
+## V23.54 – Dynamic localization
+- Verify both languages in the publishing destination cards, TikTok carousel and weekly calendar. Check media names, selected account, privacy and consent remain intact. Live browser verification remains required.

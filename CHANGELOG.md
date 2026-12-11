@@ -1454,3 +1454,7 @@ Persistente begrenzte Retry-Termine (1, 5, 15, 60, 120 Minuten), keine Wiederhol
 
 ## V23.53
 - Separate optional YouTube title in composer, drafts, confirmation and persisted jobs; validate metadata before scheduling and sending. Existing scheduled jobs keep fallback titles. Added SQLite schema and metadata tests. English title labels added. No new files or environment variables.
+
+## V23.54
+- Localize dynamic publishing destination cards, TikTok carousel labels and weekly calendar summaries. Refresh these displays on language change.
+- No changes to stored schedule times or publication API values.

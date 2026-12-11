@@ -409,8 +409,8 @@ function v17RenderSelectedTargets() {
     if (t.connectionId && !accs.some(a => a.id === t.connectionId)) t.connectionId = accs[0]?.id || '';
     const accOpts = accs.length
       ? accs.map(a => `<option value="${esc(a.id)}" ${a.id === t.connectionId ? 'selected' : ''}>${esc(a.label)}</option>`).join('')
-      : '<option value="">– Konto erst unter Konten verbinden –</option>';
-    const mediaOpts = '<option value="">– ' + (t.kind === 'video' ? 'MP4-Video' : 'Bild') + ' wählen –</option>' +
+      : '<option value="">'+esc(tsMediaT('– Konto erst unter Konten verbinden –','– Connect an account first –'))+'</option>';
+    const mediaOpts = '<option value="">'+esc(t.kind==='video'?tsMediaT('– MP4-Video wählen –','– Choose MP4 video –'):tsMediaT('– Bild wählen –','– Choose image –'))+'</option>' +
       matchingMedia.map(m => `<option value="${esc(m.id)}" ${m.id === t.mediaId ? 'selected' : ''}>${esc(m.original_name)}</option>`).join('');
     let ttPhotoExtra = '';
     if (t.provider === 'tiktok' && t.format === 'post') {
@@ -436,25 +436,25 @@ function v17RenderSelectedTargets() {
           `<button type="button" class="danger tiny" data-tt-del="${pos}" data-idx="${idx}">✕</button>` +
           `</div></div>`;
       }).join('');
-      const addableOpts = '<option value="">+ Weiteres JPG zum Karussell hinzufügen …</option>' +
+      const addableOpts = '<option value="">'+esc(tsMediaT('+ Weiteres JPG zum Karussell hinzufügen …','+ Add another JPG to the carousel …'))+'</option>' +
         jpgs.filter(m => !t.mediaIds.includes(m.id)).map(m => `<option value="${esc(m.id)}">${esc(m.original_name)}</option>`).join('');
       const pngHint = pngs.length
-        ? `<div class="v19-png-bar"><small>TikTok-Fotos benötigen JPG (${pngs.length} PNG in Mediathek):</small> ` +
+        ? `<div class="v19-png-bar"><small>${esc(tsMediaT(`TikTok-Fotos benötigen JPG (${pngs.length} PNG in Mediathek):`,`TikTok photos require JPG (${pngs.length} PNG files in the library):`))}</small> ` +
           pngs.slice(0, 4).map(p => `<button type="button" class="outline tiny" data-tt-prep-png="${esc(p.id)}" data-idx="${idx}">⚡ „${esc(p.original_name.slice(0, 22))}“ → JPG</button>`).join(' ') +
           `</div>`
         : '';
       ttPhotoExtra = `<div class="v19-carousel-box">` +
-        `<div class="v19-carousel-head"><strong>🖼 TikTok Foto- &amp; Karussell-Auswahl (${t.mediaIds.length}/35 JPGs)</strong><small>Reihenfolge &amp; Cover-Bild frei wählbar</small></div>` +
-        `<div class="v19-carousel-list">${selectedRows || '<small style="opacity:.75;">Noch kein JPG ausgewählt – wähle oben eine JPG-Datei oder füge unten Bilder hinzu.</small>'}</div>` +
+        `<div class="v19-carousel-head"><strong>${esc(tsMediaT(`🖼 TikTok Foto- & Karussell-Auswahl (${t.mediaIds.length}/35 JPGs)`,`🖼 TikTok photo & carousel selection (${t.mediaIds.length}/35 JPGs)`))}</strong><small>${esc(tsMediaT("Reihenfolge & Cover-Bild frei wählbar","Choose the order and cover image"))}</small></div>` +
+        `<div class="v19-carousel-list">${selectedRows || '<small style="opacity:.75;">'+esc(tsMediaT('Noch kein JPG ausgewählt – wähle oben eine JPG-Datei oder füge unten Bilder hinzu.','No JPG selected. Choose a JPG above or add images below.'))+'</small>'}</div>` +
         `<div class="v19-row" style="margin-top:8px;"><select data-tt-add="${idx}" style="flex:1;min-width:180px;">${addableOpts}</select></div>` +
         pngHint +
         `<div class="v19-grid" style="margin-top:10px;margin-bottom:4px;">` +
         `<label>${esc(tsMediaT("Fototitel (optional, max. 90 Zeichen)","Photo title (optional, max. 90 characters)"))}<input type="text" maxlength="90" data-field="tiktokTitle" data-idx="${idx}" value="${esc(t.tiktokTitle || '')}" placeholder="${esc(tsMediaT("Kurzer Titel über dem Fotobeitrag","Short title above the photo post"))}"/></label>` +
-        `<label class="v17-check" style="align-self:end;"><input type="checkbox" data-field="autoMusic" data-idx="${idx}" ${t.autoMusic ? 'checked' : ''}/> Musik automatisch hinzufügen (auto_add_music)</label>` +
+        `<label class="v17-check" style="align-self:end;"><input type="checkbox" data-field="autoMusic" data-idx="${idx}" ${t.autoMusic ? 'checked' : ''}/> ${esc(tsMediaT("Musik automatisch hinzufügen (auto_add_music)","Automatically add music (auto_add_music)"))}</label>` +
         `</div></div>`;
     }
     return `<div class="v17-target-card" data-idx="${idx}">` +
-      `<div class="v17-flex"><strong>${def.icon} ${esc(def.name)} · ${esc(t.format==='post'?tsMediaT('Beitrag','Post'):(fmtNames[t.format] || t.format))} (${t.kind === 'video' ? 'Video' : 'Bild'})</strong>` +
+      `<div class="v17-flex"><strong>${def.icon} ${esc(def.name)} · ${esc(t.format==='post'?tsMediaT('Beitrag','Post'):(fmtNames[t.format] || t.format))} (${t.kind === 'video' ? 'Video' : tsMediaT('Bild','Image')})</strong>` +
       `<button type="button" class="danger tiny" data-remove-idx="${idx}">${esc(tsMediaT("Entfernen","Remove"))}</button></div>` +
       `<div class="v17-target-grid"><div><label style="margin:0 0 4px">${esc(tsMediaT("Zielkonto","Destination account"))}</label><select data-field="connectionId" data-idx="${idx}">${accOpts}</select></div>` +
       `<div><label style="margin:0 0 4px">${t.provider === 'tiktok' && t.format === 'post' ? tsMediaT('Hauptbild (JPG, Position 1)','Main image (JPG, position 1)') : tsMediaT('Datei','File')}</label><select data-field="mediaId" data-idx="${idx}">${mediaOpts}</select></div></div>` +
@@ -495,7 +495,7 @@ function v17RenderSelectedTargets() {
       const t = v17State.targets[idx];
       if (!t || !sel.value) return;
       if (!Array.isArray(t.mediaIds)) t.mediaIds = [];
-      if (t.mediaIds.length >= 35) { toast('TikTok erlaubt maximal 35 Bilder pro Karussell.', true); return; }
+      if (t.mediaIds.length >= 35) { toast(tsMediaT('TikTok erlaubt maximal 35 Bilder pro Karussell.','TikTok allows up to 35 images per carousel.'), true); return; }
       if (!t.mediaIds.includes(sel.value)) {
         t.mediaIds.push(sel.value);
         t.mediaId = t.mediaIds[0];
@@ -626,7 +626,7 @@ function v17BuildPlanPayload() {
       throw new Error((providers[t.provider]?.name || t.provider) + tsMediaT(': Bitte zuerst unter Konten & Plattformen verbinden.',': Connect the account under Accounts & platforms first.'));
     }
     const key = t.provider + '|' + (t.connectionId || '') + '|' + t.format;
-    if (seen.has(key)) throw new Error('Doppeltes Ziel: ' + t.provider + ' (' + t.format + ') bitte nur einmal pro Konto wählen.');
+    if (seen.has(key)) throw new Error(tsMediaT('Doppeltes Ziel: ','Duplicate destination: ') + t.provider + ' (' + t.format + ') '+tsMediaT('bitte nur einmal pro Konto wählen.','select only once per account.'));
     seen.add(key);
     const entry = {
       provider: t.provider,
@@ -828,8 +828,8 @@ function v17RenderWeek() {
   const sunday = new Date(monday);
   sunday.setDate(sunday.getDate() + 6);
   if ($('v17WeekLabel')) {
-    $('v17WeekLabel').textContent = monday.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + ' – ' +
-      sunday.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    $('v17WeekLabel').textContent = monday.toLocaleDateString(tsMediaT('de-DE','en-GB'), { day: '2-digit', month: '2-digit' }) + ' – ' +
+      sunday.toLocaleDateString(tsMediaT('de-DE','en-GB'), { day: '2-digit', month: '2-digit', year: 'numeric' });
   }
   const todayStr = nowDate.toLocaleDateString('sv-SE');
   const daysHtml = [];
@@ -840,9 +840,9 @@ function v17RenderWeek() {
     const dayJobs = jobs.filter(j => j.status !== 'cancelled' && new Date(j.due_at).toLocaleDateString('sv-SE') === key)
       .sort((a, b) => a.due_at.localeCompare(b.due_at));
     const chips = dayJobs.slice(0, 6).map(j =>
-      `<div class="v17-week-chip ${esc(j.status)}" title="${esc(j.original_name)}">${new Date(j.due_at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} ${icon[j.platform] || ''} ${esc(j.original_name)}</div>`
-    ).join('') + (dayJobs.length > 6 ? `<small>+ ${dayJobs.length - 6} weitere</small>` : '');
-    daysHtml.push(`<div class="v17-week-day ${key === todayStr ? 'is-today' : ''}"><div class="v17-week-head"><span>${d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}</span><span>${dayJobs.length}</span></div>${chips || '<small class="muted">Frei</small>'}</div>`);
+      `<div class="v17-week-chip ${esc(j.status)}" title="${esc(j.original_name)}">${new Date(j.due_at).toLocaleTimeString(tsMediaT('de-DE','en-GB'), { hour: '2-digit', minute: '2-digit' })} ${icon[j.platform] || ''} ${esc(j.original_name)}</div>`
+    ).join('') + (dayJobs.length > 6 ? `<small>+ ${dayJobs.length - 6} ${tsMediaT("weitere","more")}</small>` : '');
+    daysHtml.push(`<div class="v17-week-day ${key === todayStr ? 'is-today' : ''}"><div class="v17-week-head"><span>${d.toLocaleDateString(tsMediaT('de-DE','en-GB'), { weekday: 'short', day: '2-digit', month: '2-digit' })}</span><span>${dayJobs.length}</span></div>${chips || '<small class="muted">'+tsMediaT('Frei','No posts')+'</small>'}</div>`);
   }
   root.innerHTML = daysHtml.join('');
   if ($('v17JobSummary')) {
@@ -852,10 +852,10 @@ function v17RenderWeek() {
       review: jobs.filter(j => j.status === 'needs_review').length,
       awaiting: jobs.filter(j => j.status === 'awaiting_confirmation').length,
     };
-    $('v17JobSummary').innerHTML = `<span class="pill amber">Geplant: ${counts.scheduled}</span>` +
-      `<span class="pill green">Veröffentlicht: ${counts.published}</span>` +
-      (counts.awaiting ? `<span class="pill">In Verarbeitung: ${counts.awaiting}</span>` : '') +
-      (counts.review ? `<span class="pill red">Prüfen: ${counts.review}</span>` : '');
+    $('v17JobSummary').innerHTML = `<span class="pill amber">${tsMediaT("Geplant","Scheduled")}: ${counts.scheduled}</span>` +
+      `<span class="pill green">${tsMediaT("Veröffentlicht","Published")}: ${counts.published}</span>` +
+      (counts.awaiting ? `<span class="pill">${tsMediaT("In Verarbeitung","Processing")}: ${counts.awaiting}</span>` : '') +
+      (counts.review ? `<span class="pill red">${tsMediaT("Prüfen","Review required")}: ${counts.review}</span>` : '');
   }
 }
 
@@ -1058,6 +1058,8 @@ document.addEventListener('ts-language-change',()=>{
  if($('v17DefaultImage')&&!v17State.defaultImage)$('v17DefaultImage').textContent=tsMediaT('Noch kein Bild','No image selected');
  if($('v17DefaultVideo')&&!v17State.defaultVideo)$('v17DefaultVideo').textContent=tsMediaT('Noch kein Video','No video selected');
  if($('v17SelectedCount'))$('v17SelectedCount').textContent=v17State.targets.length+tsMediaT(' ausgewählt',' selected');
+ if($('v17SelectedTargets'))v17RenderSelectedTargets();
+ if($('v17Week'))v17RenderWeek();
 });
 
 function v17FormatLabel(label){const labels={"◌ Foto-Story": "◌ Photo story", "▧ Foto-Beitrag": "▧ Photo post", "▶ Video-Reel": "▶ Video reel", "▶ Video-Story": "▶ Video story", "▧ Bild-Beitrag": "▧ Image post", "▶ 9:16 Video / Reel (MP4)": "▶ 9:16 video / reel (MP4)", "▶ 9:16 / Feed-Video (MP4)": "▶ 9:16 / feed video (MP4)", "▶ Video-Beitrag": "▶ Video post", "◌ Bild-Story": "◌ Image story", "▶ Video (MP4 / Entwurf)": "▶ Video (MP4 / draft)", "▧ Foto / Karussell (1–35 JPG)": "▧ Photo / carousel (1–35 JPGs)"};return tsMediaT(label,labels[label]||label);}

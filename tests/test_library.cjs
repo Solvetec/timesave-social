@@ -44,3 +44,23 @@ test('library search matches multiple terms and normalized Unicode without mutat
  sample.push({id:'d',mime:'image/png',original_name:'Sommer Cafe\u0301 2026.png'});
  try { assert.deepEqual(ids("v17SortMedia('all','2026 café','new')"),['d']); assert.deepEqual(ids("v17SortMedia('all','café winter','new')"),[]); assert.equal(sample[3].original_name,'Sommer Cafe\u0301 2026.png'); } finally {sample.pop();}
 });
+
+test('publishing target cards translate carousel labels while preserving valid selections and personal text',()=>{
+ const root={innerHTML:'',querySelectorAll:()=>[]};
+ const nodes={v17SelectedTargets:root,v17SelectedCount:{},v17TikTokBox:{},v17YoutubeBox:{}};
+ const target={provider:'tiktok',format:'post',kind:'image',mediaId:'jpg',mediaIds:['jpg'],coverIndex:0,connectionId:'acct',tiktokTitle:'Mein Titel',captionOverride:'Mein Text',autoMusic:true};
+ const state={targets:[target],defaultImage:'jpg'};
+ const c=vm.createContext({window:{},$:id=>nodes[id],v17State:state,v17ProviderDefs:[{provider:'tiktok',icon:'',name:'TikTok'}],accounts:[{id:'acct',provider:'tiktok',label:'Mein Konto'}],media:[{id:'jpg',mime:'image/jpeg',original_name:'Mein Bild.jpg'},{id:'png',mime:'image/png',original_name:'Mein Bild.png'}],fmtNames:{post:'Beitrag'},esc:x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;'),tsLanguage:{get:()=> 'en'}});
+ vm.runInContext(src.slice(src.indexOf('function tsMediaT('),src.indexOf('function tsMediaT(')+src.slice(src.indexOf('function tsMediaT(')).indexOf('\n'))+'\n'+src.slice(src.indexOf('function v17RenderSelectedTargets('),src.indexOf('async function v17QueryTikTok')),c);
+ const before=JSON.stringify(state);vm.runInContext('v17RenderSelectedTargets()',c);
+ assert.match(root.innerHTML,/photo &amp; carousel selection \(1\/35 JPGs\)/);assert.match(root.innerHTML,/Automatically add music/);assert.match(root.innerHTML,/Mein Bild\.jpg/);assert.match(root.innerHTML,/Mein Text/);assert.equal(JSON.stringify(state),before);
+ c.tsLanguage.get=()=> 'de';vm.runInContext('v17RenderSelectedTargets()',c);assert.match(root.innerHTML,/Karussell-Auswahl/);assert.equal(JSON.stringify(state),before);
+});
+test('weekly calendar translates summaries without modifying scheduled jobs',()=>{
+ const nodes={v17Week:{},v17WeekLabel:{},v17JobSummary:{}};
+ const jobs=[{status:'scheduled',due_at:new Date().toISOString(),platform:'tiktok',original_name:'Mein Bild.jpg'}];
+ const c=vm.createContext({$:id=>nodes[id],v17State:{weekOffset:0},jobs,icon:{},esc:String,tsMediaT:(de,en)=>en});
+ vm.runInContext(src.slice(src.indexOf('function v17RenderWeek('),src.indexOf('function v17MontagePictures(')),c);
+ const before=JSON.stringify(jobs);vm.runInContext('v17RenderWeek()',c);assert.match(nodes.v17JobSummary.innerHTML,/Scheduled: 1/);assert.match(nodes.v17Week.innerHTML,/Mein Bild\.jpg/);assert.match(nodes.v17Week.innerHTML,/No posts/);assert.equal(JSON.stringify(jobs),before);
+ c.tsMediaT=(de,en)=>de;vm.runInContext('v17RenderWeek()',c);assert.match(nodes.v17JobSummary.innerHTML,/Geplant: 1/);assert.equal(JSON.stringify(jobs),before);
+});
