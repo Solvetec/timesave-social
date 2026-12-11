@@ -60,8 +60,8 @@ test('service worker limits offline fallback to current public shell assets', as
  const handlers={}; const matches=[]; const ctx=vm.createContext({URL,self:{location:{origin:'https://example.test'},addEventListener:(name,fn)=>handlers[name]=fn},fetch:async()=>{throw Error('offline')},caches:{open:async(name)=>({match:async(req)=>{matches.push([name,req.url]);return 'cached icon';}})}});
  vm.runInContext(fs.readFileSync('static/sw.js','utf8'),ctx);
  function request(path,method='GET'){let response;handlers.fetch({request:{url:new URL(path,'https://example.test').href,method},respondWith:p=>response=p});return response;}
- for(const path of ['/','/login','/dashboard','/api','/api/media/1','/oauth/google/callback','/legal/privacy','/public/file','/static/index.html','/static/icons/icon-192.png?v=old','/static/icons/icon-192.png?v=24.02&token=private','https://other.test/static/icons/icon-192.png?v=24.02']) assert.equal(request(path),undefined,path);
- assert.equal(request('/static/icons/icon-192.png?v=24.02','POST'),undefined);
- assert.equal(await request('/static/icons/icon-192.png?v=24.02'),'cached icon');
- assert.deepEqual(matches,[['timesave-social-shell-v24.02','https://example.test/static/icons/icon-192.png?v=24.02']]);
+ for(const path of ['/','/login','/dashboard','/api','/api/media/1','/oauth/google/callback','/legal/privacy','/public/file','/static/index.html','/static/icons/icon-192.png?v=old','/static/icons/icon-192.png?v=24.03&token=private','https://other.test/static/icons/icon-192.png?v=24.03']) assert.equal(request(path),undefined,path);
+ assert.equal(request('/static/icons/icon-192.png?v=24.03','POST'),undefined);
+ assert.equal(await request('/static/icons/icon-192.png?v=24.03'),'cached icon');
+ assert.deepEqual(matches,[['timesave-social-shell-v24.03','https://example.test/static/icons/icon-192.png?v=24.03']]);
 });

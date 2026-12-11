@@ -77,6 +77,13 @@ class _SensitiveQueryAccessLogFilter(logging.Filter):
 
 logging.getLogger('uvicorn.access').addFilter(_SensitiveQueryAccessLogFilter())
 _capacity_monitor = CapacityMonitor()
+from app.resource_limits import AdaptivePublicationSlots
+
+
+def _publication_limit():
+    # Local operation retains the original limit; cloud uses container metrics.
+    return _capacity_monitor.publication_limit() if CLOUD_MODE else 2
+
 
 def _ts_env(name: str, default: str = '') -> str:
     val = os.getenv(f'TIMESAVE_{name}')
@@ -2923,8 +2930,8 @@ async def process_due():
         return
     async with _PROCESS_DUE_LOCK:
         # Isolate slow Instagram, TikTok and Telegram uploads from other
-        # providers, while limiting resource use to two simultaneous dispatches.
-        slots = asyncio.Semaphore(2)
+        # providers, while adapting admission to measured container resources.
+        slots = AdaptivePublicationSlots(_publication_limit)
         tasks = [asyncio.create_task(_process_due_unlocked(group, slots))
                  for group in _PUBLICATION_GROUPS]
         try:
@@ -3306,7 +3313,7 @@ async def _planning_background_cycle():
 async def scheduler_loop():
     maintenance_next = {}
     local_maintenance_next = {}
-    slots = asyncio.Semaphore(2)
+    slots = AdaptivePublicationSlots(_publication_limit)
     tiktok_recovery = {}
     facebook_recovery = {}
 
@@ -3563,7 +3570,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V24.02',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V24.03',lifespan=lifespan)
 
 
 @app.exception_handler(RequestValidationError)
@@ -6903,6 +6910,8 @@ def api_cloud_runtime(user: dict = Depends(current_user)):
         result['planning_preflight'] = _planning_monitor.snapshot()
         result['resource_diagnostics'] = runtime_metrics_snapshot()
         result['capacity_diagnostics'] = _capacity_monitor.summary()
+        result['capacity_diagnostics']['publication_limit'] = _publication_limit()
+        result['capacity_diagnostics']['publication_lane_ceiling'] = len(_PUBLICATION_GROUPS)
         try:
             disk = shutil.disk_usage(DATA)
             result['storage_diagnostics'] = {'free_bytes': disk.free, 'total_bytes': disk.total}
@@ -6967,11 +6976,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V24.02'
+        subtitle = 'BY SOLVETEC · V24.03'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '24.02',
+        'version': '24.03',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7911,11 +7920,11 @@ def _legal_shell(title: str, body_html: str, lang: str = "de") -> HTMLResponse:
     links = ' · '.join(f'<a href="{path}{suffix}">{label}</a>' for path, label in zip(paths, labels[1:]))
     return HTMLResponse(
         f'''<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=24.02">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=24.03">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=24.02" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=24.03" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
     )
 
 

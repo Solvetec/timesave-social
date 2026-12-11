@@ -1,3 +1,7 @@
+## V24.03 – Adaptive publication admission
+
+- Adapt cloud scheduler admission to container memory/CPU capacity and load, with immediate reductions and two-sample increases. Preserve serial platform lanes, in-flight jobs and local two-slot behavior. Maximum four scheduled uploads; missing or stale metrics fall back to one.
+
 ## V24.02 – Nonblocking platform multipart uploads
 
 - Move Telegram channel and Facebook feed video multipart disk reads and requests to a worker. Retain the publication slot until worker completion on cancellation; preserve retry and confirmation behavior.

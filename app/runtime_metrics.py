@@ -104,6 +104,9 @@ class CapacityMonitor:
         self._last_record_tick = None
         self._started_tick = time.monotonic()
         self._last_valid_tick = None
+        self._publication_target = 1
+        self._publication_candidate = None
+        self._publication_streak = 0
 
     def record(self, resources, free_bytes):
         """Record one sample and return state changes for fixed log messages."""
@@ -116,6 +119,21 @@ class CapacityMonitor:
         transitions = []
         with self._lock:
             self._samples.append(sample)
+            desired = publication_capacity(resources)
+            # Reduce immediately; increase only after two matching samples.
+            if desired <= self._publication_target:
+                self._publication_target = desired
+                self._publication_streak = 0
+                self._publication_candidate = None
+            else:
+                if desired != self._publication_candidate:
+                    self._publication_candidate = desired
+                    self._publication_streak = 0
+                self._publication_streak += 1
+                if self._publication_streak >= 2:
+                    self._publication_target = desired
+                    self._publication_streak = 0
+                    self._publication_candidate = None
             self._last_record_tick = time.monotonic()
             if any(sample[key] is not None for key in ('memory_percent', 'cpu_percent', 'free_bytes')):
                 self._last_valid_tick = self._last_record_tick
@@ -139,6 +157,12 @@ class CapacityMonitor:
                     transitions.append((True, 'oom_kill'))
                 self._oom_kill = oom
         return transitions
+
+    def publication_limit(self):
+        with self._lock:
+            if self._last_record_tick is None or time.monotonic() - self._last_record_tick >= 2 * CAPACITY_INTERVAL:
+                return 1
+            return self._publication_target
 
     def summary(self):
         with self._lock:
@@ -196,3 +220,23 @@ async def capacity_loop(monitor, data_dir, logger):
                 logger.warning('TimeSave capacity: sampling failed')
             failed = True
         await asyncio.sleep(CAPACITY_INTERVAL)
+
+
+def publication_capacity(resources):
+    """Conservative per-process ceiling; four serial platform lanes at most."""
+    import math
+    values = [resources.get(k) for k in ('memory_limit_bytes', 'cpu_quota_cores', 'memory_percent', 'cpu_percent')]
+    if any(not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0 for v in values):
+        return 1
+    memory, cores, ram, cpu = values
+    gib = 1024**3
+    ceiling = min(4, 1 + int(memory >= 2*gib and cores >= 1)
+                    + int(memory >= 4*gib and cores >= 2)
+                    + int(memory >= 8*gib and cores >= 4))
+    if ram >= 85 or cpu >= 90:
+        return 1
+    if ram >= 75 or cpu >= 75:
+        return min(2, ceiling)
+    if ram >= 65 or cpu >= 65:
+        return min(ceiling, 2)
+    return ceiling

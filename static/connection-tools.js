@@ -205,6 +205,10 @@ async function v1714CloudRefresh() {
       if (resources?.sampled_at) statusBox.innerHTML += `<br><small>${ts2342Text("Messzeit: ")}${esc(new Date(resources.sampled_at * 1000).toLocaleString(window.tsLanguage?.get()==='en'?'en-GB':'de-DE'))}</small>`;
       const capacity = rt.capacity_diagnostics;
       if (capacity) {
+        if (Number.isSafeInteger(capacity.publication_limit)) {
+          const label = window.tsLanguage?.get()==='en' ? 'Automatic publication limit:' : 'Automatisches Veröffentlichungslimit:';
+          statusBox.innerHTML += `<br><strong>${esc(label)}</strong> ${esc(capacity.publication_limit)} / ${esc(capacity.publication_lane_ceiling)}`;
+        }
         const pct = value => Number.isFinite(value) ? value.toFixed(1) + ' %' : ts2342Text("nicht verfügbar");
         const free = Number.isFinite(capacity.minimum_free_bytes) ? (capacity.minimum_free_bytes / 1048576).toFixed(1) + ' MiB' : ts2342Text("nicht verfügbar");
         const labels = {memory: 'RAM', cpu: 'CPU', disk: ts2342Text("Datenträger")};

@@ -167,3 +167,51 @@ class CapacityDiagnosticTests(unittest.TestCase):
         with patch('app.runtime_metrics.time.monotonic', return_value=460):
             monitor.record({'sampled_at': 3}, None)
             self.assertTrue(monitor.summary()['sampling_unavailable'])
+
+
+class AdaptivePublicationTests(unittest.IsolatedAsyncioTestCase):
+    def test_capacity_tiers_and_hysteresis(self):
+        from app.runtime_metrics import CapacityMonitor, publication_capacity
+        gib = 1024**3
+        resources = dict(sampled_at=1, memory_limit_bytes=8*gib, cpu_quota_cores=4, memory_percent=30, cpu_percent=20)
+        for memory, cores, expected in [(gib/2,.5,1),(2*gib,1,2),(4*gib,2,3),(8*gib,4,4)]:
+            self.assertEqual(publication_capacity(dict(resources,memory_limit_bytes=memory,cpu_quota_cores=cores)),expected)
+        monitor = CapacityMonitor()
+        with patch('app.runtime_metrics.time.monotonic',return_value=100):
+            monitor.record(resources,None)
+            self.assertEqual(monitor.publication_limit(),1)
+            monitor.record(resources,None)
+            self.assertEqual(monitor.publication_limit(),4)
+            monitor.record(dict(resources,memory_percent=90),None)
+            self.assertEqual(monitor.publication_limit(),1)
+            monitor.record(resources,None)
+            self.assertEqual(monitor.publication_limit(),1)
+            monitor.record(resources,None)
+            self.assertEqual(monitor.publication_limit(),4)
+        with patch('app.runtime_metrics.time.monotonic',return_value=220):
+            self.assertEqual(monitor.publication_limit(),1)
+        self.assertEqual(publication_capacity(dict(resources,cpu_percent=None)),1)
+
+    async def test_downsize_drains_and_upsize_releases_waiter(self):
+        from app.resource_limits import AdaptivePublicationSlots
+        limit = [3]
+        slots = AdaptivePublicationSlots(lambda:limit[0])
+        for _ in range(3): await slots.acquire()
+        limit[0] = 1
+        waiter = asyncio.create_task(slots.acquire())
+        await asyncio.sleep(0)
+        slots.release(); slots.release()
+        await asyncio.sleep(.02)
+        self.assertFalse(waiter.done())
+        self.assertEqual(slots.active,1)
+        limit[0] = 2
+        await asyncio.wait_for(waiter,2)
+        self.assertEqual(slots.active,2)
+        blocked = asyncio.create_task(slots.acquire())
+        await asyncio.sleep(0)
+        blocked.cancel()
+        with self.assertRaises(asyncio.CancelledError): await blocked
+        slots.release(); slots.release()
+        self.assertEqual(slots.active,0)
+        async with slots: self.assertEqual(slots.active,1)
+        self.assertEqual(slots.active,0)

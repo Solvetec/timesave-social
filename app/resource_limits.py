@@ -101,3 +101,40 @@ async def stage_media_upload(file, destination, media_dir, upper_bound):
         return total
 
     return await finish_media_worker(copy)
+
+
+class AdaptivePublicationSlots:
+    """FIFO admission, never revoke an in-flight publication on downsizing."""
+    def __init__(self, limit):
+        self._limit = limit
+        self.active = 0
+        self._turn = asyncio.Lock()
+        self._released = asyncio.Event()
+
+    @property
+    def capacity(self):
+        return max(1, min(4, self._limit()))
+
+    async def acquire(self):
+        async with self._turn:
+            while self.active >= self.capacity:
+                self._released.clear()
+                try:
+                    await asyncio.wait_for(self._released.wait(), timeout=1)
+                except asyncio.TimeoutError:
+                    pass  # Re-evaluate the latest resource sample even without a release.
+            self.active += 1
+        return True
+
+    def release(self):
+        if self.active <= 0:
+            raise RuntimeError('Publication slot released without acquisition')
+        self.active -= 1
+        self._released.set()
+
+    async def __aenter__(self):
+        await self.acquire()
+        return self
+
+    async def __aexit__(self, *exc):
+        self.release()

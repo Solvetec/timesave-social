@@ -333,3 +333,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ### V24.02 – Multipart publishing
 - Local mock-transport regression checks worker thread, multipart bytes, fields and confirmation for Telegram channel and Facebook feed video. Live platform and resource measurements pending.
+
+### V24.03
+- Verify adaptive admission on Render with valid cgroup CPU/RAM samples; check downgrade without cancelling running jobs, and growth after two healthy samples. Existing four serial lanes remain the ceiling. No multi-instance scaling or provider rate-limit changes.
