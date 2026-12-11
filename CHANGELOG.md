@@ -1,3 +1,7 @@
+## V23.22 – Kameraqualität und Bildrate
+
+- 24 oder 30 FPS als Aufnahmeziel, HD/Full HD weiterhin verfügbar. Tatsächliche Kamerabildrate begrenzt die Canvas-Aufnahme, Bitrate wird entsprechend angepasst. Zeitbasierte Frame-Steuerung ohne Aufholbursts. Kompakte Profilanzeige vor Kamerastart und größere mobile Auswahlfelder. Keine Änderung der Veröffentlichungslogik, Importkonvertierung oder Tarifberechnung.
+
 ## V23.21 – Schnitt-Zeitleiste
 
 - Zwei native Schnittregler mit markiertem Ausschnitt und Zeitanzeige; Vorschau springt nach Abschluss der Auswahl. Bestehende Sekundenfelder und Export bleiben erhalten.

@@ -88,3 +88,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ### V23.21 – Schnitt
 - Schnittregler, Vorschau und tatsächlichen Export auf Mobil/Desktop demonstrieren; keine automatische Veröffentlichung oder Änderung vorhandener Aufträge.
+
+### V23.22 – Kamera
+- [ ] HD/Full HD und 24/30 FPS auf realen Mobil- und Desktop-Kameras prüfen, tatsächlich gespeicherte Auflösung, Bildrate und Ton kontrollieren. Kamera-/Mikrofonberechtigung, Abbruch, Abmeldung und ausdrückliche Veröffentlichungseinwilligung demonstrieren. Keine automatische Veröffentlichung durch Kameraaufnahme.

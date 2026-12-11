@@ -3652,3 +3652,8 @@ html[data-theme="dark"] #v2320Preview{background:#201733;color:#fff;}
 .ts-cut-track span{position:absolute;height:100%;background:#c59b50;border-radius:6px}
 .ts-cut-timeline input[type=range]{width:100%;min-height:44px;margin:0;accent-color:#c59b50;touch-action:pan-y}
 .ts-cut-timeline output{font-variant-numeric:tabular-nums;font-size:.9rem;overflow-wrap:anywhere}
+
+/* V23.22: compact camera profile, no extra overlay over viewfinder */
+#v2322CameraProfile{margin:8px 0;font-size:.85rem;line-height:1.4;overflow-wrap:anywhere}
+#v197CameraStudio.v2151-live #v2322CameraProfile{display:none}
+@media (max-width:600px){#v197CameraStudio .v197-device-details select{min-height:44px;font-size:16px;max-width:100%}}

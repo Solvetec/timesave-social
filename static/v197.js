@@ -20,6 +20,7 @@
     photoPending: false,
     mode: 'photo',
     quality: 'hd',
+    fps: 30,
     zoom: 1, brightness: 100, contrast: 100, saturation: 100,
     hardwareBusy: false,
     opening: false,
@@ -385,7 +386,14 @@
     if (quality) {
       const d = getOutputDimensions(camState.aspect), v = byId('v197CamVideo');
       const fps = camState.stream?.getVideoTracks()[0]?.getSettings?.().frameRate;
-      quality.textContent = d.dw + ' × ' + d.dh + ' Ausgabe · ' + (camState.stream && v?.videoWidth ? v.videoWidth + ' × ' + v.videoHeight + ' Kamera' + (Number.isFinite(fps) && fps > 0 ? ' · ' + Math.round(fps) + ' FPS Kamera' : '') : '30 FPS Ziel') + (camState.mode === 'video' && camState.stream ? (hasAudio ? ' · Mikrofon aktiv' : ' · Ohne aktiven Ton') : '');
+      quality.textContent = d.dw + ' × ' + d.dh + ' Ausgabe · ' + (camState.stream && v?.videoWidth ? v.videoWidth + ' × ' + v.videoHeight + ' Kamera' + (Number.isFinite(fps) && fps > 0 ? ' · ' + Math.round(fps) + ' FPS Kamera' : '') : camState.fps + ' FPS Ziel') + (camState.mode === 'video' && camState.stream ? (hasAudio ? ' · Mikrofon aktiv' : ' · Ohne aktiven Ton') : '');
+    }
+    const profileInfo = byId('v2322CameraProfile');
+    if (profileInfo) {
+      const source = camState.stream?.getVideoTracks()[0]?.getSettings?.() || {};
+      const p = recordingProfile(camState.quality, camState.fps, source.frameRate);
+      profileInfo.textContent = (p.short === 1080 ? 'Full HD' : 'HD') + ' · ' + camState.aspect + ' · ' + p.target + ' FPS Ziel';
+      if (camState.mode === 'video' && source.frameRate > 0 && source.frameRate < p.target - 0.5) profileInfo.textContent += ' (Kamera: ' + Math.round(source.frameRate) + ' FPS)';
     }
     syncPrompt();
     card?.dispatchEvent(new Event('camera-state'));
@@ -492,6 +500,27 @@
     finally {if(generation===camState.generation){camState.hardwareBusy=false;syncCamUi();setTimeout(()=>{if(generation===camState.generation&&!camState.hardwareBusy)ring.hidden=true;},1300);}}
   }
 
+  function recordingProfile(quality, fps, actualFps) {
+    const target = fps === 24 ? 24 : 30;
+    const actual = Number(actualFps);
+    const rate = Number.isFinite(actual) && actual > 0 ? Math.min(target, actual) : target;
+    const short = quality === 'fhd' ? 1080 : 720;
+    return { target, rate, short, bitrate: Math.round((short === 1080 ? 6500000 : 3000000) * rate / 30) };
+  }
+
+  // Deadline-based cadence avoids losing every third source frame at 24 FPS.
+  function frameGate(rate) {
+    const interval = 1000 / rate;
+    let next = null;
+    return now => {
+      if (!Number.isFinite(now)) return false;
+      if (next === null || now >= next + interval * 2) { next = now + interval; return true; }
+      if (now + 0.5 < next) return false;
+      next += interval;
+      return true;
+    };
+  }
+
   function buildVideoConstraints() {
     const base = {};
     if (camState.deviceId) base.deviceId = { exact: camState.deviceId };
@@ -501,7 +530,8 @@
     const portrait = camState.mobileCamera && camState.aspect !== '16:9' && window.matchMedia?.('(orientation: portrait)').matches;
     base.width = { ideal: portrait ? short : long };
     base.height = { ideal: portrait ? long : short };
-    base.frameRate = { ideal: 30, max: 30 };
+    const target = recordingProfile(camState.quality, camState.fps).target;
+    base.frameRate = { ideal: target, max: target };
     return base;
   }
 
@@ -537,7 +567,8 @@
         return stream;
       } catch(err) {
         last=err;
-        if(err?.name==='SecurityError' || (err?.name==='NotAllowedError' && !a))break;
+        if(['SecurityError','NotAllowedError'].includes(err?.name) && !a)break;
+        if(err?.name==='SecurityError')break;
       }
     }
     throw last;
@@ -664,7 +695,7 @@
   }
 
   function getOutputDimensions(aspectMode) {
-    const short = camState.quality === 'fhd' ? 1080 : 720;
+    const short = recordingProfile(camState.quality, camState.fps).short;
     if (aspectMode === '4:5') return { dw: short, dh: Math.round(short * 1.25 / 2) * 2, ratio: 4 / 5 };
     if (aspectMode === '1:1') return { dw: short, dh: short, ratio: 1 };
     if (aspectMode === '16:9') return { dw: short * 16 / 9, dh: short, ratio: 16 / 9 };
@@ -880,10 +911,11 @@
     const vid = byId('v197CamVideo');
     const canvas = document.createElement('canvas');
     if (!vid?.videoWidth || typeof canvas.captureStream !== 'function') { notify('Formatgerechte Aufnahme hier nicht verfügbar. Bitte die Handy-Kamera verwenden.', true); return; }
+    const profile = recordingProfile(camState.quality, camState.fps, camState.stream.getVideoTracks()[0]?.getSettings?.().frameRate);
     let canvasStream;
     try {
       drawVideoToCanvas(vid, canvas);
-      canvasStream = canvas.captureStream(30);
+      canvasStream = canvas.captureStream(profile.rate);
       if (!canvasStream.getVideoTracks().length) throw new Error('Keine Videospur');
     } catch (e) {
       canvasStream?.getTracks().forEach(t=>t.stop());
@@ -901,17 +933,17 @@
       else notify('Videoaufnahme ohne Mikrofonspur.');
       recordStream = canvasStream;
       if (typeof vid.requestVideoFrameCallback==='function' && typeof vid.cancelVideoFrameCallback==='function') {
-        let lastDraw = -Infinity;
+        const gate = frameGate(profile.rate);
       const draw = (now) => {
         if(generation!==camState.generation)return;
-        if(vid.readyState>=2 && now-lastDraw>=1000/30-1){drawVideoToCanvas(vid,canvas);lastDraw=now;}
+        if(vid.readyState>=2 && gate(now))drawVideoToCanvas(vid,canvas);
         frameRequest=vid.requestVideoFrameCallback(draw);
       };
         frameRequest=vid.requestVideoFrameCallback(draw);
       } else drawTimer = setInterval(() => {
         if (generation !== camState.generation || !camState.stream || !vid || vid.readyState < 2) return;
         drawVideoToCanvas(vid, canvas);
-      }, 33);
+      }, 1000 / profile.rate);
     }
 
     const buffer = {chunks: [], bytes: 0};
@@ -934,7 +966,7 @@
       }
     };
     camState.recordingCleanup = cleanup;
-    try { rec = new MediaRecorder(recordStream, { ...(mimeType ? {mimeType} : {}), videoBitsPerSecond: camState.quality === 'fhd' ? 6500000 : 3000000, audioBitsPerSecond: 128000 }); }
+    try { rec = new MediaRecorder(recordStream, { ...(mimeType ? {mimeType} : {}), videoBitsPerSecond: profile.bitrate, audioBitsPerSecond: 128000 }); }
     catch (_) { try { rec = new MediaRecorder(recordStream); } catch (e) { cleanup(); notify('Aufnahme nicht verfügbar: ' + e.message, true); return; } }
     camState.recorder = rec;
     rec.ondataavailable = (ev) => {
@@ -1061,6 +1093,7 @@
       '<label>Kamera auswählen<select id="v197CamDevice"><option value="">Automatisch (Webcam bevorzugt)</option></select></label>' +
       '<label>Mikrofon (für Video)<select id="v197MicDevice"><option value="">Automatisch (echtes Mikrofon bevorzugt)</option><option value="none">🔇 Ohne Ton aufnehmen</option></select></label>' +
       '<label>Qualität<select id="v197CamQuality"><option value="hd">HD · 720p (flüssig)</option><option value="fhd">Full HD · 1080p (mehr Details)</option></select></label>' +
+      '<label>Bildrate (Video)<select id="v2322CameraFps"><option value="30">30 FPS · Standard</option><option value="24">24 FPS · Kino / weniger Daten</option></select></label>' +
       '<label>Start-Format<select id="v197CamAspect">' +
       '<option value="9:16" selected>9:16 Hochformat (Story/Reel/TikTok)</option>' +
       '<option value="4:5">4:5 Hochformat (Instagram/FB Feed)</option>' +
@@ -1068,7 +1101,7 @@
       '<option value="16:9">16:9 Querformat (YouTube)</option>' +
       '</select></label>' +
       '</div>' +
-      '</details><div class="v197-cam-actions">' +
+      '</details><p id="v2322CameraProfile" class="v2322-camera-profile" aria-live="polite"></p><div class="v197-cam-actions">' +
       '<button type="button" id="v197OpenPhotoCamBtn">📸 Foto-Kamera starten</button>' +
       '<button type="button" id="v197OpenVideoCamBtn">🎬 Video-Kamera starten</button>' +
       '<label class="v197-cam-auto-open"><input type="checkbox" id="v197CamAutoOpen" checked/> Nach Aufnahme direkt im Studio öffnen</label>' +
@@ -1212,6 +1245,7 @@
     applyStageAspect();
     refreshDevices();
     byId('v197CamQuality')?.addEventListener('change', e => { camState.quality = e.target.value; if (camState.stream) openCamera(camState.mode); else syncCamUi(); });
+    byId('v2322CameraFps')?.addEventListener('change', e => { camState.fps = Number(e.target.value) === 24 ? 24 : 30; if (camState.stream && camState.mode === 'video') openCamera(camState.mode); else syncCamUi(); });
     byId('v197CamVideo')?.addEventListener('loadedmetadata', syncCamUi);
     byId('v197CamVideo')?.addEventListener('resize', syncCamUi);
     window.addEventListener('resize', () => scheduleCameraLayout(true), {passive:true});
