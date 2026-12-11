@@ -75,3 +75,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ### V23.17 – Hintergrundprüfung
 - Lokale Prüfung geplanter Aufträge mit kundengebundenen Medien- und Kontoabfragen. Keine Provider-Aufrufe, keine automatische Veröffentlichung oder Änderung der Zustimmung. Vollständigen Durchlauf und Warnzahl in Betreiberdiagnose prüfen; Live-Tests und dauerhafte Benachrichtigungen noch offen.
+
+### V23.18 – Planungswarnungen
+- Hinweise kontogebunden, ohne Tokens oder Provider-Rohfehler. Keine automatische Wiederveröffentlichung. Vor Review im Browser mit zwei Konten, PostgreSQL und Neustart prüfen.

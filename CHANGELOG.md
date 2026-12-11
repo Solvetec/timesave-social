@@ -1,3 +1,6 @@
+## V23.18 – Benachrichtigungszentrum
+- Dauerhafte, kontogebundene Planungswarnungen direkt am Auftrag, automatisch durch Hintergrundprüfung aktualisiert. Aktuelle Aufträge mit Prüfbedarf erscheinen ebenfalls. Kompaktes aufklappbares Menü mit Aktualisierung und Link zur Planung. Zwei additive Datenbankspalten, keine Änderung der Veröffentlichungslogik. Keine Push- oder E-Mail-Benachrichtigungen.
+
 ## V23.17 – Automatische Planungsprüfung
 - Separater Hintergrunddienst prüft alle geplanten Aufträge in Gruppen von 100 pro Minute, auch bei pausierter Veröffentlichung. Nur lokale Prüfungen, keine Änderungen an Aufträgen. Betreiberübersicht zeigt aggregiertes Ergebnis des letzten vollständigen Durchlaufs seit Prozessstart. Keine dauerhafte Warnhistorie oder Push-Nachrichten.
 

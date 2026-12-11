@@ -1,4 +1,4 @@
-"""Bounded, read-only background scan of scheduled jobs."""
+"""Bounded background diagnostic scan of scheduled jobs."""
 from threading import Lock
 from app.planning_checks import planning_warnings
 import json
@@ -49,7 +49,14 @@ class PlanningMonitor:
                 prefix_check()
             except RuntimeError:
                 prefix_ok = False
-        warned = sum(bool(planning_warnings(j,m,a,file_ready,parse_date,prefix_ok)) for j,m,a in prepared)
+        from app.planning_notifications import store_warnings
+        results = [(j, planning_warnings(j,m,a,file_ready,parse_date,prefix_ok)) for j,m,a in prepared]
+        if results:
+            checked_at = now()
+            with dbconn() as db:
+                for job, warnings in results:
+                    store_warnings(db, job, warnings, checked_at)
+        warned = sum(bool(warnings) for _,warnings in results)
         self.checked += len(jobs)
         self.warned += warned
         if len(jobs) < batch_size:

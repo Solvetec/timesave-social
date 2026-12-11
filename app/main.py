@@ -595,6 +595,8 @@ def init_db():
                     'storykit_done', 'meta_sessions', 'meta_detached', 'drafts'):
             add_column(db, tbl, 'owner_id', "TEXT NOT NULL DEFAULT 'owner'")
         db.execute('CREATE INDEX IF NOT EXISTS idx_media_owner ON media(owner_id, created_at)')
+        add_column(db, 'jobs', 'preflight_warnings', 'TEXT')
+        add_column(db, 'jobs', 'preflight_checked_at', 'TEXT')
         db.execute('CREATE INDEX IF NOT EXISTS idx_jobs_owner_due ON jobs(owner_id, due_at)')
         # Match tenant-scoped calendar and connection-list ordering.
         db.execute('CREATE INDEX IF NOT EXISTS idx_jobs_owner_due_position ON jobs(owner_id, due_at, position)')
@@ -3140,7 +3142,7 @@ async def _planning_background_cycle():
         return
     _scheduler_observe('planning_preflight', 'running')
     try:
-        # One bounded batch per tick. No provider requests or job writes.
+        # One bounded batch per tick. No provider requests or publication state changes.
         await asyncio.to_thread(_planning_monitor.scan, dbconn, _planning_file_ready,
                                 _parse_utc, _tiktok_video_media_prefix, now)
     except asyncio.CancelledError:
@@ -3398,7 +3400,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.17',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.18',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -6429,7 +6431,7 @@ def edit_job(ident:str, req:JobEdit, user: dict = Depends(require_core)):
         prev_due=_parse_utc(previous['due_at'])
         if previous['series_id'] and prev_due and abs((due-prev_due).total_seconds())>1:
             raise HTTPException(409,'Für eine Vierer-Reihe bleibt der Termin gesperrt, damit die Kartenreihenfolge erhalten bleibt. Bild und Text kannst du bearbeiten.')
-        changed=db.execute("UPDATE jobs SET media_id=?,caption=?,due_at=?,format=?,retry_at=NULL,retry_attempts=0 WHERE id=? AND owner_id=? AND status='scheduled'",
+        changed=db.execute("UPDATE jobs SET media_id=?,caption=?,due_at=?,format=?,retry_at=NULL,retry_attempts=0,preflight_warnings=NULL,preflight_checked_at=NULL WHERE id=? AND owner_id=? AND status='scheduled'",
                    (req.media_id,req.caption,due.isoformat(),req.format,ident,owner_id))
         if not changed.rowcount:
             raise HTTPException(409,'Veröffentlichung wurde inzwischen gestartet oder storniert.')
@@ -6447,6 +6449,12 @@ def _first_series_candidate(candidates, due_at):
             hi = mid
     return candidates[lo] if lo < len(candidates) else None
 
+
+@app.get('/api/planning/notifications')
+def planning_notifications(user: dict = Depends(current_user)):
+    from app.planning_notifications import list_notices
+    with dbconn() as db:
+        return list_notices(db, user['id'])
 
 @app.get('/api/jobs')
 def list_jobs(user: dict = Depends(current_user)):
@@ -6506,7 +6514,7 @@ def cancel_job(ident:str, user: dict = Depends(current_user)):
 @app.post('/api/jobs/{ident}/retry')
 def retry_job(ident:str, user: dict = Depends(require_core)):
     with dbconn() as db:
-        r=db.execute("UPDATE jobs SET status='scheduled',due_at=?,retry_at=NULL,retry_attempts=0,result=NULL,publish_id='',last_poll_at=NULL,published_at=NULL WHERE id=? AND owner_id=? AND status='needs_review' AND platform<>'linkedin'",
+        r=db.execute("UPDATE jobs SET status='scheduled',due_at=?,retry_at=NULL,retry_attempts=0,preflight_warnings=NULL,preflight_checked_at=NULL,result=NULL,publish_id='',last_poll_at=NULL,published_at=NULL WHERE id=? AND owner_id=? AND status='needs_review' AND platform<>'linkedin'",
                      (now(),ident,user['id']))
     if not r.rowcount:raise HTTPException(409,'Nur zu prüfende Veröffentlichungen erneut senden')
     _wake_publication_scheduler()
@@ -6699,11 +6707,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.17'
+        subtitle = 'BY SOLVETEC · V23.18'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.17',
+        'version': '23.18',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7510,11 +7518,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.17">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.18">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.17" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.18" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 
