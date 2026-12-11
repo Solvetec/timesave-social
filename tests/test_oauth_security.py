@@ -132,3 +132,24 @@ class OAuthSecurityTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ValidationPrivacyTests(unittest.TestCase):
+    def test_invalid_login_does_not_echo_password_or_email(self):
+        from fastapi.testclient import TestClient
+        client = TestClient(m.app)
+        marker = 'private-password-marker-' * 30
+        response = client.post('/api/auth/login', json={'email': {'private-email-marker': 'secret'}, 'password': marker})
+        self.assertEqual(response.status_code, 422)
+        self.assertNotIn('private-password-marker', response.text)
+        self.assertNotIn('private-email-marker', response.text)
+        self.assertEqual(response.headers['cache-control'], 'no-store')
+        self.assertTrue(response.json()['detail'])
+        for item in response.json()['detail']:
+            self.assertEqual(set(item), {'type', 'msg'})
+
+    def test_missing_field_does_not_echo_body(self):
+        from fastapi.testclient import TestClient
+        response = TestClient(m.app).post('/api/auth/login', json={'password':'private-body-marker'})
+        self.assertEqual(response.status_code, 422)
+        self.assertNotIn('private-body-marker', response.text)

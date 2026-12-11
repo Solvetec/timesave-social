@@ -1,3 +1,8 @@
+## V23.48 – Private validation errors
+
+- Return bounded validation codes without echoing submitted passwords, tokens, arbitrary field names or request bodies. Preserve HTTP 422 and no-store.
+- Add HTTP regression tests. No billing, scheduling or database changes.
+
 ## V23.47 – Independent recurring publishing lanes
 
 - Instagram, TikTok and other providers scan independently with separate wake events and backoff; shared two-dispatch limit retained. No changes to persisted jobs or provider consent.

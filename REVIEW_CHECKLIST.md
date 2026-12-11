@@ -191,3 +191,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ## V23.47 – Scheduler
 - Verify new due jobs on TikTok while an Instagram request is still in progress (and vice versa); verify shared concurrency limit, no duplicate posts and preserved consent. Test on persistent single-instance deployment; multi-instance rolling recovery remains unverified.
+
+## V23.48 – Validation privacy
+- Verify malformed login and API requests return HTTP 422 without exposing submitted data. Check user-facing validation messages in both languages; external cloud links and revocation remain open.
