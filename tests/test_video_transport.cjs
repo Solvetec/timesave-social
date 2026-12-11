@@ -15,3 +15,6 @@ test('pending target survives old timeupdate while seeking',()=>{const f=fixture
 test('seeked synchronizes actual browser position',()=>{const f=fixture();f.vid.currentTime=42;f.vid.handlers.seeked();assert.equal(f.$('v177Scrubber').value,'42');});
 test('error clears pending seek, duration and slider',()=>{const f=fixture();f.vid.seeking=true;f.run('v177SeekTo(80)');f.vid.handlers.error();assert.equal(f.run('v177PendingSeek'),null);assert.equal(f.$('v177Scrubber').disabled,true);assert.equal(f.$('v177Scrubber').value,'0');assert.equal(f.run('v177State.duration'),0);});
 test('metadata restores usable slider',()=>{const f=fixture();f.vid.handlers.error();f.vid.currentTime=3;f.vid.handlers.loadedmetadata();assert.equal(f.$('v177Scrubber').disabled,false);assert.equal(f.$('v177Scrubber').value,'3');});
+
+test("interrupted scrub commits latest target",()=>{const f=fixture();f.run("v177SliderTarget=67; v177FinishScrub()");assert.equal(f.vid.currentTime,67);});
+test("invalid source cannot enqueue slider input",()=>{const f=fixture();f.$("v9VideoSource").value="other";f.$("v177Scrubber").handlers.input();assert.equal(f.run("v177SliderTarget"),null);});

@@ -1,4 +1,4 @@
-# TimeSave Social V23.08 – Freigabe-Checkliste
+# TimeSave Social V23.52 – Freigabe-Checkliste
 
 Stand: 2026-12-11. Keine Freigabe garantiert. Vor Einreichung auf realem Deployment prüfen.
 
@@ -204,3 +204,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ## V23.51 – Media selection
 - Verify media picker closes on logout and account switch, including an outstanding native file selection. Test multilingual filename search and English empty states on desktop and mobile. No changes to provider consent or publishing permissions.
+
+## V23.52
+- Test camera device changes and interrupted video scrubbing on real mobile and desktop browsers; verify consent and final preview remain correct.

@@ -447,10 +447,14 @@
       };check();
     });
   }
+  let deviceRefreshId = 0;
   async function refreshDevices() {
+    const requestId = ++deviceRefreshId, generation = camState.generation;
+    const current = () => requestId === deviceRefreshId && generation === camState.generation;
     if (!navigator.mediaDevices || typeof navigator.mediaDevices.enumerateDevices !== 'function') return;
     try {
       const devices = await navigator.mediaDevices.enumerateDevices();
+      if (!current()) return;
       const videos = camState.mobileCamera ? devices.filter(d=>d.kind==='videoinput') : preferredCameras(devices,rememberedCamera());
       const info = byId('v2155DeviceInfo');
       if(info) info.textContent = videos.some(d=>d.label) ? videos.length + ' Kamera(s) erkannt' : 'Kameranamen werden nach Freigabe sichtbar. Bitte Kamera starten.';
@@ -481,7 +485,7 @@
         if (prevA && prevA !== 'none' && !audios.some(d=>d.deviceId===prevA)) { const option=document.createElement('option');option.value=prevA;option.textContent='Gewähltes Mikrofon nicht verfügbar';micSel.append(option); }
         micSel.value=prevA;
       }
-    } catch (_) { const info=byId('v2155DeviceInfo'); if(info)info.textContent='Geräteliste nicht verfügbar. Bitte Kamera starten.'; }
+    } catch (_) { if (!current()) return; const info=byId('v2155DeviceInfo'); if(info)info.textContent='Geräteliste nicht verfügbar. Bitte Kamera starten.'; }
   }
 
   function currentFilterCss() {

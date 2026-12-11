@@ -481,8 +481,14 @@ $('v177Back5')?.addEventListener('click', () => v177SeekBy(-5));
 $('v177Next5')?.addEventListener('click', () => v177SeekBy(5));
 $('v177Scrubber')?.addEventListener('pointerdown',()=>{v177Scrubbing=true;});
 window.addEventListener('pointerup',()=>{v177Scrubbing=false;});
-window.addEventListener('pointercancel',()=>{v177CancelSeek();});
-window.addEventListener('blur',v177CancelSeek);
+function v177FinishScrub() {
+  const target = v177SliderTarget ?? v177PendingSeek?.position;
+  v177CancelSeek();
+  if (target != null && v177CanSeek()) v177SeekTo(target);
+  else if (v177CanSeek()) v177ShowPosition(v177Vid.currentTime);
+}
+window.addEventListener('pointercancel',v177FinishScrub);
+window.addEventListener('blur',v177FinishScrub);
 function v177ResetTransport() {
   v177CancelPlaybackPaint(); v177CancelSeek(); v177State.duration = 0;
   const slider = $('v177Scrubber'), total = $('v177ClockTotal'), play = $('v177PlayPause');
@@ -493,7 +499,9 @@ function v177ResetTransport() {
 }
 for (const event of ['emptied','error']) v177Vid?.addEventListener(event,v177ResetTransport);
 $('v177Scrubber')?.addEventListener('input', () => {
+  if (!v177CanSeek()) return;
   const target = Number($('v177Scrubber').value);
+  if (!Number.isFinite(target)) return;
   v177SliderTarget = target;
   v177ShowPosition(target);
   const source = v177Vid?.currentSrc, id = v9LoadedSource, session = auth;

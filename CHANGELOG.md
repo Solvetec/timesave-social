@@ -1,3 +1,8 @@
+## V23.52 – Camera device refresh and video transport
+
+- Ignore stale device enumeration results after camera generation changes or newer refresh requests. Commit pending scrub target on pointer cancellation or window blur; ignore slider events without a valid source.
+- Add transport regression tests. Real camera and browser tests remain pending. No publishing or billing changes.
+
 ## V23.51 – Media library search and picker privacy
 
 - Debounce library search, match multiple terms and normalized Unicode filenames without changing stored names. Translate publishing media selection empty states and preview labels.
