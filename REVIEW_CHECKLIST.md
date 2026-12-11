@@ -137,3 +137,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ## V23.34 – Codezusammenführung
 - Browser-Smoke-Test nach Deployment: Anmeldung, Navigation, Medienauswahl, Kontoverbindungen, Planung, Sprachwechsel und Freigabedialoge prüfen. Alte Modulpfade im Repository entfernen; neue Skripteinbindungen nutzen. Keine vollständige Plattformfreigabe oder gemessene Performanceverbesserung behaupten.
+
+## V23.35 – Versandgruppen
+- Gleichzeitig geplante Instagram- und TikTok-Beiträge auf echter Infrastruktur testen; RAM, API-Limits, Reihenfolge und Neustart kontrollieren. Unklaren Versand nicht automatisch wiederholen. Keine Garantie für Monatsplanung ohne persistenten Speicher und laufenden Server.

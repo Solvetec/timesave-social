@@ -2845,17 +2845,36 @@ async def process_due():
     if CLOUD_MODE and (MIGRATION_ACTIVE or not cloud_publishing_enabled()):
         return
     async with _PROCESS_DUE_LOCK:
-        await _process_due_unlocked()
+        # Isolate slow Instagram and TikTok uploads from each other and other
+        # providers, while limiting resource use to two simultaneous dispatches.
+        slots = asyncio.Semaphore(2)
+        tasks = [asyncio.create_task(_process_due_unlocked(group, slots))
+                 for group in ('instagram', 'tiktok', 'other')]
+        try:
+            outcomes = await asyncio.gather(*tasks, return_exceptions=True)
+            for outcome in outcomes:
+                if isinstance(outcome, BaseException):
+                    raise outcome
+        finally:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
 
 
-def _due_job_ids(cutoff):
+def _due_job_ids(cutoff, group=None):
     """Scan due jobs in bounded pages, including past blocked story entries."""
     cursor = None
     while True:
         params = (cutoff, cutoff)
         after = ''
+        if group == 'other':
+            after += " AND platform NOT IN ('instagram','tiktok')"
+        elif group is not None:
+            after += ' AND platform=?'
+            params += (group,)
         if cursor is not None:
-            after = ' AND (due_at,position,id) > (?,?,?)'
+            after += ' AND (due_at,position,id) > (?,?,?)'
             params += cursor
         with dbconn() as db:
             rows = list(db.execute(
@@ -2900,79 +2919,88 @@ def _recover_interrupted_jobs(db):
                ('Neustart während der Veröffentlichung; Zielplattform vor erneutem Versuch prüfen',))
 
 
-async def _process_due_unlocked():
+async def _process_due_unlocked(group=None, slots=None):
     if CLOUD_MODE and (MIGRATION_ACTIVE or not cloud_publishing_enabled()):
         return
     # Blocked story parts must not consume the per-pass sending budget.
     # Claim only immediately before dispatch and preserve sequence ordering.
     processed = 0
-    for ident in _due_job_ids(now()):
+    for ident in _due_job_ids(now(), group):
         if processed >= 100 or (CLOUD_MODE and (MIGRATION_ACTIVE or not cloud_publishing_enabled())):
             break
-        with dbconn() as db:
-            jobrow=db.execute('SELECT * FROM jobs WHERE id=?',(ident,)).fetchone()
-            if not jobrow or jobrow['status']!='scheduled':
-                continue
-            previous=previous_story_status(db, jobrow)
-            if previous and previous['status'] not in ('published','published_manual'):
-                continue
-            claim=uuid.uuid4().hex
-            claimed=_claim_due_job(db, jobrow, now(), claim)
-            if not claimed.rowcount:
-                continue
-            jobrow=db.execute('SELECT * FROM jobs WHERE id=?',(ident,)).fetchone()
-        processed += 1
-        job=dict(jobrow)
-        pid=''
-        dispatched=False
-        next_retry_at=None
-        attempts=int(job.get('retry_attempts') or 0)
+        if slots is not None:
+            await slots.acquire()
         try:
-            _publish_progress(ident,3,'Veröffentlichung wird vorbereitet …')
-            try:
-                media=media_row(job['media_id'], job.get('owner_id') or 'owner')
-                with dbconn() as db:
-                    if not _begin_dispatch(db, ident, claim):
-                        continue
-                dispatched=True
-                result=await dispatch(job,media)
-                status='awaiting_confirmation' if isinstance(result,dict) and result.get('status')=='awaiting_confirmation' else 'published'
-                pid=result.get('publish_id','') if isinstance(result,dict) else ''
-                if isinstance(result,dict): result=result.get('message','')
-            except asyncio.CancelledError:
-                with dbconn() as db:
-                    db.execute("UPDATE jobs SET status='needs_review',result=? WHERE id=? AND status='processing' AND dispatch_claim IS ?",
-                               ('Veröffentlichung unterbrochen; Zielplattform vor erneutem Versuch prüfen.', ident, 'sent:'+claim if dispatched else claim))
-                raise
-            except SafePublicationRetry as exc:
-                next_retry_at = retry_time(attempts) if job['platform'] in ('instagram','tiktok') else None
-                if next_retry_at:
-                    attempts += 1
-                    status='scheduled'
-                    result=f'{exc} Automatischer Versuch {attempts}/5.'
-                else:
-                    status='needs_review'
-                    result='Sichere Wiederholungen ausgeschöpft. '+str(exc)
-            except TelegramRetryLater as exc:
-                attempts += 1
-                if job['platform'] in ('telegram','telegram_story') and attempts <= 3:
-                    status='scheduled'
-                    delay=min(300, exc.delay * (2 ** (attempts-1)))
-                    next_retry_at=(datetime.now(timezone.utc)+timedelta(seconds=delay)).isoformat()
-                    result=f'{str(exc)} Automatischer Versuch {attempts}/3 in etwa {delay} Sekunden.'
-                else:
-                    status='needs_review'
-                    result='Telegram: Nach 3 sicheren Wiederholungen weiterhin nicht erreichbar. Bitte Verbindung prüfen.'
-            except Exception as exc:
-                msg=instagram_safe_detail(exc)
-                status='manual' if msg.startswith('MANUAL:') else 'needs_review'
-                result=msg[:650]
+            if CLOUD_MODE and (MIGRATION_ACTIVE or not cloud_publishing_enabled()):
+                break
             with dbconn() as db:
-                db.execute("UPDATE jobs SET status=?,result=?,published_at=?,publish_id=?,retry_at=?,retry_attempts=?,dispatch_claim=NULL WHERE id=? AND status='processing' AND dispatch_claim IS ?",
-                           (status,result,now() if status=='published' else None,pid,next_retry_at,attempts,ident,'sent:'+claim if dispatched else claim))
+                jobrow=db.execute('SELECT * FROM jobs WHERE id=?',(ident,)).fetchone()
+                if not jobrow or jobrow['status']!='scheduled' or (group == 'other' and jobrow['platform'] in ('instagram','tiktok')) or (group not in (None,'other') and jobrow['platform'] != group):
+                    continue
+                previous=previous_story_status(db, jobrow)
+                if previous and previous['status'] not in ('published','published_manual'):
+                    continue
+                claim=uuid.uuid4().hex
+                claimed=_claim_due_job(db, jobrow, now(), claim)
+                if not claimed.rowcount:
+                    continue
+                jobrow=db.execute('SELECT * FROM jobs WHERE id=?',(ident,)).fetchone()
+            processed += 1
+            job=dict(jobrow)
+            pid=''
+            dispatched=False
+            next_retry_at=None
+            attempts=int(job.get('retry_attempts') or 0)
+            try:
+                _publish_progress(ident,3,'Veröffentlichung wird vorbereitet …')
+                try:
+                    media=media_row(job['media_id'], job.get('owner_id') or 'owner')
+                    with dbconn() as db:
+                        if not _begin_dispatch(db, ident, claim):
+                            continue
+                    dispatched=True
+                    result=await dispatch(job,media)
+                    status='awaiting_confirmation' if isinstance(result,dict) and result.get('status')=='awaiting_confirmation' else 'published'
+                    pid=result.get('publish_id','') if isinstance(result,dict) else ''
+                    if isinstance(result,dict): result=result.get('message','')
+                except asyncio.CancelledError:
+                    with dbconn() as db:
+                        db.execute("UPDATE jobs SET status=?,result=?,dispatch_claim=NULL WHERE id=? AND status='processing' AND dispatch_claim IS ?",
+                                   ('needs_review' if dispatched else 'scheduled', 'Veröffentlichung unterbrochen; Zielplattform vor erneutem Versuch prüfen.' if dispatched else 'Vor Versand unterbrochen; automatisch wieder eingeplant.', ident, 'sent:'+claim if dispatched else claim))
+                    raise
+                except SafePublicationRetry as exc:
+                    next_retry_at = retry_time(attempts) if job['platform'] in ('instagram','tiktok') else None
+                    if next_retry_at:
+                        attempts += 1
+                        status='scheduled'
+                        result=f'{exc} Automatischer Versuch {attempts}/5.'
+                    else:
+                        status='needs_review'
+                        result='Sichere Wiederholungen ausgeschöpft. '+str(exc)
+                except TelegramRetryLater as exc:
+                    attempts += 1
+                    if job['platform'] in ('telegram','telegram_story') and attempts <= 3:
+                        status='scheduled'
+                        delay=min(300, exc.delay * (2 ** (attempts-1)))
+                        next_retry_at=(datetime.now(timezone.utc)+timedelta(seconds=delay)).isoformat()
+                        result=f'{str(exc)} Automatischer Versuch {attempts}/3 in etwa {delay} Sekunden.'
+                    else:
+                        status='needs_review'
+                        result='Telegram: Nach 3 sicheren Wiederholungen weiterhin nicht erreichbar. Bitte Verbindung prüfen.'
+                except Exception as exc:
+                    msg=instagram_safe_detail(exc)
+                    status='manual' if msg.startswith('MANUAL:') else 'needs_review'
+                    result=msg[:650]
+                with dbconn() as db:
+                    db.execute("UPDATE jobs SET status=?,result=?,published_at=?,publish_id=?,retry_at=?,retry_attempts=?,dispatch_claim=NULL WHERE id=? AND status='processing' AND dispatch_claim IS ?",
+                               (status,result,now() if status=='published' else None,pid,next_retry_at,attempts,ident,'sent:'+claim if dispatched else claim))
+            finally:
+                with _PUBLISH_PROGRESS_LOCK:
+                    _PUBLISH_PROGRESS.pop(ident,None)
+
         finally:
-            with _PUBLISH_PROGRESS_LOCK:
-                _PUBLISH_PROGRESS.pop(ident,None)
+            if slots is not None:
+                slots.release()
 
 
 # Process-local observations only; never persist credentials or exception messages.
@@ -3428,7 +3456,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.34',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.35',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -6750,11 +6778,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.34'
+        subtitle = 'BY SOLVETEC · V23.35'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.34',
+        'version': '23.35',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7625,11 +7653,11 @@ def _legal_shell(title: str, body_html: str, lang: str = "de") -> HTMLResponse:
     links = ' · '.join(f'<a href="{path}{suffix}">{label}</a>' for path, label in zip(paths, labels[1:]))
     return HTMLResponse(
         f'''<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.34">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.35">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.34" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.35" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
     )
 
 

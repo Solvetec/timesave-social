@@ -1,3 +1,7 @@
+## V23.35 – Veröffentlichungswarteschlangen
+
+- Instagram, TikTok und übrige Plattformen in getrennte Versandgruppen aufgeteilt; maximal zwei gleichzeitige Aufträge im Scheduler, Reihenfolge innerhalb der Gruppe bleibt erhalten. Abbruch vor Versand kann erneut eingeplant werden; unklarer Versand bleibt prüfpflichtig. 49 Python- und 23 JavaScript-Tests bestanden, einschließlich simulierter blockierter Instagram-Veröffentlichung. Keine Schema- oder Tarifänderung. Live- und RAM-Tests offen.
+
 ## V23.34 – Codezusammenführung
 
 - 19 direkt aufeinanderfolgende JavaScript-Module in fünf thematische Dateien zusammengeführt; ursprüngliche Reihenfolge und Quelltexte erhalten. 32 auf 18 externe Skripteinbindungen, 98 auf 84 Deployment-Dateien. Keine Änderung der Tarif-, Veröffentlichungs- oder OAuth-Logik. 48 Python- und 23 JavaScript-Tests bestanden. Browserstart durch Testumgebung blockiert; vor produktivem Einsatz praktisch prüfen.
