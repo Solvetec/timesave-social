@@ -1176,12 +1176,12 @@ loadConfig = async function() {
 async function v18ChangePassword() {
   const cur = $('v18CurPass')?.value || '';
   const nxt = $('v18NewPass')?.value || '';
-  if (!cur || nxt.length < 8) { toast('Bitte aktuelles Passwort und ein neues Passwort (mind. 8 Zeichen) eingeben.', true); return; }
+  if (!cur || nxt.length < 8) { toast((window.tsLanguage?.media("Bitte aktuelles Passwort und ein neues Passwort (mind. 8 Zeichen) eingeben.")||"Bitte aktuelles Passwort und ein neues Passwort (mind. 8 Zeichen) eingeben."), true); return; }
   try {
     const res = await json('/api/auth/password', { current_password: cur, new_password: nxt });
     if ($('v18CurPass')) $('v18CurPass').value = '';
     if ($('v18NewPass')) $('v18NewPass').value = '';
-    toast(res.message || 'Passwort geändert.');
+    toast(res.message || (window.tsLanguage?.media("Passwort geändert.")||"Passwort geändert."));
   } catch (e) {
     toast(e.message, true);
   }
@@ -1491,25 +1491,25 @@ async function v2206Verify(action) {
     const base='/api/auth/email-verification';
     const data=action==='status' ? await api(base) : await json(base+'/'+action,action==='confirm'?{code:$('v2206VerifyCode').value.trim()}:{});
     if (auth !== session) return;
-    if (data.verified || data.status==='verified') { out.textContent='E-Mail-Adresse bestätigt ✓'; $('v2206VerifyCode').value=''; }
-    else if(action==='status') out.textContent=data.sending_enabled?'E-Mail-Adresse noch nicht bestätigt.':'E-Mail-Adresse noch nicht bestätigt – Versand nicht verfügbar.';
-    else out.textContent=data.status==='accepted'?'Code vom Versanddienst angenommen. Bitte Postfach prüfen.':'Versand nicht bestätigt. Bitte später erneut versuchen.';
+    if (data.verified || data.status==='verified') { out.textContent=(window.tsLanguage?.media("E-Mail-Adresse bestätigt ✓")||"E-Mail-Adresse bestätigt ✓"); $('v2206VerifyCode').value=''; }
+    else if(action==='status') out.textContent=data.sending_enabled?(window.tsLanguage?.media("E-Mail-Adresse noch nicht bestätigt.")||"E-Mail-Adresse noch nicht bestätigt."):(window.tsLanguage?.media("E-Mail-Adresse noch nicht bestätigt – Versand nicht verfügbar.")||"E-Mail-Adresse noch nicht bestätigt – Versand nicht verfügbar.");
+    else out.textContent=data.status==='accepted'?(window.tsLanguage?.media("Code vom Versanddienst angenommen. Bitte Postfach prüfen.")||"Code vom Versanddienst angenommen. Bitte Postfach prüfen."):(window.tsLanguage?.media("Versand nicht bestätigt. Bitte später erneut versuchen.")||"Versand nicht bestätigt. Bitte später erneut versuchen.");
   } catch(e) { if(auth===session) out.textContent='Anfrage fehlgeschlagen: '+(e.message||'Bitte später erneut versuchen.'); }
   finally { v2206Busy=false; box.querySelectorAll('button').forEach(b=>b.disabled=false); }
 }
 async function v2206History() {
   const out=$('v2206History');
-  out.textContent='Lade Versandverlauf …';
+  out.textContent=(window.tsLanguage?.media("Lade Versandverlauf …")||"Lade Versandverlauf …");
   const session=auth;
   try {
     const data=await api('/api/admin/mail/history');
     if(auth!==session) return;
     out.replaceChildren();
-    const labels={accepted:'Angenommen',failed:'Fehlgeschlagen',disabled:'Deaktiviert',invalid:'Ungültig'};
-    const events={welcome:'Willkommen',password_changed:'Passwortänderung',recovery:'Wiederherstellung',verify:'E-Mail-Bestätigung',test:'Test'};
-    for(const item of data.items) { const row=document.createElement('p'); row.textContent=new Date(item.created_at).toLocaleString('de-DE')+' · '+(events[item.event]||item.event)+' · '+(labels[item.status]||item.status); out.append(row); }
-    if(!data.items.length) out.textContent='Noch keine Versandversuche gespeichert.';
-  } catch { if(auth===session) out.textContent='Versandverlauf nicht verfügbar.'; }
+    const labels={accepted:(window.tsLanguage?.media("Angenommen")||"Angenommen"),failed:(window.tsLanguage?.media("Fehlgeschlagen")||"Fehlgeschlagen"),disabled:(window.tsLanguage?.media("Deaktiviert")||"Deaktiviert"),invalid:(window.tsLanguage?.media("Ungültig")||"Ungültig")};
+    const events={welcome:(window.tsLanguage?.media("Willkommen")||"Willkommen"),password_changed:(window.tsLanguage?.media("Passwortänderung")||"Passwortänderung"),recovery:(window.tsLanguage?.media("Wiederherstellung")||"Wiederherstellung"),verify:(window.tsLanguage?.media("E-Mail-Bestätigung")||"E-Mail-Bestätigung"),test:'Test'};
+    for(const item of data.items) { const row=document.createElement('p'); row.textContent=new Date(item.created_at).toLocaleString(window.tsLanguage?.get()==='en'?'en-GB':'de-DE')+' · '+(events[item.event]||item.event)+' · '+(labels[item.status]||item.status); out.append(row); }
+    if(!data.items.length) out.textContent=(window.tsLanguage?.media("Noch keine Versandversuche gespeichert.")||"Noch keine Versandversuche gespeichert.");
+  } catch { if(auth===session) out.textContent=(window.tsLanguage?.media("Versandverlauf nicht verfügbar.")||"Versandverlauf nicht verfügbar."); }
 }
 
 async function v2219LoadDeletion(uid) {
@@ -1522,7 +1522,7 @@ async function v2219LoadDeletion(uid) {
   }
 }
 function v2219ShowDeletion(data) {
-  $('v2219DeletionStatus').textContent = data.requested_at ? 'Löschanfrage eingegangen: ' + new Date(data.requested_at).toLocaleString('de-DE') : 'Keine offene Löschanfrage.';
+  $('v2219DeletionStatus').textContent = data.requested_at ? (window.tsLanguage?.get()==='en'?'Deletion request received: ':'Löschanfrage eingegangen: ') + new Date(data.requested_at).toLocaleString(window.tsLanguage?.get()==='en'?'en-GB':'de-DE') : (window.tsLanguage?.media("Keine offene Löschanfrage.")||"Keine offene Löschanfrage.");
   $('v2219DeletionForm').hidden = !!data.requested_at;
   $('v2229CancelDeletionForm').hidden = !data.requested_at || !!data.prepared_at;
 }
@@ -1553,7 +1553,7 @@ async function v2229CancelDeletion(event) {
   button.disabled = true;
   try {
     const data = await json('/api/auth/deletion-cancel', {password: $('v2229CancelPassword').value});
-    if (auth === session && v18CurrentUser?.id === uid) { v2219ShowDeletion(data); toast('Löschanfrage zurückgezogen.'); }
+    if (auth === session && v18CurrentUser?.id === uid) { v2219ShowDeletion(data); toast((window.tsLanguage?.media("Löschanfrage zurückgezogen.")||"Löschanfrage zurückgezogen.")); }
   } catch(e) { if (auth === session && v18CurrentUser?.id === uid) toast(e.message,true); }
   finally { $('v2229CancelPassword').value = ''; button.disabled = false; }
 }

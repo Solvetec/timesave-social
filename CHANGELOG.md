@@ -1,3 +1,7 @@
+## V23.37 – Einstellungen und Systemmeldungen
+
+- English settings labels, profile verification, deletion status and mail history. Existing deletion confirmation remains LÖSCHEN. Partial localization; dynamic admin cards still pending.
+
 ## V23.36 – Entwürfe und Benachrichtigungen
 
 - Englische dynamische Entwurfsaktionen, Datumsanzeigen und bekannte Planungswarnungen ergänzt. Keine Änderung der gespeicherten Warnungen, API-Werte oder Tariflogik. Weitere Systemtexte und Live-Browsertests offen.

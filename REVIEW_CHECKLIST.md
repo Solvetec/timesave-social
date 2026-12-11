@@ -143,3 +143,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ## V23.36 – Drafts and notices
 - Verify English draft actions and planning warnings in both languages; preserve user-authored titles and captions. Unknown server messages remain unchanged. Full English coverage and live browser tests remain open.
+
+## V23.37 – Settings localization
+- Check English profile, email verification, deletion confirmation and configuration labels in a real browser. Dynamic admin cards and remaining provider errors still require review.
