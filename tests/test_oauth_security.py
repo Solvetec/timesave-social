@@ -58,6 +58,45 @@ class OAuthSecurityTests(unittest.TestCase):
         self.assertGreater(sum(d>0.5 for d in differences),20)
         self.assertEqual(hashlib.sha256(source.read_bytes()).digest(),original)
 
+    @unittest.skipUnless(m.shutil.which('ffmpeg') and m.shutil.which('ffprobe'), 'FFmpeg required')
+    def test_studio_slow_motion_with_audio(self):
+        import asyncio, subprocess, hashlib
+        from unittest.mock import patch
+        source_id = m.uuid.uuid4().hex
+        source = m.MEDIA / (source_id + '.mp4')
+        subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','testsrc2=size=320x180:rate=25',
+                        '-f','lavfi','-i','sine=frequency=440:sample_rate=48000',
+                        '-t','3','-c:v','libx264','-threads','1','-c:a','aac',str(source)],check=True,timeout=30)
+        original = hashlib.sha256(source.read_bytes()).digest()
+        with m.dbconn() as db:
+            db.execute('INSERT INTO media(id,filename,original_name,mime,created_at,owner_id) VALUES(?,?,?,?,?,?)',
+                       (source_id,source.name,'source.mp4','video/mp4',m.now(),self.uid))
+        req = m.VideoStudioRequest(media_id=source_id,format='story',start_seconds=.5,seconds=1.5,
+                                   playback_speed=.5,audio_fade_in=.2,audio_fade_out=.2)
+        with patch.object(m,'_find_ffmpeg',return_value=m.shutil.which('ffmpeg')):
+            result = asyncio.run(m._render_video_studio(req,self.user,lambda *args: None))
+        output = m.MEDIA / (result['id']+'.mp4')
+        streams = m.telegram_story_probe(output)['streams']
+        video = next(v for v in streams if v['codec_type']=='video')
+        audio = next(v for v in streams if v['codec_type']=='audio')
+        self.assertEqual((video['width'],video['height']),(720,1280))
+        self.assertEqual(video['avg_frame_rate'],'25/1')
+        self.assertAlmostEqual(float(video['duration']),3,delta=.2)
+        self.assertAlmostEqual(float(audio['duration']),3,delta=.25)
+        self.assertEqual(hashlib.sha256(source.read_bytes()).digest(),original)
+
+    def test_studio_rejects_truncated_audio(self):
+        from unittest.mock import patch
+        video = {'codec_type':'video','width':720,'height':1280,'duration':'5'}
+        for duration in ('1','nan',None,'5'):
+            with self.subTest(duration=duration), patch.object(m,'telegram_story_probe',return_value={
+                'streams':[video,{'codec_type':'audio','duration':duration}]}):
+                if duration == '5':
+                    m._studio_verify_output(None,720,1280,5,True)
+                else:
+                    with self.assertRaises(HTTPException):
+                        m._studio_verify_output(None,720,1280,5,True)
+
     def test_tiktok_revocation_confirmation(self):
         import asyncio
         from unittest.mock import patch, AsyncMock

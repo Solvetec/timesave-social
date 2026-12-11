@@ -1,3 +1,7 @@
+## V23.82 – Video soundtrack verification
+
+- Reject exports with truncated or unverifiable audio tracks before registering them. Add real slow-motion portrait export coverage with trimmed source and audio fades.
+
 ## V23.81 – Resilient platform disconnection
 
 - Handle unreadable OAuth credentials without exposing secrets or blocking local disconnection. Prefer Google refresh tokens. Handle malformed connection metadata and conservatively retain potentially shared Meta sessions.
