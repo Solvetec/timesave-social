@@ -1,3 +1,7 @@
+## V23.97 – Password change rate limiting
+
+- Apply the existing bounded authentication rate limiter to password changes before password verification: eight attempts per peer per five minutes.
+
 ## V23.96 – Capacity monitoring availability
 
 - Warn when no valid resource measurement has arrived for three minutes, including initial startup and repeated empty samples. Zero remains valid.

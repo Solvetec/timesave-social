@@ -94,6 +94,30 @@ class OAuthSecurityTests(unittest.TestCase):
                 self.assertNotIn('secret', str(err.exception))
                 self.assertNotIn('access-test', str(err.exception))
 
+    def test_password_change_rate_limit(self):
+        from unittest.mock import patch
+        from starlette.requests import Request
+        request = Request({'type':'http', 'client':('192.0.2.1', 1234), 'headers':[]})
+        with m.dbconn() as db:
+            db.execute('UPDATE users SET password_hash=? WHERE id=?', (m._hash_password('original-password'), self.uid))
+        bad = m.ChangePasswordRequest(current_password='incorrect', new_password='new-password')
+        good = m.ChangePasswordRequest(current_password='original-password', new_password='new-password')
+        with patch.object(m, '_AUTH_LIMIT_BUCKETS', {}), patch.object(m.time, 'monotonic', return_value=1000) as clock:
+            for _ in range(8):
+                with self.assertRaises(HTTPException) as err:
+                    m.auth_change_password(bad, request, self.user)
+                self.assertEqual(err.exception.status_code, 400)
+            with patch.object(m, '_verify_password', side_effect=AssertionError('must not hash')):
+                with self.assertRaises(HTTPException) as err:
+                    m.auth_change_password(good, request, self.user)
+                self.assertEqual(err.exception.status_code, 429)
+                self.assertGreater(int(err.exception.headers['Retry-After']), 0)
+            clock.return_value = 1301
+            self.assertTrue(m.auth_change_password(good, request, self.user)['ok'])
+        with m.dbconn() as db:
+            row = db.execute('SELECT password_hash FROM users WHERE id=?', (self.uid,)).fetchone()
+        self.assertTrue(m._verify_password('new-password', row['password_hash']))
+
     def test_customer_admin_update_guards(self):
         owner = {'id': 'owner', 'role': 'admin'}
         with self.assertRaises(HTTPException) as e:

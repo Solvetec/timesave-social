@@ -314,3 +314,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - Verify calendar controls, dark-mode selection, date input and narrow workspace layout on real devices.
 
 - V23.96: capacity availability regression covers missing first sample, empty samples and recovery; verify on Render.
+
+### V23.97
+- Regression: password-change attempts limited before hashing, HTTP 429 with Retry-After, valid change after window expires. Live proxy behavior still requires verification.
