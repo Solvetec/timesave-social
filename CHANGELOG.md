@@ -1,3 +1,7 @@
+## V23.12 – Planungsdiagnose
+- Lokale Vorabwarnungen in Planung und Archiv; fehlende Medien-Datensätze bleiben sichtbar. Keine Änderung der Versandlogik, Tarifberechnung oder Datenbankstruktur.
+- Sechs zusätzliche Python-Tests einschließlich Kundentrennung im Auftragsabruf.
+
 ## V23.08 – Video-Transport
 - Zeitposition während laufender Seek-Vorgänge nicht durch alte timeupdate-Ereignisse überschreiben; nach seeked synchronisieren.
 - Transport bei Medienfehler oder emptied zurücksetzen, Slider bis zu gültigen Metadaten deaktivieren.

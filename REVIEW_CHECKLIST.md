@@ -58,3 +58,8 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 ### V23.11 – Scheduler-Zuverlässigkeit
 - Lokale Regression: blockierte TikTok-Statusabfrage hindert fällige Aufträge, Facebook-Status und Wartung nicht am Start; Fehler-Backoff getrennt.
 - Offen: echte parallele Providerantworten, Tokenpflege, Neustart während Versand, 7-/30-Tage-Planung mit dauerhaftem Server und persistentem Speicher. Einzelne Uploads bleiben seriell, unklare Ergebnisse erfordern Kontrolle vor erneuter Veröffentlichung.
+
+### V23.12 – Planungsdiagnose
+- Geplante Aufträge zeigen lokale Warnungen zu Originaldateien (auch TikTok-Fotoreihen), Zielkonto, möglichem Tokenablauf ohne Refresh-Token und TikTok-HTTPS-Präfix/Zustimmung. Fehlende Medien-Datensätze bleiben im Archiv sichtbar.
+- Prüfung beim Abruf der Auftragsliste, keine Provider-Anfragen, keine Änderung des Auftragsstatus. Keine Aussage über tatsächliche Domainverifizierung, zukünftige Tokenverlängerung oder API-Verfügbarkeit.
+- Vor Freigabe: echte zeitversetzte Uploads, Neustart und persistente Medien sowie Prüferzugänge testen.

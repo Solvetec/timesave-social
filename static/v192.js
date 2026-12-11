@@ -224,6 +224,7 @@
             `</div>` +
             `<div class="v192-job-title">${escHtml(j.original_name)}</div>` +
             progressHtml +
+            (j.planning_warnings || []).map(w => `<div class="pill amber" style="white-space:normal;margin-top:4px">⚠ ${escHtml(w)}</div>`).join('') +
             extraHtml +
             `</div>` +
             (buttons ? `<div class="v192-job-actions">${buttons}</div>` : '') +

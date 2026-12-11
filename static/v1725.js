@@ -224,7 +224,7 @@ renderJobs = function() {
     const pp = j.publication_progress;
     const progress = j.status === 'processing' ? `<div><progress max="100" ${j.platform === 'telegram_story' && pp?.progress ? 'value="'+Math.min(99,Number(pp.progress)||0)+'"' : ''} style="width:100%;accent-color:var(--accent,#a78bfa)"></progress><small>${esc(pp?.message || 'Wird verarbeitet …')}</small></div>` : '';
     const waiting = j.waiting_for ? `<br><span class="pill amber">⏳ Wartet auf Karte ${j.waiting_for}</span>` : '';
-    return `<tr><td class="nowrap">${new Date(j.due_at).toLocaleString('de-DE')}</td><td>${esc(j.original_name)}${j.series_id ? `<br><small>🔮 Karte ${j.position} / 4</small>` : ''}</td><td>${icon[j.platform] || ''} ${esc(providers[j.platform]?.name || j.platform)}<br><small>${esc(fmtNames[j.format] || j.format)}</small></td><td><span class="pill ${st[1]}">${esc(st[0])}</span>${waiting}${progress}</td><td>${esc(j.result || '')}<br><small>${esc(j.caption || '')}</small></td><td><div class="row">${buttons}</div></td></tr>`;
+    return `<tr><td class="nowrap">${new Date(j.due_at).toLocaleString('de-DE')}</td><td>${esc(j.original_name)}${j.series_id ? `<br><small>🔮 Karte ${j.position} / 4</small>` : ''}</td><td>${icon[j.platform] || ''} ${esc(providers[j.platform]?.name || j.platform)}<br><small>${esc(fmtNames[j.format] || j.format)}</small></td><td><span class="pill ${st[1]}">${esc(st[0])}</span>${waiting}${progress}</td><td>${(j.planning_warnings || []).map(w => `<div class="pill amber">⚠ ${esc(w)}</div>`).join('')}${esc(j.result || '')}<br><small>${esc(j.caption || '')}</small></td><td><div class="row">${buttons}</div></td></tr>`;
   }).join('') || '<tr><td colspan="6">Keine passenden Veröffentlichungen.</td></tr>';
 };
 
