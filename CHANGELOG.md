@@ -1,3 +1,7 @@
+## V23.70 – Nonblocking media staging
+
+- Copy incoming media in bounded 4 MiB blocks in a worker thread instead of performing synchronous disk writes on the request event loop. Preserve disk reserve checks, size limits and atomic final placement.
+
 ## V23.69 – Meta and TikTok validation
 
 - Share verified media-prefix validation across TikTok photo and video posts; reject malformed carousel identifiers and cover values. Reject malformed or unsafe Meta upload addresses before transfer. No publication replay or billing changes.

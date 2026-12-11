@@ -21,3 +21,31 @@ class UploadRecoveryTests(unittest.IsolatedAsyncioTestCase):
     async def test_instagram_alternate_container_retry(self):
         with self.assertRaises(m.SafePublicationRetry):
             m.instagram_require_ok(httpx.Response(503), 'Alternativer Video-Container')
+
+    async def test_staged_import_uses_worker_and_bounded_reads(self):
+        import io, tempfile, threading
+        from pathlib import Path
+        from starlette.datastructures import UploadFile
+        from app.resource_limits import stage_media_upload
+        from fastapi import HTTPException
+        caller = threading.get_ident()
+        reads = []
+        class Source(io.BytesIO):
+            def read(self, size=-1):
+                reads.append((threading.get_ident(), size))
+                return super().read(size)
+        payload = b'x' * (4 * 1024 * 1024 + 17)
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            dest = root / 'staged'
+            with patch('app.resource_limits.require_media_disk_space'):
+                count = await stage_media_upload(UploadFile(Source(payload)), dest, root, len(payload))
+                self.assertEqual(count, len(payload))
+                self.assertEqual(dest.read_bytes(), payload)
+                self.assertEqual(len(reads), 3)
+                self.assertTrue(all(t != caller and n == 4 * 1024 * 1024 for t,n in reads))
+                with self.assertRaises(HTTPException) as exc:
+                    await stage_media_upload(UploadFile(Source(payload)), dest, root, len(payload)-1)
+                self.assertEqual(exc.exception.status_code, 413)
+                self.assertEqual(dest.stat().st_size, 4 * 1024 * 1024)
+                self.assertEqual(await stage_media_upload(UploadFile(Source(b'')), dest, root, 1), 0)

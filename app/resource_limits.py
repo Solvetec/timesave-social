@@ -57,3 +57,20 @@ class PreviewAdmission:
             yield
         finally:
             self._slots.release()
+
+
+async def stage_media_upload(file, destination, media_dir, upper_bound):
+    """Copy bounded chunks in a worker; no concurrent writes or full-file buffer."""
+    from starlette.concurrency import run_in_threadpool
+
+    def copy():
+        total = 0
+        with destination.open('wb') as output:
+            while block := file.file.read(4 * 1024 * 1024):
+                total += len(block)
+                if total > upper_bound:
+                    raise HTTPException(413, 'Videos beim Import maximal 1 GB; Bilder maximal 15 MB.')
+                write_media_block(output, media_dir, block)
+        return total
+
+    return await run_in_threadpool(copy)

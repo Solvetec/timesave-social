@@ -245,3 +245,5 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - V23.68: Verify camera frame failure recovery and photo controls on real devices, including landscape and portrait recordings. Local canvas tests use mocks; no actual camera quality or frame-rate measurement.
 
 - V23.69: Verify TikTok photo and video with the configured verified media prefix and actual Meta resumable upload URLs in production. Local validation tests only; external approvals remain pending.
+
+- V23.70: Measure import responsiveness and simultaneous health requests on Render; verify disk-full and cancellation behavior on the deployed volume. Local bounded-copy regression is not a network throughput benchmark.
