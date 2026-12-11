@@ -1266,3 +1266,8 @@ Persistente begrenzte Retry-Termine (1, 5, 15, 60, 120 Minuten), keine Wiederhol
 - Instagram: Bei abgelehnter Binärübertragung (HTTP 400/5xx) neuer Video-Container mit frisch signierter HTTPS-Adresse; HEAD prüft Typ und Größe. Kein Publish des verlassenen Containers.
 - TikTok: HTTP 403 url_ownership_unverified als manueller Konfigurationsfehler mit tatsächlichem Medienhost. Keine blinden Wiederholungen und kein Wechsel zu FILE_UPLOAD für Servermedien.
 - Live-API-Tests und persistenter 30-Tage-Betrieb weiterhin erforderlich.
+
+## V23.11 – Unabhängige Scheduler-Zyklen
+- Neue getrennte asynchrone Zyklen für fällige Aufträge, TikTok-Status, Facebook-Status und Wartung. Netzwerkwartezeiten einer Statusabfrage blockieren nicht mehr die gesamte Planung.
+- Eigenständige Backoff-Zustände, gemeinsamer kontrollierter Shutdown. Weiterhin nur eine serielle Versandspur; unklare Veröffentlichungen werden nicht automatisch wiederholt.
+- Zwei Regressionstests für unabhängigen Fortschritt und Backoff.

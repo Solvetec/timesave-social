@@ -54,3 +54,7 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 ### V23.10 Transferprüfung
 - TikTok: URL Properties in der tatsächlich verwendeten App/Umgebung kontrollieren; Domain muss den effektiven Medienhost abdecken. Ein lokaler Präfix-Eintrag beweist keine externe Verifizierung.
 - Instagram: Binärfehler und HTTPS-Fallback mit echten Reels/Stories testen; nur den fertigen Container veröffentlichen. Kein Wiederholen eines unklaren media_publish.
+
+### V23.11 – Scheduler-Zuverlässigkeit
+- Lokale Regression: blockierte TikTok-Statusabfrage hindert fällige Aufträge, Facebook-Status und Wartung nicht am Start; Fehler-Backoff getrennt.
+- Offen: echte parallele Providerantworten, Tokenpflege, Neustart während Versand, 7-/30-Tage-Planung mit dauerhaftem Server und persistentem Speicher. Einzelne Uploads bleiben seriell, unklare Ergebnisse erfordern Kontrolle vor erneuter Veröffentlichung.

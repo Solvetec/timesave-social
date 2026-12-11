@@ -3024,12 +3024,14 @@ def scheduler_diagnostics():
                 'error_history_limit': _scheduler_errors.maxlen}
 
 
-async def _scheduler_publication_cycle(recovery=None):
+async def _scheduler_publication_cycle(recovery=None, operations=None):
     # Back off failed passes independently; never replay an individual upload.
     recovery = {} if recovery is None else recovery
     loop = asyncio.get_running_loop()
     # A failed queue pass must not prevent confirmation checks on other platforms.
-    for name, operation in (('poll_tiktok_pending', poll_tiktok_pending), ('poll_facebook_video_pending', poll_facebook_video_pending), ('process_due', process_due)):
+    if operations is None:
+        operations = (('poll_tiktok_pending', poll_tiktok_pending), ('poll_facebook_video_pending', poll_facebook_video_pending), ('process_due', process_due))
+    for name, operation in operations:
         if CLOUD_MODE and (MIGRATION_ACTIVE or not cloud_publishing_enabled()):
             break
         failures, next_at = recovery.get(name, (0, 0))
@@ -3097,31 +3099,56 @@ async def _scheduler_maintenance_cycle(next_run=None):
                 next_run[name] = loop.time() + (600 if name == "refresh_tiktok" else 86400)
 
 
+async def _scheduler_lane(name, operation, *, wake=None, interval=12):
+    """Independent periodic lane: slow provider calls cannot hold up other lanes."""
+    while True:
+        if wake is not None:
+            wake.clear()
+        if name == 'publication_cycle':
+            _scheduler_observe(None, None)
+        try:
+            await operation()
+            _scheduler_cycle_recovered(name)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            _scheduler_observe(name, 'error', error=exc)
+            logger.warning('TimeSave Social scheduler %s: %s', name, type(exc).__name__)
+        if wake is None:
+            await asyncio.sleep(interval)
+        else:
+            try:
+                await asyncio.wait_for(wake.wait(), timeout=interval)
+            except asyncio.TimeoutError:
+                pass
+
+
 async def scheduler_loop():
     maintenance_next = {}
     publication_recovery = {}
-    while True:
-        _PUBLISH_WAKE.clear()
-        _scheduler_observe(None, None)
-        try:
-            if not CLOUD_MODE or (not MIGRATION_ACTIVE and cloud_publishing_enabled()):
-                await _scheduler_publication_cycle(publication_recovery)
-                _scheduler_cycle_recovered('publication_cycle')
-        except Exception as exc:
-            _scheduler_observe('publication_cycle', 'error', error=exc)
-            logger.warning('TimeSave Social publication cycle: %s', type(exc).__name__)
-        try:
-            if not MIGRATION_ACTIVE:
-                await _scheduler_maintenance_cycle(maintenance_next)
-                _scheduler_cycle_recovered('maintenance_cycle')
-        except Exception as exc:
-            # No sensitive data in scheduler logs.
-            _scheduler_observe('maintenance_cycle', 'error', error=exc)
-            logger.warning('TimeSave Social scheduler exception: %s', type(exc).__name__)
-        try:
-            await asyncio.wait_for(_PUBLISH_WAKE.wait(),timeout=12)
-        except asyncio.TimeoutError:
-            pass
+    tiktok_recovery = {}
+    facebook_recovery = {}
+
+    async def maintenance():
+        if not MIGRATION_ACTIVE:
+            await _scheduler_maintenance_cycle(maintenance_next)
+
+    lanes = [
+        _scheduler_lane('publication_cycle', lambda: _scheduler_publication_cycle(
+            publication_recovery, (('process_due', process_due),)), wake=_PUBLISH_WAKE),
+        _scheduler_lane('tiktok_confirmation_cycle', lambda: _scheduler_publication_cycle(
+            tiktok_recovery, (('poll_tiktok_pending', poll_tiktok_pending),))),
+        _scheduler_lane('facebook_confirmation_cycle', lambda: _scheduler_publication_cycle(
+            facebook_recovery, (('poll_facebook_video_pending', poll_facebook_video_pending),))),
+        _scheduler_lane('maintenance_cycle', maintenance),
+    ]
+    tasks = [asyncio.create_task(lane) for lane in lanes]
+    try:
+        await asyncio.gather(*tasks)
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 
@@ -3340,7 +3367,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.10',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.11',lifespan=lifespan)
 
 
 from app.request_limits import RequestLimits
@@ -6627,11 +6654,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.10'
+        subtitle = 'BY SOLVETEC · V23.11'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.10',
+        'version': '23.11',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7438,11 +7465,11 @@ def _legal_shell(title: str, body_html: str) -> HTMLResponse:
     brand = _h.escape((_ts_env('BRAND_NAME') or 'TimeSave Social').strip())
     return HTMLResponse(
         f'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.10">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.11">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.10" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.11" width="56" height="56" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/">← Zurück zu {brand}</a> · <a href="/impressum">Impressum</a> · <a href="/contact">Kontakt</a> · <a href="/legal/privacy">Datenschutz</a> · <a href="/legal/terms">Nutzungsbedingungen</a></p></div></body></html>'''
     )
 
 
