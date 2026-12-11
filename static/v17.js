@@ -165,9 +165,10 @@ function v17HubKind(kind) {
 }
 
 function v17SortMedia(kind, search, sort) {
-  const q = (search || '').toLowerCase().trim();
+  const normalize = value => String(value || '').normalize('NFC').toLowerCase();
+  const terms = normalize(search).trim().split(/\s+/).filter(Boolean);
   const list = media.filter(m => (kind === 'all' ? m.mime === 'video/mp4' || m.mime?.startsWith('image/') : kind === 'video' ? m.mime === 'video/mp4' : m.mime?.startsWith('image/')))
-    .filter(m => !q || (m.original_name || '').toLowerCase().includes(q));
+    .filter(m => terms.every(term => normalize(m.original_name).includes(term)));
   if (sort === 'old') list.sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
   else if (sort === 'az') list.sort((a, b) => (a.original_name || '').localeCompare(b.original_name || '', 'de'));
   else if (sort === 'za') list.sort((a, b) => (b.original_name || '').localeCompare(a.original_name || '', 'de'));
@@ -206,11 +207,11 @@ function v17RenderAssets() {
   root.innerHTML = items.map(m => {
     const sel = m.id === activeId;
     return `<div class="v17-asset-card ${sel ? 'selected' : ''}" data-id="${esc(m.id)}">` +
-      `<div class="v17-asset-thumb"><img data-v17-thumb="${esc(m.id)}" alt="Vorschau">` +
-      `<span class="v17-asset-badge">${m.mime === 'video/mp4' ? 'MP4' : 'BILD'}${m.missing ? tsMediaT(' · fehlt',' · missing') : ''}</span></div>` +
+      `<div class="v17-asset-thumb"><img data-v17-thumb="${esc(m.id)}" alt="${tsMediaT('Vorschau','Preview')}">` +
+      `<span class="v17-asset-badge">${m.mime === 'video/mp4' ? 'MP4' : tsMediaT('BILD','IMAGE')}${m.missing ? tsMediaT(' · fehlt',' · missing') : ''}</span></div>` +
       `<div class="v17-asset-name" title="${esc(m.original_name)}">${esc(m.original_name)}</div>` +
       `<div class="v17-asset-meta">${v176FmtSize(m.bytes)}</div></div>`;
-  }).join('') || '<p class="v17-empty">Noch keine ' + (v17State.kind === 'video' ? 'Videos' : 'Bilder') + ' vorhanden.</p>';
+  }).join('') || `<p class="v17-empty">${v17State.kind === 'video' ? tsMediaT('Keine Videos gefunden.','No videos found.') : tsMediaT('Keine Bilder gefunden.','No images found.')}</p>`;
   root.querySelectorAll('.v17-asset-card').forEach(el => {
     el.addEventListener('click', () => v17SelectDefault(el.dataset.id));
   });
@@ -757,7 +758,14 @@ async function v17ConfirmPublish() {
   }
 }
 
+let v17HubSearchTimer = null;
+function v17HubSearchChanged() {
+  clearTimeout(v17HubSearchTimer);
+  v17State.hubLimit = 24;
+  v17HubSearchTimer = setTimeout(v17RenderHub, 180);
+}
 function v17RenderHub() {
+  clearTimeout(v17HubSearchTimer);
   const root = $('v17HubAssets');
   if (!root) return;
   if (!$('mediaHub')?.classList.contains('active')) return;
@@ -953,7 +961,7 @@ nav = function(id) {
   if (titles[id]) $('pageTitle').textContent = titles[id];
   if (id === 'composer') { if (typeof v12RenderGallery === 'function') v12RenderGallery(); if (typeof renderTargets === 'function') renderTargets(); }
   if (id === 'publish') { v17RenderAssets(); v17RenderProviders(); v17RenderSelectedTargets(); if (typeof v2181DraftEnter === 'function') v2181DraftEnter(); }
-  if (id !== 'mediaHub') v2320ClosePreview();
+  if (id !== 'mediaHub') { clearTimeout(v17HubSearchTimer); v2320ClosePreview(); }
   if (id === 'mediaHub') { v17RenderHub(); if (typeof v1723LoadStorage === 'function') v1723LoadStorage(); }
   if (id === 'drafts' && typeof v1723LoadDrafts === 'function') v1723LoadDrafts();
   if (id === 'queue') v17RenderWeek();
@@ -1031,7 +1039,7 @@ async function v2320OpenPreview(id){
   }catch(e){if(valid())body.textContent=tsMediaT("Vorschau nicht verfügbar. Bitte erneut versuchen.","Preview unavailable. Try again.");}
 }
 document.addEventListener('ts-media-session-reset',()=>{
-  v2320ClosePreview();$('v17HubAssets')?.replaceChildren();v17State.hubLimit=24;
+  clearTimeout(v17HubSearchTimer);v2320ClosePreview();$('v17HubAssets')?.replaceChildren();v17State.hubLimit=24;
   if($('v17HubSearch'))$('v17HubSearch').value='';
 });
 $('v2320Preview')?.addEventListener('cancel',e=>{e.preventDefault();v2320ClosePreview();});

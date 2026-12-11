@@ -39,3 +39,8 @@ test('subscription presentation translates labels without changing access state'
  vm.runInContext("window.tsLanguage={get:()=> 'de',media:k=>k}",c);
  assert.equal(vm.runInContext("accessPresentation({enforced:true,features:[]})[0]",c),'blocked');
 });
+
+test('library search matches multiple terms and normalized Unicode without mutating names',()=>{
+ sample.push({id:'d',mime:'image/png',original_name:'Sommer Cafe\u0301 2026.png'});
+ try { assert.deepEqual(ids("v17SortMedia('all','2026 café','new')"),['d']); assert.deepEqual(ids("v17SortMedia('all','café winter','new')"),[]); assert.equal(sample[3].original_name,'Sommer Cafe\u0301 2026.png'); } finally {sample.pop();}
+});

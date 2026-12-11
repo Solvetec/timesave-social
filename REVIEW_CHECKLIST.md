@@ -201,3 +201,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 ## V23.50 – Language coverage
 - [x] Localized onboarding and scheduled-post editing labels; checked stable format values.
 - [ ] Verify language switching in a real browser, including remaining dynamic platform messages and reviewer workflows.
+
+## V23.51 – Media selection
+- Verify media picker closes on logout and account switch, including an outstanding native file selection. Test multilingual filename search and English empty states on desktop and mobile. No changes to provider consent or publishing permissions.

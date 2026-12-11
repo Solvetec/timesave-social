@@ -1,3 +1,8 @@
+## V23.51 – Media library search and picker privacy
+
+- Debounce library search, match multiple terms and normalized Unicode filenames without changing stored names. Translate publishing media selection empty states and preview labels.
+- Close and clear creative media picker on session reset; ignore native picker results after account changes. No publishing or billing changes.
+
 ## V23.50 – Onboarding and scheduled-post editor localization
 
 - Localize 47 additional static UI elements, including the quick-start guide, scheduled-post edit dialog and selected connection/status labels. Preserve form values and publishing logic.
