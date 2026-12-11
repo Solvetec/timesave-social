@@ -1,3 +1,8 @@
+## V23.13 – Medienupload
+- Gemeinsame native Dateiauswahl für Bilder und Videos, Drag-and-drop, Auswahlliste mit Größenprüfung, Einzelfortschritt und Gesamtfortschritt nach bearbeiteten Dateien.
+- Teilfehler bleiben sichtbar; bestätigte Uploads werden nicht erneut gesendet. Datei-Referenzen nach Abschluss freigegeben, Auswahlliste bei Sitzungswechsel zurückgesetzt. TikTok-Zustimmung nach Änderung zurückgesetzt.
+- Drei zusätzliche Node-Tests und isolierter Chromium-Test des Panels mit simulierten Uploads; vollständiger Browsertest und Live-Upload noch offen. Keine API-, Tarif- oder Schemaänderungen.
+
 ## V23.12 – Planungsdiagnose
 - Lokale Vorabwarnungen in Planung und Archiv; fehlende Medien-Datensätze bleiben sichtbar. Keine Änderung der Versandlogik, Tarifberechnung oder Datenbankstruktur.
 - Sechs zusätzliche Python-Tests einschließlich Kundentrennung im Auftragsabruf.

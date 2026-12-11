@@ -63,3 +63,8 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - Geplante Aufträge zeigen lokale Warnungen zu Originaldateien (auch TikTok-Fotoreihen), Zielkonto, möglichem Tokenablauf ohne Refresh-Token und TikTok-HTTPS-Präfix/Zustimmung. Fehlende Medien-Datensätze bleiben im Archiv sichtbar.
 - Prüfung beim Abruf der Auftragsliste, keine Provider-Anfragen, keine Änderung des Auftragsstatus. Keine Aussage über tatsächliche Domainverifizierung, zukünftige Tokenverlängerung oder API-Verfügbarkeit.
 - Vor Freigabe: echte zeitversetzte Uploads, Neustart und persistente Medien sowie Prüferzugänge testen.
+
+### V23.13 – Medienimport
+- Dateiauswahl ist von Veröffentlichung getrennt; keine automatische Veröffentlichung oder Zustimmung. Nach Übernahme neuer Medien ist TikTok-Zustimmung erneut erforderlich.
+- Uploadliste wird bei Sitzungswechsel bereinigt; unklare Upload-Antworten werden nicht automatisch wiederholt.
+- Vor Einreichung echten Upload mit Smartphone/Desktop und vollständigen Veröffentlichungsablauf demonstrieren.

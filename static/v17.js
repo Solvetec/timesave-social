@@ -213,59 +213,112 @@ function v17RenderAssets() {
   v17UpdateDefaultsUI();
 }
 
-async function v17UploadFiles() {
-  const files = [
-    ...Array.from($('v17ImageFiles')?.files || []),
-    ...Array.from($('v17VideoFiles')?.files || []),
-  ];
-  if (!files.length) { toast('Bitte zuerst Bilder oder Videos auswählen.', true); return; }
-  const uploadSession = auth;
-  const btn = $('v17Upload'), status = $('v17FileStatus');
-  if (btn) btn.disabled = true;
-  if (status) status.textContent = '⏳ Übertrage ' + files.length + ' Datei(en) …';
-  const uploaded = [], errors = [];
-  let lastOptId = '';
-  try {
-    for (const f of files) {
-      if (auth !== uploadSession) break;
-      try {
-        const res = await v17TransmitMedia(f, msg => { if (status) status.textContent = '⏳ ' + f.name + ' · ' + msg; });
-        uploaded.push({ id: res.id, kind: f.type === 'video/mp4' ? 'video' : 'image', optimized: !!res.optimized, orig: res.original_bytes, stored: res.stored_bytes });
-        if (res.optimized) lastOptId = res.id;
-      } catch (e) {
-        errors.push(f.name + ': ' + e.message);
-      }
-    }
-    if (auth !== uploadSession) return;
-    if (uploaded.length) {
-      await refresh();
-      if (auth !== uploadSession) return;
-      for (const u of uploaded) {
-        if (u.kind === 'video') v17State.defaultVideo = u.id;
-        else v17State.defaultImage = u.id;
-        chosen = u.id;
-      }
-      const last = uploaded[uploaded.length - 1];
-      v17SetKind(last.kind);
-      v17RenderSelectedTargets();
-      if (lastOptId) {
-        v17State.lastOptimizedVideoId = lastOptId;
-        const dlBtn = $('v176LastDownload');
-        if (dlBtn) { dlBtn.hidden = false; dlBtn.onclick = () => downloadMedia(v17State.lastOptimizedVideoId); }
-      }
-      const msg = '✓ ' + uploaded.length + ' Datei(en) gespeichert.' + (lastOptId ? ' Video automatisch unter 100 MB optimiert.' : '') + (errors.length ? ' ⚠ ' + errors.join(' | ') : '');
-      if (status) status.textContent = msg;
-      toast(msg, errors.length > 0 && !uploaded.length);
-    } else if (errors.length) {
-      if (status) status.textContent = '⚠ ' + errors.join(' | ');
-      toast(errors.join(' | '), true);
-    }
-    if ($('v17ImageFiles')) $('v17ImageFiles').value = '';
-    if ($('v17VideoFiles')) $('v17VideoFiles').value = '';
-  } finally {
-    if (btn) btn.disabled = false;
+// V23.13: a single, explicit import queue. Never replay an uncertain upload.
+const v17Import = { rows: [], busy: false, generation: 0 };
+function v17ImportKind(file) {
+  const ext = (file.name || '').toLowerCase().split('.').pop();
+  if (['jpg','jpeg','png','webp'].includes(ext)) return 'image';
+  if (['mp4','mov','webm','mkv'].includes(ext)) return 'video';
+  return '';
+}
+function v17ImportError(file) {
+  const kind = v17ImportKind(file);
+  if (!kind) return 'Dateiformat nicht unterstützt';
+  if (!file.size) return 'Datei ist leer';
+  if (file.size > (kind === 'image' ? 15 : 1024) * 1048576) return 'Datei ist zu groß';
+  return '';
+}
+function v17ImportKey(file) { return JSON.stringify([file.name, file.size, file.lastModified]); }
+function v17ImportAdd(files) {
+  if (v17Import.busy || !auth) return;
+  const keys = new Set(v17Import.rows.map(r => v17ImportKey(r.file)));
+  for (const file of files) {
+    const key = v17ImportKey(file);
+    if (keys.has(key)) continue;
+    keys.add(key);
+    const error = v17ImportError(file);
+    v17Import.rows.push({ file, kind: v17ImportKind(file), state: error ? 'invalid' : 'pending', note: error || 'Bereit' });
+  }
+  v17ImportRender();
+}
+function v17ImportRender() {
+  const list = $('tsUploadList'); if (!list) return;
+  const rows = v17Import.rows, pending = rows.filter(r => r.state === 'pending');
+  $('tsUploadSummary').textContent = rows.length ? `${rows.length} Dateien · ${pending.length} bereit · ${v176FmtSize(pending.reduce((n,r)=>n+r.file.size,0))}` : 'Noch keine Dateien ausgewählt';
+  $('tsUploadChoose').disabled = $('tsUploadInput').disabled = v17Import.busy;
+  $('tsUploadClear').disabled = v17Import.busy || !rows.length;
+  $('v17Upload').disabled = v17Import.busy || !pending.length;
+  $('v17Upload').textContent = v17Import.busy ? 'Upload läuft …' : pending.length ? `${pending.length} Datei${pending.length===1?'':'en'} hochladen` : 'Hochladen & übernehmen';
+  list.replaceChildren();
+  for (const row of rows) {
+    const item = document.createElement('div'); item.className = 'ts-upload-row'; item.dataset.state = row.state;
+    const icon = document.createElement('span'); icon.className='ts-upload-type'; icon.textContent = row.kind === 'video' ? '▶' : row.kind === 'image' ? '▧' : '!'; icon.setAttribute('aria-hidden','true');
+    const info = document.createElement('div'); info.className='ts-upload-info';
+    const name = document.createElement('strong'); name.textContent=row.file.name;
+    const detail = document.createElement('small'); detail.textContent=v176FmtSize(row.file.size)+' · '+row.note;
+    info.append(name,detail); item.append(icon,info);
+    const remove=document.createElement('button'); remove.type='button'; remove.className='outline'; remove.textContent='Entfernen'; remove.setAttribute('aria-label',row.file.name+' entfernen'); remove.disabled=v17Import.busy;
+    remove.onclick=()=>{v17Import.rows=v17Import.rows.filter(r=>r!==row);v17ImportRender();}; item.append(remove); list.append(item);
   }
 }
+function v17ImportReset() {
+  v17Import.generation++; v17Import.rows=[]; v17Import.busy=false;
+  if ($('tsUploadInput')) $('tsUploadInput').value='';
+  if ($('tsUploadBatchProgress')) { $('tsUploadBatchProgress').hidden=true; $('tsUploadBatchProgress').value=0; }
+  if ($('v17FileStatus')) $('v17FileStatus').textContent='Dateien auswählen, prüfen und gemeinsam hochladen.';
+  v17ImportRender();
+}
+function v17ImportInit() {
+  const input=$('tsUploadInput'), drop=$('tsUploadDrop'); if (!input || !drop) return;
+  $('tsUploadChoose').onclick=()=>input.click();
+  input.onchange=()=>{v17ImportAdd(Array.from(input.files||[]));input.value='';};
+  $('tsUploadClear').onclick=v17ImportReset;
+  for (const event of ['dragenter','dragover']) drop.addEventListener(event,e=>{if(!Array.from(e.dataTransfer?.types||[]).includes('Files'))return;e.preventDefault();drop.classList.toggle('is-dragging',!v17Import.busy);if(e.dataTransfer)e.dataTransfer.dropEffect=v17Import.busy?'none':'copy';});
+  drop.addEventListener('dragleave',e=>{if(!drop.contains(e.relatedTarget))drop.classList.remove('is-dragging');});
+  drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('is-dragging');v17ImportAdd(Array.from(e.dataTransfer?.files||[]));});
+  document.addEventListener('ts-media-session-reset',v17ImportReset);
+  v17ImportRender();
+}
+async function v17UploadFiles() {
+  if (v17Import.busy || !auth) return;
+  if (v17ActiveTransfer) { toast('Ein anderer Medienupload läuft bereits. Bitte zuerst abschließen.',true); return; }
+  const rows=v17Import.rows.filter(r=>r.state==='pending'); if(!rows.length)return;
+  const session=auth, generation=v17Import.generation;
+  const active=()=>auth===session && generation===v17Import.generation;
+  const status=$('v17FileStatus'), progress=$('tsUploadBatchProgress');
+  v17Import.busy=true; progress.hidden=false; progress.value=0; v17ImportRender();
+  const uploaded=[]; let errors=0, lastOptId='';
+  try {
+    for (let i=0;i<rows.length;i++) {
+      if(!active())return;
+      const row=rows[i];row.state='sending';row.note='Wird übertragen …';v17ImportRender();
+      status.textContent=`Datei ${i+1} von ${rows.length}: ${row.file.name}`;
+      try {
+        const res=await v17TransmitMedia(row.file,msg=>{if(active()){status.textContent=`Datei ${i+1} von ${rows.length} · ${msg}`;} });
+        if(!active())return;
+        uploaded.push({id:res.id,kind:row.kind});
+        if(res.optimized)lastOptId=res.id;
+        row.state='done';row.note='Gespeichert'+(res.optimized?' · optimiert':'')+(res.cloud==='pending'?' · Cloud-Synchronisierung ausstehend':'');
+      } catch(e) {
+        if(!active())return;
+        errors++;row.state='failed';row.note=e.message;
+      }
+      // Keep metadata, not the original File reference, after each attempt.
+      row.file={name:row.file.name,size:row.file.size,lastModified:row.file.lastModified};
+      progress.value=Math.round((i+1)/rows.length*100);v17ImportRender();
+    }
+    if(uploaded.length){
+      try { await refresh(); } catch { if(active())status.textContent='Dateien gespeichert. Mediathek konnte nicht aktualisiert werden – bitte neu laden.'; return; }
+      if(!active())return;
+      for(const u of uploaded){if(u.kind==='video')v17State.defaultVideo=u.id;else v17State.defaultImage=u.id;chosen=u.id;}
+      const consent=$('v17TikTokConsent');if(consent)consent.checked=false;
+      v17SetKind(uploaded[uploaded.length-1].kind);v17RenderSelectedTargets();
+      if(lastOptId){v17State.lastOptimizedVideoId=lastOptId;const dl=$('v176LastDownload');if(dl){dl.hidden=false;dl.onclick=()=>downloadMedia(v17State.lastOptimizedVideoId);}}
+    }
+    if(active()){const msg=`${uploaded.length} gespeichert${errors?` · ${errors} nicht bestätigt / fehlgeschlagen. Bitte Hinweise prüfen.`:''}`;status.textContent=msg;toast(msg,errors>0);}
+  } finally { if(active()){v17Import.busy=false;v17ImportRender();} }
+}
+v17ImportInit();
 
 function v17SetFilter(filter) {
   v17State.filter = filter || 'all';

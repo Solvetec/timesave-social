@@ -1,7 +1,7 @@
 /* One preview picker for media selects and local imports. Existing change handlers own uploads. */
 (() => {
  const selects = '#v2143Source,#v2143Add,#studioSource,#v9VideoSource,#v2134Music,#editMedia,#composerMedia,#slot0,#slot1,#slot2,#slot3,.calendar-image,.v10-media-select,select[data-field="mediaId"]';
- const inputs = '#uploadFiles,#v17ImageFiles,#v17VideoFiles,#v12ImageFiles,#v12VideoFiles,#v10UploadFiles,#v177StudioUpload';
+ const inputs = '#uploadFiles,#v12ImageFiles,#v12VideoFiles,#v10UploadFiles,#v177StudioUpload';
  const dlg=document.createElement('dialog'); dlg.className='ts-picker'; dlg.setAttribute('aria-labelledby','tsPickerTitle');
  dlg.innerHTML=`<header><div><small>TimeSave Social · Mediathek</small><h2 id="tsPickerTitle">Dateien auswählen</h2></div><button type="button" data-close aria-label="Schließen">✕</button></header><div class="ts-picker-actions"><button type="button" data-files>Gerät durchsuchen</button><button type="button" data-folder>Ordner öffnen</button><button type="button" data-native>Systemauswahl</button><button type="button" data-clear>Keine Datei</button></div><div class="ts-picker-filters"><input type="search" placeholder="Dateien oder Ordner suchen …" aria-label="Dateien suchen"><select aria-label="Dateityp"><option value="">Alle Medien</option><option value="image">Bilder</option><option value="video">Videos</option></select></div><div data-path></div><p data-info role="status" aria-live="polite"></p><div class="ts-picker-grid"></div><footer><span data-selection aria-live="polite"></span><button type="button" data-more>Weitere anzeigen</button><button type="button" data-confirm>Auswahl übernehmen</button></footer>`;
  document.body.append(dlg);

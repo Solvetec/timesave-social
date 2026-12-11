@@ -3587,3 +3587,20 @@ html[data-theme="dark"] #storykit .v175-daybtn.selected{border-color:#d4b8ff!imp
 .v23-review-caption{white-space:pre-wrap;overflow-wrap:anywhere;margin:.35rem 0;font-size:.88rem;}
 #v23YoutubeReviewNotice{font-size:.88rem;overflow-wrap:anywhere;}
 #v23YoutubeReviewNotice[hidden]{display:none!important;}
+
+/* V23.13 – unified media import, scoped to the publisher */
+#publish .ts-upload-panel{display:grid;gap:12px;margin:14px 0;min-width:0}
+#publish .ts-upload-drop{display:flex;flex-direction:column;align-items:center;text-align:center;gap:9px;padding:22px 14px;border:2px dashed #a98acb;border-radius:20px;background:rgba(143,91,201,.065);transition:background .15s,border-color .15s;min-width:0}
+#publish .ts-upload-drop.is-dragging{border-color:#8754d4;background:rgba(143,91,201,.19)}
+#publish .ts-upload-symbol{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:rgba(143,91,201,.16);font-size:26px;font-weight:700}
+#publish .ts-upload-drop strong{font-size:17px} #publish .ts-upload-drop small{font-size:12px;line-height:1.5}
+#publish .ts-upload-summary,#publish .ts-upload-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;min-width:0}
+#publish .ts-upload-list{display:grid;gap:7px;min-width:0} #publish .ts-upload-list:empty{display:none}
+#publish .ts-upload-row{display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:9px;border:1px solid rgba(143,91,201,.25);border-radius:13px;padding:10px;min-width:0}
+#publish .ts-upload-row[data-state=done]{border-color:#39966c} #publish .ts-upload-row[data-state=failed],#publish .ts-upload-row[data-state=invalid]{border-color:#b66c36}
+#publish .ts-upload-type{display:grid;place-items:center;border-radius:10px;background:rgba(143,91,201,.13);height:36px;font-size:19px}
+#publish .ts-upload-info{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere} #publish .ts-upload-info small{font-size:12px;line-height:1.4}
+#publish .ts-upload-panel button{min-height:44px} #publish .ts-upload-panel button:disabled{opacity:.55;cursor:not-allowed}
+#publish .ts-upload-actions>button{flex:1 1 190px} #publish .ts-upload-actions>span{flex:1 1 180px;overflow-wrap:anywhere}
+#publish #tsUploadBatchProgress{width:100%;height:9px;accent-color:#8754d4} #publish #tsUploadBatchProgress[hidden]{display:none}
+@media(max-width:480px){#publish .ts-upload-drop{padding:18px 10px}#publish .ts-upload-drop button{width:100%}#publish .ts-upload-row{grid-template-columns:30px minmax(0,1fr)}#publish .ts-upload-row button{grid-column:2;justify-self:start}#publish .ts-upload-summary{align-items:flex-start}}
