@@ -3489,7 +3489,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V23.56',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V23.57',lifespan=lifespan)
 
 
 @app.exception_handler(RequestValidationError)
@@ -6598,21 +6598,22 @@ def list_jobs(user: dict = Depends(current_user)):
     with dbconn() as db:
         items=[dict(x) for x in db.execute('''SELECT j.*,COALESCE(m.original_name,'Originaldatei fehlt') AS original_name FROM jobs j LEFT JOIN media m
             ON j.media_id=m.id AND j.owner_id=m.owner_id WHERE j.owner_id=? ORDER BY j.due_at DESC,j.position DESC LIMIT 3500''', (owner_id,))]
-        scheduled = any(j['status']=='scheduled' for j in items)
-        planning_media = {r['id']: r['filename'] for r in db.execute('SELECT id,filename FROM media WHERE owner_id=?',(owner_id,))} if scheduled else {}
-        planning_accounts = {r['id']: dict(r) for r in db.execute("SELECT id,provider,status,expires_at,CASE WHEN COALESCE(refresh_enc, '')='' THEN 0 ELSE 1 END AS refresh_enc FROM connections WHERE owner_id=?",(owner_id,))} if scheduled else {}
-        series_ids={j['series_id'] for j in items if j['status']=='scheduled' and j['series_id'] and j['position']>1}
+        from app.planning_monitor import load_planning_references
+        scheduled = [j for j in items if j['status']=='scheduled']
+        media_by_owner, accounts_by_owner = load_planning_references(db, scheduled)
+        planning_media = media_by_owner.get(owner_id, {})
+        planning_accounts = accounts_by_owner.get(owner_id, {})
+        series_ids = sorted({j['series_id'] for j in scheduled if j['series_id'] and (j['position'] or 1)>1})
         series_lookup={}
-        if series_ids:
-            placeholders=','.join('?' for _ in series_ids)
+        # Each series belongs to exactly one chunk; preserve its SQL ordering.
+        for offset in range(0, len(series_ids), 200):
+            chunk = series_ids[offset:offset+200]
+            placeholders=','.join('?' for _ in chunk)
             for row in db.execute(
-                f'SELECT series_id,platform,connection_id,position,due_at,status FROM jobs WHERE owner_id=? AND series_id IN ({placeholders}) ORDER BY due_at DESC',
-                (owner_id, *series_ids)):
+                f'SELECT series_id,platform,connection_id,COALESCE(position,1) AS position,due_at,status FROM jobs WHERE owner_id=? AND series_id IN ({placeholders}) ORDER BY due_at DESC',
+                (owner_id, *chunk)):
                 key=(row['series_id'],row['platform'],row['connection_id'],row['position'])
                 candidates=series_lookup.setdefault(key,[])
-                # Only a new minimum can ever be the first matching row. This
-                # also preserves the original first-match behavior for equal
-                # timestamps and for a database collation differing from Python.
                 if not candidates or row['due_at'] < candidates[-1][0]:
                     candidates.append((row['due_at'],row['status']))
     # All database reads are complete: release the connection before computing
@@ -6629,7 +6630,7 @@ def list_jobs(user: dict = Depends(current_user)):
     for job in items:
         job['planning_warnings'] = planning_warnings(job, planning_media, planning_accounts, file_ready, _parse_utc, prefix_ok)
         waiting=None
-        if job['status']=='scheduled' and job['series_id'] and job['position']>1:
+        if job['status']=='scheduled' and job['series_id'] and (job['position'] or 1)>1:
             candidates=series_lookup.get((job['series_id'],job['platform'],job['connection_id'],job['position']-1),())
             previous=_first_series_candidate(candidates,job['due_at'])
             if previous is not None and previous[1] not in ('published','published_manual'):
@@ -6843,11 +6844,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V23.56'
+        subtitle = 'BY SOLVETEC · V23.57'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '23.56',
+        'version': '23.57',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7766,11 +7767,11 @@ def _legal_shell(title: str, body_html: str, lang: str = "de") -> HTMLResponse:
     links = ' · '.join(f'<a href="{path}{suffix}">{label}</a>' for path, label in zip(paths, labels[1:]))
     return HTMLResponse(
         f'''<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.56">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=23.57">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.56" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=23.57" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
     )
 
 

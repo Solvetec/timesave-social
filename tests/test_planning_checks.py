@@ -38,3 +38,31 @@ class PlanningIntegration(unittest.TestCase):
         finally:
             with m.dbconn() as db:
                 db.execute('DELETE FROM jobs WHERE id=?',(ident,))
+
+    def test_archive_loads_only_referenced_media_and_legacy_series(self):
+        from test_oauth_security import m
+        from unittest.mock import patch
+        from app.planning_monitor import load_planning_references
+        m.init_db()
+        owner='archive-'+m.uuid.uuid4().hex
+        with m.dbconn() as db:
+            for i in range(250):
+                db.execute('INSERT INTO media(id,filename,original_name,mime,created_at,owner_id) VALUES(?,?,?,?,?,?)', (owner+str(i),f'{i}.jpg',f'{i}.jpg','image/jpeg',m.now(),owner))
+            for i in range(201):
+                for pos in (1,2):
+                    db.execute('INSERT INTO jobs(id,media_id,platform,due_at,status,created_at,owner_id,series_id,position) VALUES(?,?,?,?,?,?,?,?,?)',(f'{owner}-{i}-{pos}',owner+'0','instagram',f'2027-01-0{pos}T00:00:00+00:00','scheduled',m.now(),owner,f'{owner}-{i}',None if pos==1 else pos))
+        try:
+            with patch('app.planning_monitor.load_planning_references', wraps=load_planning_references) as load:
+                rows=m.list_jobs({'id':owner})
+                self.assertEqual(len(rows),402)
+                self.assertTrue(all(j['waiting_for']==1 for j in rows if j['position']==2))
+                self.assertTrue(all(j['waiting_for'] is None for j in rows if j['position'] is None))
+                self.assertEqual(load.call_count,1)
+            with m.dbconn() as db:
+                media, accounts=load_planning_references(db,rows)
+                self.assertEqual(media[owner],{owner+'0':'0.jpg'})
+                self.assertEqual(accounts,{})
+        finally:
+            with m.dbconn() as db:
+                db.execute('DELETE FROM jobs WHERE owner_id=?',(owner,))
+                db.execute('DELETE FROM media WHERE owner_id=?',(owner,))

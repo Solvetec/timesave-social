@@ -216,3 +216,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ## V23.56 – Scheduling regression
 - Local SQLite simulation covers 250 jobs, a 30-day simulated clock, legacy NULL positions, retry timing and duplicate prevention. Verify real 7/30-day publishing, persistent media, provider authorization and PostgreSQL on Render before production.
+
+## V23.57 – Planning archive
+- Verify archive warnings and story order after deployment; no provider call or publishing side effect from archive. PostgreSQL and live UI checks pending.

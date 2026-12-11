@@ -1,3 +1,8 @@
+## V23.57 – Planning archive efficiency
+
+- Share bounded tenant-scoped reference loading between the background monitor and archive; avoid loading unrelated media and connections. Chunk story series queries and handle legacy NULL positions consistently.
+- Regression: 402 jobs, 201 series, 250 media records, only one referenced medium. Local SQLite only.
+
 ## V23.56 – Long-range scheduler regression
 
 - Normalize legacy NULL story positions to 1 in due-job keyset pagination and predecessor checks; add matching partial index.

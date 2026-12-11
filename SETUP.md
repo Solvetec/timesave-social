@@ -644,3 +644,7 @@ Für Neon zusätzlich native PostgreSQL-Sicherungen und separate externe Kopien 
 
 ### V23.56 – Langzeitplanung
 Beim Start wird ein zusätzlicher partieller Index für die Warteschlange angelegt. Bestehende Beiträge werden nicht umgeschrieben. Lokale Tests simulieren 30 Tage; ein dauerhaft aktiver Server und persistente Medien bleiben erforderlich.
+
+### V23.57 – Planungsarchiv
+
+Keine neuen Variablen oder Migrationen. Geplante Aufträge unverändert. Archiv und Reihenfolge älterer Serien nach Deployment prüfen.

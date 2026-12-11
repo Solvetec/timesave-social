@@ -15,6 +15,32 @@ def _load_references(db, select, owner, ids):
         yield from db.execute(f'{select} WHERE owner_id=? AND id IN ({marks})', (owner, *chunk))
 
 
+def load_planning_references(db, jobs):
+    # Load only referenced records, in bounded tenant-scoped batches.
+    # Repeated media/account references are fetched once per scan batch.
+    media_ids, account_ids = defaultdict(set), defaultdict(set)
+    for job in jobs:
+        owner = job['owner_id']
+        media_ids[owner].add(job['media_id'])
+        if job['connection_id'] is not None:
+            account_ids[owner].add(job['connection_id'])
+        if job['platform']=='tiktok' and job['format']=='post':
+            try:
+                extra = json.loads(job.get('tiktok_photo_ids') or '[]')
+                if isinstance(extra,list):
+                    media_ids[owner].update(x for x in extra if isinstance(x,str))
+            except (ValueError,TypeError):
+                pass
+    media_by_owner, accounts_by_owner = {}, {}
+    for owner, ids in media_ids.items():
+        media_by_owner[owner] = {r['id']: r['filename'] for r in
+            _load_references(db, 'SELECT id,filename FROM media', owner, ids)}
+    for owner, ids in account_ids.items():
+        accounts_by_owner[owner] = {r['id']: dict(r) for r in
+            _load_references(db, "SELECT id,provider,status,expires_at,CASE WHEN COALESCE(refresh_enc,'')='' THEN 0 ELSE 1 END AS refresh_enc FROM connections", owner, ids)}
+    return media_by_owner, accounts_by_owner
+
+
 class PlanningMonitor:
     def __init__(self):
         self.lock = Lock()
@@ -35,28 +61,7 @@ class PlanningMonitor:
                 sql += ' AND id > ?'
                 args.append(self.cursor)
             jobs = [dict(r) for r in db.execute(sql+' ORDER BY id LIMIT ?', (*args,batch_size))]
-            # Load only referenced records, in bounded tenant-scoped batches.
-            # Repeated media/account references are fetched once per scan batch.
-            media_ids, account_ids = defaultdict(set), defaultdict(set)
-            for job in jobs:
-                owner = job['owner_id']
-                media_ids[owner].add(job['media_id'])
-                if job['connection_id'] is not None:
-                    account_ids[owner].add(job['connection_id'])
-                if job['platform']=='tiktok' and job['format']=='post':
-                    try:
-                        extra = json.loads(job.get('tiktok_photo_ids') or '[]')
-                        if isinstance(extra,list):
-                            media_ids[owner].update(x for x in extra if isinstance(x,str))
-                    except (ValueError,TypeError):
-                        pass
-            media_by_owner, accounts_by_owner = {}, {}
-            for owner, ids in media_ids.items():
-                media_by_owner[owner] = {r['id']: r['filename'] for r in
-                    _load_references(db, 'SELECT id,filename FROM media', owner, ids)}
-            for owner, ids in account_ids.items():
-                accounts_by_owner[owner] = {r['id']: dict(r) for r in
-                    _load_references(db, "SELECT id,provider,status,expires_at,CASE WHEN COALESCE(refresh_enc,'')='' THEN 0 ELSE 1 END AS refresh_enc FROM connections", owner, ids)}
+            media_by_owner, accounts_by_owner = load_planning_references(db, jobs)
         prefix_ok = True
         if any(j['platform']=='tiktok' for j in jobs):
             try:
