@@ -1329,3 +1329,8 @@ Persistente begrenzte Retry-Termine (1, 5, 15, 60, 120 Minuten), keine Wiederhol
 - Kernberechtigung als Voraussetzung aller geschützten Funktionsprüfungen; fehlende V19-Berechtigungsabhängigkeiten führen zum Startfehler statt zum Rückfall auf reine Anmeldung.
 - E-Mail-Inhabersitzungen benötigen ein aktives, nicht zur Löschung vorbereitetes Konto. Wartende Videoaufträge mit direktem Inhaberschlüssel werden nach Schlüsselwechsel abgelehnt. OAuth unterscheidet Inhaber-E-Mail-Sitzungen, gespeicherte Inhaberschlüssel-Sitzungen und direkte Schlüsselanmeldung.
 - HTTP-Regressionstests für fehlenden Zugang, Upload, OAuth, V19 und weiterhin erreichbare eigene Medien. Keine Änderung der Tarifmatrix oder Abrechnung.
+
+## 23.26 – Internationalisierung, Teil 1
+- Englische öffentliche Produktwebsite mit Sprachwechsel und eigenem Sprachkennzeichen.
+- Deutsche Anwendung und Rechtstexte bleiben unverändert; englische Website weist ausdrücklich darauf hin.
+- Übersetzungskatalog für öffentliche Website und Tests für Links, Sprache und Hinweise.

@@ -103,3 +103,7 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - [x] Lokale HTTP-Prüfung: ohne aktiven Zugang keine neuen Uploads, OAuth-Verbindungen oder geschützte V19-Aktionen; vorhandene eigene Medien und Zugangsstatus bleiben erreichbar.
 - [x] Befristete Prüferfreigabe, Ablauf, Widerruf, unbekannte Funktion und Wechsel des Inhaberschlüssels bei wartenden Medienaufträgen lokal prüfen.
 - [ ] Reale Prüferkonten, PostgreSQL, abgelaufene Abos und geplante Veröffentlichungen im Deployment prüfen. Die Tarifmatrix ist weiterhin identisch für Starter, Pro und Business; keine kommerzielle Tarifdifferenzierung behaupten.
+
+### Internationalisierung 23.26 (Teil 1)
+- Öffentliche Produktwebsite auf Englisch verfügbar (`/?lang=en`).
+- Login, Anwendung, dynamische Meldungen und Rechtstexte noch nicht vollständig englisch; keine vollständige englische Prüferstrecke behaupten.
