@@ -168,3 +168,7 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 - Test disconnect/revocation, shared authorization, deletion and retention; check seven-day refresh-token expiry in external testing mode before month-long planning. Do not promise uninterrupted Google scheduling in testing mode.
 - OAuth verification and YouTube quota/compliance audit are separate. Current YouTube documentation no longer requires an audit solely for public/unlisted uploads within default quota. Verify project-specific restrictions and current rules before submission. No external approval checked.
 - References: https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification ; https://developers.google.com/youtube/terms/developer-policies-guide ; https://developers.google.com/youtube/data/guides/quota_and_compliance_audits
+
+## V23.42 – Localization
+
+- Runtime and connection diagnostic labels translated; verify English and German in a live browser. Provider messages may remain in their original language.

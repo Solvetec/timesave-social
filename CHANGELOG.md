@@ -1,3 +1,7 @@
+## V23.42 – Systemdiagnose / localization
+
+- English runtime diagnostics, scheduler states, connection setup and confirmation prompts. Provider messages remain unchanged. No API or billing changes.
+
 ## V23.41 – Google / YouTube review preparation
 
 - Centralized existing Google scopes; bilingual local review inventory and scope consistency regression test. No publishing or permission changes. External verification and live tests remain open.

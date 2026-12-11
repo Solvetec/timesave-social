@@ -40,3 +40,14 @@ class WebsiteLanguage(unittest.TestCase):
                 if tag=='option' and 'value' not in a:
                     raise AssertionError('Translated option without stable value')
         parser=Marked(); parser.feed((ROOT/'index.html').read_text()); self.assertGreater(parser.count,500)
+
+    def test_connection_diagnostic_catalog(self):
+        import re
+        catalog=json.loads((ROOT/'media-language.js').read_text().split('=',1)[1].strip().rstrip(';'))
+        code=(ROOT/'connection-tools.js').read_text()
+        keys=[json.loads(x) for x in re.findall(r'ts2342Text\(("(?:[^"\\]|\\.)*")\)',code)]
+        self.assertGreater(len(set(keys)),100)
+        for key in keys:
+            self.assertTrue(catalog.get(key),key)
+        self.assertIn("confirmation = 'TESTAUTOMATIK_BESTAETIGT'",code)
+        self.assertIn("confirmation = 'LOKALE APP GESTOPPT'",code)
