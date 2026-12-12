@@ -1,3 +1,7 @@
+## V24.07 – Browser API write protection
+
+- Reject foreign browser origins and cross-site Fetch Metadata on modifying API requests before body processing. Preserve signed billing webhooks and authenticated non-browser clients.
+
 ## V24.06 – Concurrent customer workers
 
 - Two workers per provider lane, one active queue per customer and lane. Shared adaptive global limit unchanged (1–7); shared 100-claim pass budget and durable dispatch checks retained.

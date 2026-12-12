@@ -3607,7 +3607,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V24.06',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V24.07',lifespan=lifespan)
 
 
 @app.exception_handler(RequestValidationError)
@@ -3644,13 +3644,35 @@ app.add_middleware(RequestLimits, authorize=_authorize_upload,
                    admission=ImportAdmission(2 if CLOUD_MODE else 4))
 
 
+def _browser_write_allowed(request):
+    """Reject foreign browser writes before parsing bodies or touching state.
+
+    Non-browser clients without Origin/Fetch Metadata still need endpoint auth.
+    Provider webhooks retain their own signature verification.
+    """
+    path = request.url.path.rstrip('/')
+    if request.method in ('GET', 'HEAD', 'OPTIONS') or not (path == '/api' or path.startswith('/api/')):
+        return True
+    if path in ('/api/billing/stripe/webhook', '/api/billing/paypal/webhook'):
+        return True
+    if request.headers.get('sec-fetch-site', '').lower() == 'cross-site':
+        return False
+    origins = request.headers.getlist('origin')
+    if not origins:
+        return True
+    expected = CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else str(request.url.replace(path='', query='', fragment='')).rstrip('/')
+    return len(origins) == 1 and origins[0] == expected
+
+
 @app.middleware('http')
 async def security_headers_middleware(request, call_next):
     from starlette.responses import JSONResponse
     path = request.url.path.rstrip('/')
     # Retain legacy settlement and cancellation only; no new direct PayPal purchases.
     legacy_allowed = {'finish-owner-migration','refresh','cancel','webhook','revision-check','native-register','revision-native-finish','review-missing','sandbox-reset','abandon','instant-capture','refund-execute','regular-refund-execute'}
-    if path in ('/api/billing/paypal/instant-capture','/api/billing/paypal/revision-native-finish') and request.method == 'POST':
+    if not _browser_write_allowed(request):
+        response = JSONResponse({'detail': 'Cross-origin request rejected.'}, status_code=403)
+    elif path in ('/api/billing/paypal/instant-capture','/api/billing/paypal/revision-native-finish') and request.method == 'POST':
         response = JSONResponse({'detail':'Tarifwechsel pausiert; Altvorgänge bitte durch den Inhaber prüfen.'}, status_code=410)
     elif path.startswith('/api/billing/paypal/') and (request.method == 'POST' and path.rsplit('/',1)[-1] not in legacy_allowed or path.endswith('/sdk-config')):
         response = JSONResponse({'detail':'Direkte PayPal-Neubuchungen sind deaktiviert. Verwende Stripe.'}, status_code=410)
@@ -7013,11 +7035,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V24.06'
+        subtitle = 'BY SOLVETEC · V24.07'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '24.06',
+        'version': '24.07',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7957,11 +7979,11 @@ def _legal_shell(title: str, body_html: str, lang: str = "de") -> HTMLResponse:
     links = ' · '.join(f'<a href="{path}{suffix}">{label}</a>' for path, label in zip(paths, labels[1:]))
     return HTMLResponse(
         f'''<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=24.06">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=24.07">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=24.06" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=24.07" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
     )
 
 

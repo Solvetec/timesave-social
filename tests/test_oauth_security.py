@@ -676,3 +676,35 @@ class TikTokPreflightPerformanceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(peak,3)
             self.assertEqual(active,0)
             self.assertEqual(seen,list('012' if fail else '0123456'))
+
+
+class BrowserWriteSecurityTests(unittest.TestCase):
+    def test_foreign_browser_writes_rejected_before_validation(self):
+        from fastapi.testclient import TestClient
+        client = TestClient(m.app)
+        for headers in ({'Origin':'https://foreign.example'}, {'Origin':'null'},
+                        {'Sec-Fetch-Site':'cross-site'}, {'Origin':'http://testserver.evil.example'},
+                        {'Origin':'http://testserver, https://foreign.example'}):
+            for path in ('/api/auth/login', '/api/auth/resume', '/api/media'):
+                with self.subTest(headers=headers, path=path):
+                    response = client.post(path, headers=headers)
+                    self.assertEqual(response.status_code, 403)
+                    self.assertEqual(response.headers['cache-control'], 'no-store')
+        for headers in ({}, {'Origin':'http://testserver','Sec-Fetch-Site':'same-origin'}):
+            self.assertEqual(client.post('/api/auth/login', headers=headers, json={}).status_code,422)
+
+    def test_cloud_origin_and_webhook_exemptions(self):
+        from starlette.requests import Request
+        from unittest.mock import patch
+        def allowed(path, origin, method='POST'):
+            request = Request({'type':'http','method':method,'scheme':'http','path':path,
+                'query_string':b'', 'headers':[(b'host',b'proxy.internal'),(b'origin',origin.encode())]})
+            return m._browser_write_allowed(request)
+        with patch.object(m,'CLOUD_MODE',True), patch.object(m,'CLOUD_PUBLIC_ORIGIN','https://app.example.com'):
+            self.assertTrue(allowed('/api/media','https://app.example.com'))
+            self.assertFalse(allowed('/api/media','http://proxy.internal'))
+            self.assertFalse(allowed('/api/media','https://app.example.com.evil.example'))
+            self.assertTrue(allowed('/api/billing/stripe/webhook','https://provider.example'))
+            self.assertTrue(allowed('/api/billing/paypal/webhook','https://provider.example'))
+            self.assertFalse(allowed('/api/billing/stripe/webhook/other','https://provider.example'))
+            self.assertTrue(allowed('/api/media','https://foreign.example','GET'))

@@ -345,3 +345,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ### V24.06 – Concurrent customer workers
 - Local regression: distinct customers can overlap on one provider, same customer remains serial, global admission and shared pass budget retained. Live provider quotas and multi-instance coordination remain unverified.
+
+### V24.07 – Browser API security
+- Test foreign origins, null origins, same-origin requests, canonical cloud origin and exact webhook exemptions. Origin checks supplement endpoint authorization; independent penetration testing, full tenant isolation review and live proxy tests remain pending.
