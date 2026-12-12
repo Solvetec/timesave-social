@@ -1,3 +1,7 @@
+## V24.06 – Concurrent customer workers
+
+- Two workers per provider lane, one active queue per customer and lane. Shared adaptive global limit unchanged (1–7); shared 100-claim pass budget and durable dispatch checks retained.
+
 ## V24.05 – Fair customer scheduling
 
 - Interleave due jobs by customer within each provider lane, retaining chronological order within each customer. Use a stable ID-only snapshot; preserve claims, retries and story predecessor checks.

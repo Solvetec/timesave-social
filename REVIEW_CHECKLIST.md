@@ -342,3 +342,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ### V24.05
 - Verify fair customer turns across the former 100-row page boundary, no duplicate dispatch, and deferred retries. Snapshot size scales with due jobs; PostgreSQL and live load verification pending.
+
+### V24.06 – Concurrent customer workers
+- Local regression: distinct customers can overlap on one provider, same customer remains serial, global admission and shared pass budget retained. Live provider quotas and multi-instance coordination remain unverified.

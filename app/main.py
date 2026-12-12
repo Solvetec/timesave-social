@@ -2946,7 +2946,7 @@ async def process_due():
             await asyncio.gather(*tasks, return_exceptions=True)
 
 
-def _due_job_ids(cutoff, group=None):
+def _due_job_ids(cutoff, group=None, *, include_owner=False):
     """Take a stable, ID-only snapshot, interleaving customers per lane.
 
     Ranking must happen before any claims: recomputing ranks after each page
@@ -2964,12 +2964,12 @@ def _due_job_ids(cutoff, group=None):
         params += (group,)
     with dbconn() as db:
         rows = db.execute(
-            "SELECT id FROM (SELECT id,due_at,COALESCE(position,1) AS pos, "
+            "SELECT id,owner_id FROM (SELECT id,owner_id,due_at,COALESCE(position,1) AS pos, "
             "ROW_NUMBER() OVER (PARTITION BY owner_id ORDER BY due_at,COALESCE(position,1),id) AS turn "
             "FROM jobs WHERE status='scheduled' AND due_at<=? "
             "AND (retry_at IS NULL OR retry_at<=?)" + after +
             ") AS ranked ORDER BY turn,due_at,pos,id", params)
-        ids = [row['id'] for row in rows]
+        ids = [(row['id'], row['owner_id']) if include_owner else row['id'] for row in rows]
     yield from ids
 
 
@@ -3001,19 +3001,60 @@ def _recover_interrupted_jobs(db):
                ('Neustart während der Veröffentlichung; Zielplattform vor erneutem Versuch prüfen',))
 
 
+PUBLICATION_WORKERS_PER_LANE = 2
+
+
 async def _process_due_unlocked(group=None, slots=None):
+    # Serial callers retain the original behavior. Production lanes use a
+    # shared, bounded pool: at most one worker owns a customer's queue at once.
+    if slots is None or group is None:
+        return await _process_due_serial(group, slots)
+    if CLOUD_MODE and (MIGRATION_ACTIVE or not cloud_publishing_enabled()):
+        return
+    queues = {}
+    for ident, owner in _due_job_ids(now(), group, include_owner=True):
+        queues.setdefault(owner, deque()).append(ident)
+    ready = deque(queues.values())
+    budget = [0]
+
+    async def worker():
+        while ready and budget[0] < 100:
+            if CLOUD_MODE and (MIGRATION_ACTIVE or not cloud_publishing_enabled()):
+                return
+            pending = ready.popleft()
+            try:
+                await _process_due_serial(group, slots, ids=(pending.popleft(),), budget=budget)
+            finally:
+                if pending:
+                    ready.append(pending)
+
+    tasks = [asyncio.create_task(worker()) for _ in range(min(PUBLICATION_WORKERS_PER_LANE, len(ready)))]
+    try:
+        outcomes = await asyncio.gather(*tasks, return_exceptions=True)
+        for outcome in outcomes:
+            if isinstance(outcome, BaseException):
+                raise outcome
+    finally:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+async def _process_due_serial(group=None, slots=None, *, ids=None, budget=None):
     if CLOUD_MODE and (MIGRATION_ACTIVE or not cloud_publishing_enabled()):
         return
     # Blocked story parts must not consume the per-pass sending budget.
     # Claim only immediately before dispatch and preserve sequence ordering.
-    processed = 0
-    for ident in _due_job_ids(now(), group):
-        if processed >= 100 or (CLOUD_MODE and (MIGRATION_ACTIVE or not cloud_publishing_enabled())):
+    if budget is None:
+        budget = [0]
+    for ident in (_due_job_ids(now(), group) if ids is None else ids):
+        if budget[0] >= 100 or (CLOUD_MODE and (MIGRATION_ACTIVE or not cloud_publishing_enabled())):
             break
         if slots is not None:
             await slots.acquire()
         try:
-            if CLOUD_MODE and (MIGRATION_ACTIVE or not cloud_publishing_enabled()):
+            if budget[0] >= 100 or (CLOUD_MODE and (MIGRATION_ACTIVE or not cloud_publishing_enabled())):
                 break
             with dbconn() as db:
                 jobrow=db.execute('SELECT * FROM jobs WHERE id=?',(ident,)).fetchone()
@@ -3027,7 +3068,7 @@ async def _process_due_unlocked(group=None, slots=None):
                 if not claimed.rowcount:
                     continue
                 jobrow=db.execute('SELECT * FROM jobs WHERE id=?',(ident,)).fetchone()
-            processed += 1
+            budget[0] += 1
             job=dict(jobrow)
             pid=''
             dispatched=False
@@ -3566,7 +3607,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V24.05',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V24.06',lifespan=lifespan)
 
 
 @app.exception_handler(RequestValidationError)
@@ -6972,11 +7013,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V24.05'
+        subtitle = 'BY SOLVETEC · V24.06'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '24.05',
+        'version': '24.06',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7916,11 +7957,11 @@ def _legal_shell(title: str, body_html: str, lang: str = "de") -> HTMLResponse:
     links = ' · '.join(f'<a href="{path}{suffix}">{label}</a>' for path, label in zip(paths, labels[1:]))
     return HTMLResponse(
         f'''<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=24.05">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=24.06">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=24.05" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=24.06" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
     )
 
 

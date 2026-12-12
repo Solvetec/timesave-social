@@ -223,7 +223,7 @@ async def capacity_loop(monitor, data_dir, logger):
 
 
 def publication_capacity(resources):
-    """Conservative per-process ceiling; seven serial platform lanes at most."""
+    """Conservative per-process ceiling; seven global slots shared across provider workers."""
     import math
     values = [resources.get(k) for k in ('memory_limit_bytes', 'cpu_quota_cores', 'memory_percent', 'cpu_percent')]
     if any(not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0 for v in values):

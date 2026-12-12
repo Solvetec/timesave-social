@@ -245,3 +245,58 @@ class FairCustomerDispatchTests(unittest.IsolatedAsyncioTestCase):
         finally:
             with m.dbconn() as db:
                 db.execute('DELETE FROM jobs WHERE owner_id IN (?,?)',(heavy,light))
+
+class SameProviderWorkersTests(unittest.IsolatedAsyncioTestCase):
+    async def test_parallel_customers_serial_owner_and_shared_budget(self):
+        import asyncio
+        from collections import Counter
+        from unittest.mock import patch
+        from app.resource_limits import AdaptivePublicationSlots
+        m.init_db()
+        prefix = 'workers-' + m.uuid.uuid4().hex
+        owners = [prefix+'-a', prefix+'-b']
+        due = '2020-01-01T00:00:00+00:00'
+        active = set()
+        seen = []
+        overlap = asyncio.Event()
+        release = asyncio.Event()
+        slots = AdaptivePublicationSlots(lambda: 2)
+        async def send(job, media):
+            owner = job['owner_id']
+            self.assertNotIn(owner, active)
+            active.add(owner)
+            seen.append(job['id'])
+            try:
+                if len(active) == 2:
+                    overlap.set()
+                if len(seen) <= 2:
+                    await release.wait()
+                return 'ok'
+            finally:
+                active.remove(owner)
+        try:
+            with m.dbconn() as db:
+                for owner in owners:
+                    for i in range(55):
+                        ident = f'{owner}-{i:03}'
+                        db.execute('INSERT INTO jobs(id,media_id,platform,due_at,status,created_at,owner_id) VALUES(?,?,?,?,?,?,?)', (ident,ident,'youtube',due,'scheduled',due,owner))
+            with patch.object(m,'CLOUD_MODE',False), patch.object(m,'media_row',return_value={}), patch.object(m,'dispatch',side_effect=send):
+                task = asyncio.create_task(m._process_due_unlocked('youtube',slots))
+                try:
+                    await asyncio.wait_for(overlap.wait(),2)
+                    self.assertEqual(slots.active,2)
+                finally:
+                    release.set()
+                    await asyncio.wait_for(task,5)
+                self.assertEqual(len(seen),100)
+                await m._process_due_unlocked('youtube',slots)
+            self.assertEqual(len(seen),110)
+            self.assertTrue(all(n==1 for n in Counter(seen).values()))
+            self.assertEqual(slots.active,0)
+            for owner in owners:
+                self.assertEqual([i for i in seen if i.startswith(owner)],[f'{owner}-{i:03}' for i in range(55)])
+            with m.dbconn() as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) AS n FROM jobs WHERE owner_id IN (?,?) AND status='published'",owners).fetchone()['n'],110)
+        finally:
+            with m.dbconn() as db:
+                db.execute('DELETE FROM jobs WHERE owner_id IN (?,?)',owners)
