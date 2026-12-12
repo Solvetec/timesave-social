@@ -357,3 +357,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ### V24.10
 - Verify literal error rendering and WhatsApp clip metadata; verify remember-cookie origin protection, same-site rejection and existing webhooks. Full CSP migration and live browser tests remain open.
+
+### V24.11
+- Verify bounded security signal counters, threshold crossings and reset; inspect Render logs in staging. No persistent or cross-instance detection; no automatic IP bans.

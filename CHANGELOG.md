@@ -1,3 +1,7 @@
+## V24.11 – Security signal monitoring
+
+- Aggregate rejected authentication and browser-origin requests in bounded 60-second windows; log threshold crossings only, without personal request data. Existing blocking rules unchanged.
+
 ## V24.10 – Browser security
 
 - Render TikTok reachability errors and WhatsApp clip metadata as text. Reject sibling-site and malformed Fetch Metadata on API writes; require origin or same-origin metadata for remember-cookie writes.

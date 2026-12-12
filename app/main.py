@@ -3607,7 +3607,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V24.10',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V24.11',lifespan=lifespan)
 
 
 @app.exception_handler(RequestValidationError)
@@ -3668,6 +3668,31 @@ def _browser_write_allowed(request):
     return len(origins) == 1 and origins[0] == expected
 
 
+# Aggregate denied requests without storing IPs, tokens, paths or user input.
+# Fixed event names and a bounded window prevent attacker-controlled log floods.
+_SECURITY_SIGNAL_LOCK = threading.Lock()
+_SECURITY_SIGNALS = {}
+_SECURITY_SIGNAL_WINDOW = 60
+_SECURITY_SIGNAL_THRESHOLDS = (5, 25, 100)
+
+
+def _security_signal(event: str):
+    if event not in ('auth_rate_limit', 'browser_origin'):
+        return
+    with _SECURITY_SIGNAL_LOCK:
+        current = time.monotonic()
+        end, count = _SECURITY_SIGNALS.get(event, (current + _SECURITY_SIGNAL_WINDOW, 0))
+        if current >= end:
+            end, count = current + _SECURITY_SIGNAL_WINDOW, 0
+        previous = count
+        count = min(count + 1, _SECURITY_SIGNAL_THRESHOLDS[-1])
+        _SECURITY_SIGNALS[event] = (end, count)
+        # Only log crossings, not every request (including after saturation).
+        if count in _SECURITY_SIGNAL_THRESHOLDS and count != previous:
+            logger.warning('Security signal: %s; rejected requests reached %d within %ds',
+                           event, count, _SECURITY_SIGNAL_WINDOW)
+
+
 @app.middleware('http')
 async def security_headers_middleware(request, call_next):
     from starlette.responses import JSONResponse
@@ -3675,6 +3700,7 @@ async def security_headers_middleware(request, call_next):
     # Retain legacy settlement and cancellation only; no new direct PayPal purchases.
     legacy_allowed = {'finish-owner-migration','refresh','cancel','webhook','revision-check','native-register','revision-native-finish','review-missing','sandbox-reset','abandon','instant-capture','refund-execute','regular-refund-execute'}
     if not _browser_write_allowed(request):
+        _security_signal('browser_origin')
         response = JSONResponse({'detail': 'Cross-origin request rejected.'}, status_code=403)
     elif path in ('/api/billing/paypal/instant-capture','/api/billing/paypal/revision-native-finish') and request.method == 'POST':
         response = JSONResponse({'detail':'Tarifwechsel pausiert; Altvorgänge bitte durch den Inhaber prüfen.'}, status_code=410)
@@ -7051,11 +7077,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V24.10'
+        subtitle = 'BY SOLVETEC · V24.11'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '24.10',
+        'version': '24.11',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7192,10 +7218,12 @@ def _limit_auth_attempt(request: Request, action: str, limit: int):
         bucket = _AUTH_LIMIT_BUCKETS.get(key)
         if bucket is None and len(_AUTH_LIMIT_BUCKETS) >= _AUTH_LIMIT_MAX_BUCKETS:
             end = min(v[0] for v in _AUTH_LIMIT_BUCKETS.values())
+            _security_signal('auth_rate_limit')
             raise HTTPException(429, 'Zu viele Anfragen. Bitte später erneut versuchen.',
                                 headers={'Retry-After': str(max(1, int(end-current)+1))})
         end, count = bucket or (current + _AUTH_LIMIT_WINDOW, 0)
         if count >= limit:
+            _security_signal('auth_rate_limit')
             raise HTTPException(429, 'Zu viele Anfragen. Bitte später erneut versuchen.',
                                 headers={'Retry-After': str(max(1, int(end-current)+1))})
         _AUTH_LIMIT_BUCKETS[key] = (end, count + 1)
@@ -7995,11 +8023,11 @@ def _legal_shell(title: str, body_html: str, lang: str = "de") -> HTMLResponse:
     links = ' · '.join(f'<a href="{path}{suffix}">{label}</a>' for path, label in zip(paths, labels[1:]))
     return HTMLResponse(
         f'''<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=24.10">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=24.11">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=24.10" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=24.11" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
     )
 
 

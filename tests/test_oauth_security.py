@@ -214,6 +214,28 @@ class OAuthSecurityTests(unittest.TestCase):
                 self.assertNotIn('secret', str(err.exception))
                 self.assertNotIn('access-test', str(err.exception))
 
+    def test_security_signals_bounded_and_reset(self):
+        from unittest.mock import patch
+        from starlette.requests import Request
+        request = Request({'type':'http', 'client':('192.0.2.1', 1234), 'headers':[]})
+        with patch.object(m, '_SECURITY_SIGNALS', {}), patch.object(m, '_AUTH_LIMIT_BUCKETS', {}), patch.object(m.time, 'monotonic', return_value=1000) as clock, patch.object(m.logger, 'warning') as log:
+            m._limit_auth_attempt(request, 'login', 1)
+            for _ in range(150):
+                with self.assertRaises(HTTPException) as err:
+                    m._limit_auth_attempt(request, 'login', 1)
+                self.assertEqual(err.exception.status_code, 429)
+            self.assertEqual([call.args[2] for call in log.call_args_list], [5,25,100])
+            for _ in range(5):
+                m._security_signal('browser_origin')
+            m._security_signal('untrusted-secret')
+            self.assertEqual(len(m._SECURITY_SIGNALS), 2)
+            self.assertNotIn('192.0.2.1', str(log.call_args_list))
+            self.assertNotIn('untrusted-secret', str(log.call_args_list))
+            clock.return_value = 1061
+            for _ in range(5):
+                m._security_signal('browser_origin')
+            self.assertEqual(log.call_count, 5)
+
     def test_password_change_rate_limit(self):
         from unittest.mock import patch
         from starlette.requests import Request
