@@ -3607,7 +3607,7 @@ async def lifespan(app):
         except asyncio.CancelledError:
             pass
 
-app=FastAPI(title='TimeSave Social by Solvetec · V24.07',lifespan=lifespan)
+app=FastAPI(title='TimeSave Social by Solvetec · V24.08',lifespan=lifespan)
 
 
 @app.exception_handler(RequestValidationError)
@@ -4933,6 +4933,18 @@ def save_draft_row(db, ident, title, payload, owner_id='owner'):
         existing={x['id'] for x in db.execute('SELECT id FROM media WHERE owner_id=? AND id IN ('+placeholders+')',(owner_id, *references))}
         if existing!=references:
             raise HTTPException(400, 'Eine Datei des Entwurfs ist nicht mehr in der Mediathek.')
+    # Drafts may be incomplete, but supplied account references must belong
+    # to the authenticated customer and match the selected platform.
+    for target in payload.get('targets', []):
+        connection_id = target.get('connectionId')
+        if connection_id is None or connection_id == '':
+            continue
+        if not isinstance(connection_id, str) or len(connection_id) > 256:
+            raise HTTPException(400, 'Ungültige Kontoverbindung im Entwurf.')
+        account = db.execute('SELECT provider FROM connections WHERE id=? AND owner_id=?',
+                             (connection_id, owner_id)).fetchone()
+        if not account or account['provider'] != target['provider']:
+            raise HTTPException(400, 'Ungültige Kontoverbindung im Entwurf.')
     stamp=now()
     exists=db.execute('SELECT 1 FROM drafts WHERE id=? AND owner_id=?', (ident, owner_id)).fetchone()
     if exists:
@@ -7035,11 +7047,11 @@ def branding():
     # Render blueprints may retain a historical default subtitle after a deploy.
     # Keep custom branding, but refresh the version of the standard subtitle.
     if re.fullmatch(r'BY SOLVETEC(?: · V[0-9]+\.[0-9]+)?', subtitle):
-        subtitle = 'BY SOLVETEC · V24.07'
+        subtitle = 'BY SOLVETEC · V24.08'
     return {
         'brand_name': (_ts_env('BRAND_NAME') or 'TimeSave Social').strip()[:48],
         'brand_subtitle': subtitle[:64],
-        'version': '24.07',
+        'version': '24.08',
         'public_origin': CLOUD_PUBLIC_ORIGIN if CLOUD_MODE else '',
         'db_backend': DB_BACKEND,
         'multi_user': True,
@@ -7979,11 +7991,11 @@ def _legal_shell(title: str, body_html: str, lang: str = "de") -> HTMLResponse:
     links = ' · '.join(f'<a href="{path}{suffix}">{label}</a>' for path, label in zip(paths, labels[1:]))
     return HTMLResponse(
         f'''<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=24.07">
+        <title>{_h.escape(title)} · {brand}</title><link rel="icon" href="/favicon.ico?v=24.08">
         <style>body{{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:780px;margin:6vh auto;padding:24px;color:#231b38;background:#f7f5fb;line-height:1.7}}
         .card{{background:#fff;border:1px solid #e7dff2;border-radius:20px;padding:32px;box-shadow:0 12px 36px rgba(32,18,64,.06)}}
         h1{{margin-top:0;color:#2c1c4e}}h2{{margin-top:24px;font-size:18px;color:#4a3178}}a{{color:#6842c2}}</style>
-        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=24.07" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
+        </head><body><div class="card"><img src="/static/icons/icon-192.png?v=24.08" width="56" height="56" style="object-fit:contain;border-radius:6px" alt="TimeSave Social"><h1>{_h.escape(title)}</h1>{body_html}<hr style="border:0;border-top:1px solid #ece4f5;margin:24px 0"><p><a href="/{suffix}">← {labels[0]} {brand}</a> · {links}</p><p><a href="?lang=de" lang="de" hreflang="de">Deutsch</a> · <a href="?lang=en" lang="en" hreflang="en">English</a></p></div></body></html>'''
     )
 
 

@@ -28,6 +28,60 @@ class OAuthSecurityTests(unittest.TestCase):
             raw = m._create_user_session(db,self.uid)
         self.user = m.current_user(None,'Bearer '+raw)
 
+    def test_customer_isolation_http(self):
+        from fastapi.testclient import TestClient
+        from unittest.mock import patch
+        other = 'other-' + self.uid
+        mid, own_mid, jid, did, cid, own_cid = [m.uuid.uuid4().hex for _ in range(6)]
+        due = (datetime.now(timezone.utc)+timedelta(days=2)).isoformat()
+        with m.dbconn() as db:
+            token = m._create_user_session(db, self.uid)
+            db.execute('INSERT INTO users(id,email,display_name,password_hash,role,active,created_at) VALUES(?,?,?,?,?,?,?)', (other,other+'@example.invalid','Other','unused','user',1,m.now()))
+            for ident, owner in ((mid,other),(own_mid,self.uid)):
+                db.execute('INSERT INTO media(id,filename,original_name,mime,created_at,owner_id) VALUES(?,?,?,?,?,?)',(ident,ident+'.mp4','private.mp4','video/mp4',m.now(),owner))
+            for ident, owner in ((cid,other),(own_cid,self.uid)):
+                db.execute('INSERT INTO connections(id,provider,label,external_id,access_enc,status,checked_at,owner_id) VALUES(?,?,?,?,?,?,?,?)',(ident,'youtube','Private channel',ident,'secret-test-token','connected',m.now(),owner))
+            db.execute('INSERT INTO jobs(id,media_id,platform,due_at,status,created_at,owner_id,format) VALUES(?,?,?,?,?,?,?,?)',(jid,mid,'youtube',due,'scheduled',m.now(),other,'video'))
+            m.save_draft_row(db,did,'Private draft',{'default_video':mid},other)
+        client = TestClient(m.app, headers={'Authorization':'Bearer '+token})
+        draft = {'title':'Test','payload':{'targets':[{'provider':'youtube','format':'video','connectionId':own_cid}]}}
+        for method,path,body,status in [
+            ('GET',f'/api/media/{mid}',None,404),
+            ('GET',f'/api/media/{mid}/download',None,404),
+            ('POST',f'/api/media/{mid}/preview-ticket',None,404),
+            ('PATCH',f'/api/media/{mid}',{'name':'changed.mp4'},404),
+            ('DELETE',f'/api/media/{mid}',None,404),
+            ('GET',f'/api/drafts/{did}',None,404),
+            ('PUT',f'/api/drafts/{did}',draft,404),
+            ('DELETE',f'/api/drafts/{did}',None,404),
+            ('PATCH',f'/api/jobs/{jid}',{'media_id':own_mid,'due_at':due,'format':'video'},404),
+            ('POST',f'/api/jobs/{jid}/cancel',None,409),
+            ('POST',f'/api/jobs/{jid}/retry',None,409),
+            ('DELETE',f'/api/jobs/{jid}',None,409),
+            ('DELETE',f'/api/connections/{cid}',None,404),
+        ]:
+            with self.subTest(method=method,path=path), patch.object(m,'remote_revoke_account') as revoke:
+                response=client.request(method,path,**({'json':body} if body is not None else {}))
+                self.assertEqual(response.status_code,status,response.text)
+                revoke.assert_not_called()
+        for ref in (cid, 'missing-account', ['bad']):
+            draft['payload']['targets'][0]['connectionId']=ref
+            self.assertEqual(client.post('/api/drafts',json=draft).status_code,400)
+        draft['payload']['targets'][0]['connectionId']=own_cid
+        self.assertEqual(client.post('/api/drafts',json=draft).status_code,200)
+        draft['payload']['default_video']=mid
+        self.assertEqual(client.post('/api/drafts',json=draft).status_code,409)
+        for path, ident in (('/api/media',mid),('/api/drafts',did),('/api/jobs',jid),('/api/connections',cid)):
+            response=client.get(path)
+            self.assertEqual(response.status_code,200,response.text)
+            self.assertNotIn(ident,response.text)
+            self.assertNotIn('secret-test-token',response.text)
+        with m.dbconn() as db:
+            self.assertEqual(db.execute('SELECT status FROM jobs WHERE id=?',(jid,)).fetchone()['status'],'scheduled')
+            self.assertEqual(db.execute('SELECT original_name FROM media WHERE id=?',(mid,)).fetchone()['original_name'],'private.mp4')
+            self.assertEqual(db.execute('SELECT title FROM drafts WHERE id=?',(did,)).fetchone()['title'],'Private draft')
+            self.assertIsNotNone(db.execute('SELECT id FROM connections WHERE id=?',(cid,)).fetchone())
+
     def test_platform_multipart_worker(self):
         import asyncio, threading
         from unittest.mock import patch

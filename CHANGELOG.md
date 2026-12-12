@@ -1,3 +1,7 @@
+## V24.08 – Customer isolation
+
+- Validate draft account references against customer and platform; allow empty selections. Add authenticated HTTP isolation regression across media, drafts, jobs and connections.
+
 ## V24.07 – Browser API write protection
 
 - Reject foreign browser origins and cross-site Fetch Metadata on modifying API requests before body processing. Preserve signed billing webhooks and authenticated non-browser clients.

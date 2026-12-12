@@ -30,7 +30,7 @@
       'display:flex;align-items:center;justify-content:space-between;gap:10px;box-shadow:0 10px 28px rgba(20,12,48,.32);font-size:13px;';
     bar.innerHTML =
       '<div style="display:flex;align-items:center;gap:10px;min-width:0;">' +
-      '<img src="/static/icons/icon-192.png?v=24.07" alt="TimeSave Social" style="width:34px;height:34px;object-fit:contain;border-radius:6px;flex:0 0 auto;"/>' +
+      '<img src="/static/icons/icon-192.png?v=24.08" alt="TimeSave Social" style="width:34px;height:34px;object-fit:contain;border-radius:6px;flex:0 0 auto;"/>' +
       '<div style="line-height:1.3;"><b>TimeSave Social als App</b><div style="opacity:.82;font-size:12px;">Vollbild &amp; App-Icon auf dem Startbildschirm</div></div>' +
       '</div>' +
       '<div style="display:flex;gap:6px;flex:0 0 auto;">' +
