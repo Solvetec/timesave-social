@@ -461,7 +461,7 @@ class OAuthSecurityTests(unittest.TestCase):
             foreign = m._create_user_session(db, 'foreign-' + self.uid)
         client = TestClient(m.app)
         for cookie in (foreign, active, old):
-            response = client.post('/api/auth/forget', headers={'Authorization': 'Bearer '+active, 'Cookie': m.REMEMBER_COOKIE+'='+cookie})
+            response = client.post('/api/auth/forget', headers={'Origin':'http://testserver', 'Authorization': 'Bearer '+active, 'Cookie': m.REMEMBER_COOKIE+'='+cookie})
             self.assertEqual(response.status_code, 200)
             self.assertIn('Max-Age=0', response.headers['set-cookie'])
         self.assertEqual(m.current_user(active,None)['id'], self.uid)
@@ -473,12 +473,12 @@ class OAuthSecurityTests(unittest.TestCase):
     def test_resume_rejects_raw_admin_key_but_accepts_session(self):
         from fastapi.testclient import TestClient
         client = TestClient(m.app)
-        response = client.post('/api/auth/resume', headers={'Cookie': m.REMEMBER_COOKIE+'='+m.ADMIN_TOKEN})
+        response = client.post('/api/auth/resume', headers={'Origin':'http://testserver', 'Cookie': m.REMEMBER_COOKIE+'='+m.ADMIN_TOKEN})
         self.assertEqual(response.status_code, 401)
         self.assertNotIn(m.ADMIN_TOKEN, response.text)
         with m.dbconn() as db:
             token = m._create_user_session(db, m._admin_session_owner())
-        response = client.post('/api/auth/resume', headers={'Cookie': m.REMEMBER_COOKIE+'='+token})
+        response = client.post('/api/auth/resume', headers={'Origin':'http://testserver', 'Cookie': m.REMEMBER_COOKIE+'='+token})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['token'], token)
 
@@ -762,3 +762,13 @@ class BrowserWriteSecurityTests(unittest.TestCase):
             self.assertTrue(allowed('/api/billing/paypal/webhook','https://provider.example'))
             self.assertFalse(allowed('/api/billing/stripe/webhook/other','https://provider.example'))
             self.assertTrue(allowed('/api/media','https://foreign.example','GET'))
+
+    def test_cookie_writes_and_same_site_siblings(self):
+        from fastapi.testclient import TestClient
+        client = TestClient(m.app)
+        for headers in ({'Cookie':'sp_remember=invalid'}, {'Sec-Fetch-Site':'same-site'},
+                        {'Sec-Fetch-Site':'unexpected'}, {'Sec-Fetch-Site':'same-origin, cross-site'}):
+            self.assertEqual(client.post('/api/auth/login', headers=headers, json={}).status_code,403)
+        for headers in ({'Cookie':'sp_remember=invalid','Sec-Fetch-Site':'same-origin'},
+                        {'Cookie':'sp_remember=invalid','Origin':'http://testserver'}):
+            self.assertEqual(client.post('/api/auth/login', headers=headers, json={}).status_code,422)

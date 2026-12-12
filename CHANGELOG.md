@@ -1,3 +1,7 @@
+## V24.10 – Browser security
+
+- Render TikTok reachability errors and WhatsApp clip metadata as text. Reject sibling-site and malformed Fetch Metadata on API writes; require origin or same-origin metadata for remember-cookie writes.
+
 ## V24.09 – Dependency security
 
 - Raise python-multipart minimum to 0.0.18 (CVE-2024-53981). Add read-only GitHub Actions dependency audit on push, pull request, weekly and manual runs. Live advisory scan remains pending until network access is available.

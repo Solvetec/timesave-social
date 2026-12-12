@@ -354,3 +354,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ## V24.09 – Dependency security
 - Run the GitHub Actions Python dependency security workflow and inspect every finding before production. Configure branch protection and coordinate Render auto-deploy separately; a failed check alone does not block Render. Audit the deployed image and OS packages separately. Local pip-audit installation blocked by DNS; no clean audit claim.
+
+### V24.10
+- Verify literal error rendering and WhatsApp clip metadata; verify remember-cookie origin protection, same-site rejection and existing webhooks. Full CSP migration and live browser tests remain open.

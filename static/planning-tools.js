@@ -11,6 +11,17 @@
 
   const byId = (id) => document.getElementById(id);
 
+  function v19RenderReachError(box, message) {
+    const row = document.createElement('div');
+    row.className = 'v19-reach-row fail';
+    const label = document.createElement('strong');
+    label.textContent = '✗ Fehler:';
+    const detail = document.createElement('span');
+    detail.textContent = ' ' + (message || 'Prüfung fehlgeschlagen');
+    row.append(label, detail);
+    box.replaceChildren(row);
+  }
+
   async function v19Api(url, opts) {
     if (typeof window.api === 'function') {
       return window.api(url, opts);
@@ -474,8 +485,8 @@
       const downloadUrl = '/api/media/' + encodeURIComponent(c.id) + '/download';
       const qrUrl = '/api/whatsapp/mobile-qr/' + encodeURIComponent(c.id);
       el.innerHTML = `
-        <strong>${c.total > 1 ? `Teil ${c.part}/${c.total}: ` : ''}${c.name}</strong>
-        <small>${c.duration} Sek. · ${c.size_mb} MB · WhatsApp-H.264/720p</small>
+        <strong></strong>
+        <small></small>
         <div class="v19-row">
           <a class="button outline" href="${downloadUrl}" download>⬇ Herunterladen</a>
           <button type="button" class="outline v19-qr-btn">📱 QR fürs Handy</button>
@@ -483,6 +494,8 @@
         </div>
         <div class="v19-qr-box" hidden></div>
       `;
+      el.querySelector('strong').textContent = (c.total > 1 ? `Teil ${c.part}/${c.total}: ` : '') + c.name;
+      el.querySelector('small').textContent = `${c.duration} Sek. · ${c.size_mb} MB · WhatsApp-H.264/720p`;
       const qrBtn = el.querySelector('.v19-qr-btn');
       const qrBox = el.querySelector('.v19-qr-box');
       qrBtn.addEventListener('click', () => {
@@ -616,7 +629,7 @@
           rows.forEach((r) => reachBox.appendChild(r));
           v19Notify(res.ok ? 'TikTok HTTPS-Erreichbarkeit erfolgreich geprüft!' : 'Einige TikTok-HTTPS-Prüfungen sind noch offen.', !res.ok);
         } catch (err) {
-          reachBox.innerHTML = '<div class="v19-reach-row fail"><strong>✗ Fehler:</strong> ' + (err.message || 'Prüfung fehlgeschlagen') + '</div>';
+          v19RenderReachError(reachBox, err.message);
           v19Notify(err.message || 'Prüfung fehlgeschlagen', true);
         } finally {
           reachBtn.disabled = false;

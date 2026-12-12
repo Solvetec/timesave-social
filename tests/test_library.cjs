@@ -167,3 +167,15 @@ test('creative picker retains only available selections and respects single sele
  assert.ok(code.includes('generation!==pickerGeneration'));
  assert.ok(code.includes("dlg.addEventListener('close',()=>{if(dlg.open)return;"));
 });
+
+ test('reachability errors are rendered as literal text, never HTML',()=>{
+ const source=fs.readFileSync('static/planning-tools.js','utf8');
+ const make=tag=>({tag,children:[],append(...items){this.children.push(...items)},set innerHTML(v){throw Error('HTML sink')}});
+ const box={replaceChildren(...items){this.children=items}};
+ const c=vm.createContext({document:{createElement:make},box,message:'<img src=x onerror=alert(1)>'});
+ vm.runInContext(source.slice(source.indexOf('  function v19RenderReachError('),source.indexOf('  async function v19Api(')),c);
+ vm.runInContext('v19RenderReachError(box,message)',c);
+ assert.equal(box.children[0].children[1].textContent,' '+c.message);
+ assert.equal(box.children[0].children[0].textContent,'✗ Fehler:');
+ assert.ok(source.includes('v19RenderReachError(reachBox, err.message)'));
+ });
