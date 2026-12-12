@@ -351,3 +351,6 @@ Quelle: https://developers.facebook.com/docs/app-review/submission-guide/common-
 
 ### V24.08 customer isolation
 - Local HTTP regression with two customers: foreign media, drafts, jobs and connections; draft account and media references. Production PostgreSQL and external penetration testing remain open.
+
+## V24.09 – Dependency security
+- Run the GitHub Actions Python dependency security workflow and inspect every finding before production. Configure branch protection and coordinate Render auto-deploy separately; a failed check alone does not block Render. Audit the deployed image and OS packages separately. Local pip-audit installation blocked by DNS; no clean audit claim.

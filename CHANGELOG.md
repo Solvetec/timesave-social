@@ -1,3 +1,7 @@
+## V24.09 – Dependency security
+
+- Raise python-multipart minimum to 0.0.18 (CVE-2024-53981). Add read-only GitHub Actions dependency audit on push, pull request, weekly and manual runs. Live advisory scan remains pending until network access is available.
+
 ## V24.08 – Customer isolation
 
 - Validate draft account references against customer and platform; allow empty selections. Add authenticated HTTP isolation regression across media, drafts, jobs and connections.
